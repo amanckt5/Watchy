@@ -1,0 +1,2655 @@
+import React, { useState, useEffect, useRef } from 'react';
+import {
+  Smartphone,
+  Layers,
+  Code2,
+  Lock,
+  Phone,
+  Mail,
+  ShieldCheck,
+  CheckCircle2,
+  AlertCircle,
+  Copy,
+  Check,
+  ArrowLeft,
+  ChevronDown,
+  Search,
+  X,
+  Play,
+  RotateCcw,
+  RefreshCw,
+  Sun,
+  Moon,
+  Home,
+  UserPlus,
+  Palette,
+  ExternalLink,
+  Edit3,
+  Sliders,
+  FileText,
+  ShieldAlert,
+  Calendar,
+  User,
+  Sparkles,
+  Heart
+} from 'lucide-react';
+
+interface ScreenDef {
+  id: string;
+  name: string;
+  order: number;
+  route: string;
+  title: string;
+  subtitle: string;
+  description: string;
+  icon: React.ComponentType<{ className?: string }>;
+  category: 'Entry' | 'Auth' | 'App';
+}
+
+const SCREENS: ScreenDef[] = [
+  {
+    id: 'splash',
+    name: 'Splash',
+    order: 1,
+    route: 'splash',
+    title: 'Watchy Splash',
+    subtitle: 'Official Brand Entrance',
+    description: 'Choreographed brand entrance featuring the official Watchy wordmark, "Watch it together" tagline, and auto-transition to Login.',
+    icon: Play,
+    category: 'Entry'
+  },
+  {
+    id: 'login',
+    name: 'Log In',
+    order: 2,
+    route: 'login',
+    title: 'Watchy Login',
+    subtitle: 'Watch it together',
+    description: 'Passwordless authentication portal supporting Google, Facebook, Phone + OTP, and Email + OTP. (Terms/Privacy removed from Login footer as required).',
+    icon: Lock,
+    category: 'Auth'
+  },
+  {
+    id: 'phone_input',
+    name: 'Phone Auth',
+    order: 3,
+    route: 'phone_input',
+    title: 'Enter Phone Number',
+    subtitle: 'International validation & Country picker',
+    description: 'International phone input with searchable country picker (flags, dial codes, min/max rules), local validation, and OTP trigger.',
+    icon: Phone,
+    category: 'Auth'
+  },
+  {
+    id: 'email_input',
+    name: 'Email Auth',
+    order: 4,
+    route: 'email_input',
+    title: 'Enter Email',
+    subtitle: 'Local email validation',
+    description: 'Passwordless email entry with format validation, clean touch targets, and simulated OTP dispatch.',
+    icon: Mail,
+    category: 'Auth'
+  },
+  {
+    id: 'otp_verification',
+    name: 'OTP Verification',
+    order: 5,
+    route: 'otp_verification',
+    title: 'Enter the verification code',
+    subtitle: 'Unified length-agnostic verification',
+    description: 'Single reusable length-agnostic OTP input field adapting naturally to 4, 6, or 8-digit challenges, with auto-focus, paste, 30s resend timer, and conditional routing.',
+    icon: ShieldCheck,
+    category: 'Auth'
+  },
+  {
+    id: 'profile_setup',
+    name: 'Profile Info',
+    order: 6,
+    route: 'profile_setup',
+    title: 'Profile Information',
+    subtitle: 'New User Step 1: Basic Details',
+    description: 'Required profile information collecting Name, Date of Birth (calendar selector, no future dates), and Gender (3 icon-based cards: Male, Female, Other / LGBTQ+).',
+    icon: UserPlus,
+    category: 'Auth'
+  },
+  {
+    id: 'welcome_consent',
+    name: 'Welcome & Terms',
+    order: 7,
+    route: 'welcome_consent',
+    title: 'Your account is ready.',
+    subtitle: 'New User Step 2: Terms Consent',
+    description: 'Welcome screen with community responsibility guidelines, interactive Terms & Privacy Policy links, and required "Accept and Continue" consent before entering Home.',
+    icon: FileText,
+    category: 'Auth'
+  },
+  {
+    id: 'home',
+    name: 'Home',
+    order: 8,
+    route: 'home',
+    title: 'Watchy Hub',
+    subtitle: 'Main Cinema Destination',
+    description: 'Main social cinema hub destination reached directly by existing users or by new users after completing profile setup and terms consent.',
+    icon: Home,
+    category: 'App'
+  }
+];
+
+interface CountryData {
+  code: string;
+  name: string;
+  dialCode: string;
+  flag: string;
+  minLength: number;
+  maxLength: number;
+  hint: string;
+}
+
+const COUNTRIES: CountryData[] = [
+  { code: 'US', name: 'United States', dialCode: '+1', flag: '🇺🇸', minLength: 10, maxLength: 10, hint: '555 123 4567' },
+  { code: 'IN', name: 'India', dialCode: '+91', flag: '🇮🇳', minLength: 10, maxLength: 10, hint: '98765 43210' },
+  { code: 'GB', name: 'United Kingdom', dialCode: '+44', flag: '🇬🇧', minLength: 10, maxLength: 11, hint: '7911 123456' },
+  { code: 'CA', name: 'Canada', dialCode: '+1', flag: '🇨🇦', minLength: 10, maxLength: 10, hint: '555 123 4567' },
+  { code: 'AU', name: 'Australia', dialCode: '+61', flag: '🇦🇺', minLength: 9, maxLength: 9, hint: '412 345 678' },
+  { code: 'DE', name: 'Germany', dialCode: '+49', flag: '🇩🇪', minLength: 10, maxLength: 11, hint: '151 23456789' },
+  { code: 'FR', name: 'France', dialCode: '+33', flag: '🇫🇷', minLength: 9, maxLength: 9, hint: '6 12 34 56 78' },
+  { code: 'JP', name: 'Japan', dialCode: '+81', flag: '🇯🇵', minLength: 10, maxLength: 11, hint: '90 1234 5678' },
+  { code: 'BR', name: 'Brazil', dialCode: '+55', flag: '🇧🇷', minLength: 10, maxLength: 11, hint: '11 91234 5678' },
+  { code: 'AE', name: 'United Arab Emirates', dialCode: '+971', flag: '🇦🇪', minLength: 9, maxLength: 9, hint: '50 123 4567' },
+  { code: 'SG', name: 'Singapore', dialCode: '+65', flag: '🇸🇬', minLength: 8, maxLength: 8, hint: '8123 4567' },
+  { code: 'NG', name: 'Nigeria', dialCode: '+234', flag: '🇳🇬', minLength: 10, maxLength: 10, hint: '802 123 4567' }
+];
+
+const KOTLIN_CODE_SAMPLES: { [key: string]: { path: string; description: string; content: string } } = {
+  'WelcomeConsentScreen.kt': {
+    path: 'app/src/main/java/com/watchy/ui/screens/auth/WelcomeConsentScreen.kt',
+    description: 'New user Welcome & Terms of Service consent screen with interactive legal links',
+    content: `package com.watchy.ui.screens.auth
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Security
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun WelcomeConsentScreen(
+    isLoading: Boolean,
+    onAcceptAndContinue: () -> Unit,
+    onNavigateBack: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    val scrollState = rememberScrollState()
+
+    var activeLegalDialog by remember { mutableStateOf<String?>(null) } // "terms" | "privacy" | null
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = {},
+                navigationIcon = {
+                    IconButton(onClick = onNavigateBack) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "Back",
+                            tint = colorScheme.onBackground
+                        )
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = colorScheme.background
+                )
+            )
+        },
+        containerColor = colorScheme.background,
+        modifier = modifier
+    ) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .padding(horizontal = 24.dp)
+                .verticalScroll(scrollState),
+            verticalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Spacer(modifier = Modifier.height(8.dp))
+
+                // Title
+                Text(
+                    text = "Your account is ready.",
+                    style = MaterialTheme.typography.headlineMedium.copy(
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 28.sp,
+                        letterSpacing = (-0.5).sp
+                    ),
+                    color = colorScheme.onBackground
+                )
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                // Subtitle / Intro Message
+                Text(
+                    text = "Find people, join watch parties, chat, and discover a new way to watch together.",
+                    style = MaterialTheme.typography.bodyLarge.copy(
+                        fontSize = 16.sp,
+                        lineHeight = 24.sp
+                    ),
+                    color = colorScheme.onSurfaceVariant
+                )
+
+                Spacer(modifier = Modifier.height(32.dp))
+
+                // Community Responsibility Card
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = colorScheme.surface,
+                    border = androidx.compose.foundation.BorderStroke(
+                        width = 1.dp,
+                        color = colorScheme.outline.copy(alpha = 0.5f)
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(18.dp),
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(36.dp)
+                                .background(
+                                    color = colorScheme.primary.copy(alpha = 0.12f),
+                                    shape = RoundedCornerShape(10.dp)
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Security,
+                                contentDescription = null,
+                                tint = colorScheme.primary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.width(14.dp))
+
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Community Responsibility",
+                                style = MaterialTheme.typography.titleSmall.copy(
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 14.sp
+                                ),
+                                color = colorScheme.onSurface
+                            )
+
+                            Spacer(modifier = Modifier.height(4.dp))
+
+                            Text(
+                                text = "Help us keep Watchy peaceful and respectful by behaving responsibly and reporting unlawful or harmful activity. We take reports seriously and take action when appropriate.",
+                                style = MaterialTheme.typography.bodyMedium.copy(
+                                    fontSize = 13.sp,
+                                    lineHeight = 19.sp
+                                ),
+                                color = colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(36.dp))
+
+            // Bottom Action Area with Interactive Legal Consent
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                // Interactive Legal Consent Text
+                val consentString = buildAnnotatedString {
+                    append("By continuing, you agree to Watchy's ")
+                    pushStringAnnotation(tag = "TERMS", annotation = "terms")
+                    withStyle(
+                        style = SpanStyle(
+                            color = colorScheme.primary,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    ) {
+                        append("Terms of Service")
+                    }
+                    pop()
+                    append(" and acknowledge our ")
+                    pushStringAnnotation(tag = "PRIVACY", annotation = "privacy")
+                    withStyle(
+                        style = SpanStyle(
+                            color = colorScheme.primary,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    ) {
+                        append("Privacy Policy")
+                    }
+                    pop()
+                    append(".")
+                }
+
+                androidx.compose.foundation.text.ClickableText(
+                    text = consentString,
+                    style = MaterialTheme.typography.bodySmall.copy(
+                        color = colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                        fontSize = 13.sp,
+                        lineHeight = 18.sp
+                    ),
+                    onClick = { offset ->
+                        consentString.getStringAnnotations(tag = "TERMS", start = offset, end = offset)
+                            .firstOrNull()?.let { activeLegalDialog = "terms" }
+                        consentString.getStringAnnotations(tag = "PRIVACY", start = offset, end = offset)
+                            .firstOrNull()?.let { activeLegalDialog = "privacy" }
+                    },
+                    modifier = Modifier.padding(horizontal = 8.dp)
+                )
+
+                Spacer(modifier = Modifier.height(20.dp))
+
+                // Primary Button: Accept and Continue
+                Button(
+                    onClick = onAcceptAndContinue,
+                    enabled = !isLoading,
+                    shape = RoundedCornerShape(16.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = colorScheme.primary,
+                        contentColor = colorScheme.onPrimary
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(54.dp)
+                ) {
+                    if (isLoading) {
+                        CircularProgressIndicator(
+                            color = colorScheme.onPrimary,
+                            strokeWidth = 2.dp,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    } else {
+                        Text(
+                            text = "Accept and Continue",
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 16.sp
+                            )
+                        )
+                    }
+                }
+            }
+        }
+    }
+}`
+  },
+  'LoginScreen.kt': {
+    path: 'app/src/main/java/com/watchy/ui/screens/auth/LoginScreen.kt',
+    description: 'Clean Login screen without terms footer (moved to post-OTP new user consent)',
+    content: `package com.watchy.ui.screens.auth
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Email
+import androidx.compose.material.icons.filled.Phone
+import androidx.compose.material3.*
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+@Composable
+fun LoginScreen(
+    onContinueWithGoogle: () -> Unit = {},
+    onContinueWithFacebook: () -> Unit = {},
+    onContinueWithEmail: () -> Unit = {},
+    onContinueWithPhone: () -> Unit = {},
+    modifier: Modifier = Modifier
+) {
+    val colorScheme = MaterialTheme.colorScheme
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(colorScheme.background)
+            .statusBarsPadding()
+            .navigationBarsPadding()
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 24.dp)
+                .padding(top = 40.dp, bottom = 24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.SpaceBetween
+        ) {
+            Spacer(modifier = Modifier.height(16.dp))
+
+            // Upper Branding Section
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = "WATCHY",
+                    style = MaterialTheme.typography.displaySmall.copy(
+                        fontWeight = FontWeight.Black,
+                        letterSpacing = 6.sp,
+                        fontSize = 32.sp
+                    ),
+                    color = colorScheme.onBackground
+                )
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                Text(
+                    text = "Watch it together",
+                    style = MaterialTheme.typography.bodyLarge.copy(
+                        fontWeight = FontWeight.Normal,
+                        letterSpacing = 0.3.sp,
+                        fontSize = 15.sp
+                    ),
+                    color = colorScheme.onSurfaceVariant
+                )
+            }
+
+            Spacer(modifier = Modifier.weight(1f))
+
+            // 4 Auth Action Cards Stack
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                AuthActionCard(
+                    icon = { GoogleIconVector() },
+                    label = "Continue with Google",
+                    onClick = onContinueWithGoogle
+                )
+
+                AuthActionCard(
+                    icon = { FacebookIconVector() },
+                    label = "Continue with Facebook",
+                    onClick = onContinueWithFacebook
+                )
+
+                AuthActionCard(
+                    icon = {
+                        Icon(
+                            imageVector = Icons.Default.Email,
+                            contentDescription = null,
+                            tint = colorScheme.onSurface,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    },
+                    label = "Continue with Email",
+                    onClick = onContinueWithEmail
+                )
+
+                AuthActionCard(
+                    icon = {
+                        Icon(
+                            imageVector = Icons.Default.Phone,
+                            contentDescription = null,
+                            tint = colorScheme.onSurface,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    },
+                    label = "Continue with Phone Number",
+                    onClick = onContinueWithPhone
+                )
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+        }
+    }
+}`
+  },
+  'WatchyNavGraph.kt': {
+    path: 'app/src/main/java/com/watchy/navigation/WatchyNavGraph.kt',
+    description: 'Central navigation graph with new user vs existing user branching and terms consent step',
+    content: `package com.watchy.navigation
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.navigation.NavHostController
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import com.watchy.ui.screens.auth.*
+import com.watchy.ui.screens.home.HomeScreen
+import com.watchy.ui.screens.splash.SplashScreen
+import com.watchy.viewmodel.AuthViewModel
+
+@Composable
+fun WatchyNavGraph(
+    navController: NavHostController,
+    startDestination: String = Screen.Splash.route
+) {
+    val authViewModel = remember { ... }
+    val authState by authViewModel.uiState.collectAsState()
+
+    NavHost(
+        navController = navController,
+        startDestination = startDestination
+    ) {
+        composable(Screen.Splash.route) { ... }
+        composable(Screen.Login.route) { ... }
+        composable(Screen.PhoneInput.route) { ... }
+        composable(Screen.EmailInput.route) { ... }
+
+        // OTP Verification Screen
+        composable(Screen.OtpVerification.route) {
+            OtpVerificationScreen(
+                ...,
+                onVerify = {
+                    authViewModel.verifyOtp(
+                        onExistingUser = {
+                            // Existing User -> Navigate directly to Home
+                            navController.navigate(Screen.Home.route) {
+                                popUpTo(Screen.Login.route) { inclusive = true }
+                            }
+                        },
+                        onNewUser = {
+                            // New User -> Navigate to Profile Information Screen (First)
+                            navController.navigate(Screen.ProfileSetup.route) {
+                                popUpTo(Screen.Login.route) { inclusive = false }
+                            }
+                        }
+                    )
+                }
+            )
+        }
+
+        // Profile Information Screen (New User Step 1: Basic Details)
+        composable(Screen.ProfileSetup.route) {
+            ProfileInformationScreen(
+                name = authState.profileName,
+                birthDateFormatted = authState.profileBirthDateFormatted,
+                birthDateMillis = authState.profileBirthDateMillis,
+                selectedGender = authState.profileGender,
+                isSaving = authState.isSavingProfile,
+                onNameChanged = { authViewModel.onProfileNameChanged(it) },
+                onBirthDateSelected = { millis, formatted ->
+                    authViewModel.onProfileBirthDateSelected(millis, formatted)
+                },
+                onGenderSelected = { authViewModel.onProfileGenderSelected(it) },
+                onContinue = {
+                    authViewModel.completeProfile(
+                        onSuccess = {
+                            // After saving profile, navigate to Welcome & Terms Consent
+                            navController.navigate(Screen.WelcomeConsent.route)
+                        }
+                    )
+                },
+                onNavigateBack = { navController.popBackStack() }
+            )
+        }
+
+        // Welcome / Terms & Privacy Consent Screen (New User Step 2: Consent)
+        composable(Screen.WelcomeConsent.route) {
+            WelcomeConsentScreen(
+                isLoading = authState.isRecordingTerms,
+                onAcceptAndContinue = {
+                    authViewModel.acceptTermsAndContinue(
+                        onConsentAccepted = {
+                            // After accepting terms, enter Home Hub
+                            navController.navigate(Screen.Home.route) {
+                                popUpTo(Screen.Login.route) { inclusive = true }
+                            }
+                        }
+                    )
+                },
+                onNavigateBack = {
+                    navController.popBackStack()
+                }
+            )
+        }
+
+        // Home Screen (Existing User outcome or after profile setup)
+        composable(Screen.Home.route) {
+            HomeScreen(...)
+        }
+    }
+}`
+  },
+  'ProfileInformationScreen.kt': {
+    path: 'app/src/main/java/com/watchy/ui/screens/auth/ProfileInformationScreen.kt',
+    description: 'Jetpack Compose Profile Information Screen collecting strictly Name, Date of Birth, and Gender (3 icon-based cards)',
+    content: `package com.watchy.ui.screens.auth
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Female
+import androidx.compose.material.icons.filled.Male
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Transgender
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.watchy.data.model.Gender
+import java.text.SimpleDateFormat
+import java.util.*
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ProfileInformationScreen(
+    name: String,
+    birthDateFormatted: String,
+    birthDateMillis: Long?,
+    selectedGender: Gender?,
+    isSaving: Boolean,
+    onNameChanged: (String) -> Unit,
+    onBirthDateSelected: (Long?, String) -> Unit,
+    onGenderSelected: (Gender) -> Unit,
+    onContinue: () -> Unit,
+    onNavigateBack: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    val scrollState = rememberScrollState()
+    var showDatePickerDialog by remember { mutableStateOf(false) }
+
+    val isNameValid = name.trim().length >= 2
+    val isDobValid = birthDateMillis != null && birthDateMillis <= System.currentTimeMillis()
+    val isGenderValid = selectedGender != null
+    val isFormComplete = isNameValid && isDobValid && isGenderValid && !isSaving
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = {},
+                navigationIcon = {
+                    IconButton(onClick = onNavigateBack) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "Back",
+                            tint = colorScheme.onBackground
+                        )
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = colorScheme.background)
+            )
+        },
+        containerColor = colorScheme.background,
+        modifier = modifier
+    ) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .padding(horizontal = 24.dp)
+                .verticalScroll(scrollState),
+            verticalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    text = "Profile Information",
+                    style = MaterialTheme.typography.headlineMedium.copy(
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 28.sp,
+                        letterSpacing = (-0.5).sp
+                    ),
+                    color = colorScheme.onBackground
+                )
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                Text(
+                    text = "Enter your basic details to set up your account and start watching together.",
+                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp, lineHeight = 21.sp),
+                    color = colorScheme.onSurfaceVariant
+                )
+
+                Spacer(modifier = Modifier.height(28.dp))
+
+                // 1. NAME
+                Text("Name", fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = colorScheme.onBackground)
+                Spacer(modifier = Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = onNameChanged,
+                    placeholder = { Text("Enter your name", color = colorScheme.onSurfaceVariant.copy(alpha = 0.6f)) },
+                    leadingIcon = { Icon(Icons.Default.Person, null, tint = if (name.isNotBlank()) colorScheme.primary else colorScheme.onSurfaceVariant) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Next),
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                Spacer(modifier = Modifier.height(24.dp))
+
+                // 2. DATE OF BIRTH
+                Text("Date of birth", fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = colorScheme.onBackground)
+                Spacer(modifier = Modifier.height(8.dp))
+                Surface(
+                    onClick = { showDatePickerDialog = true },
+                    shape = RoundedCornerShape(16.dp),
+                    color = colorScheme.surface,
+                    border = BorderStroke(1.dp, if (birthDateMillis != null) colorScheme.primary else colorScheme.outline.copy(alpha = 0.4f)),
+                    modifier = Modifier.fillMaxWidth().height(56.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Default.CalendarMonth, null, tint = if (birthDateMillis != null) colorScheme.primary else colorScheme.onSurfaceVariant)
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Text(if (birthDateFormatted.isNotBlank()) birthDateFormatted else "Select your birth date")
+                        }
+                        if (birthDateMillis != null) {
+                            Icon(Icons.Default.CheckCircle, "Valid date", tint = colorScheme.primary)
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(24.dp))
+
+                // 3. GENDER (3 ICON-BASED VISUAL CARDS)
+                Text("Gender", fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = colorScheme.onBackground)
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    GenderOptionCard(Gender.MALE, Icons.Default.Male, selectedGender == Gender.MALE, { onGenderSelected(Gender.MALE) }, Modifier.weight(1f))
+                    GenderOptionCard(Gender.FEMALE, Icons.Default.Female, selectedGender == Gender.FEMALE, { onGenderSelected(Gender.FEMALE) }, Modifier.weight(1f))
+                    GenderOptionCard(Gender.OTHER, Icons.Default.Transgender, selectedGender == Gender.OTHER, { onGenderSelected(Gender.OTHER) }, Modifier.weight(1.1f))
+                }
+            }
+
+            Spacer(modifier = Modifier.height(36.dp))
+
+            // 4. CONTINUE BUTTON
+            Button(
+                onClick = onContinue,
+                enabled = isFormComplete,
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.fillMaxWidth().height(54.dp).padding(bottom = 24.dp)
+            ) {
+                if (isSaving) {
+                    CircularProgressIndicator(color = colorScheme.onPrimary, strokeWidth = 2.dp, modifier = Modifier.size(20.dp))
+                } else {
+                    Text("Continue", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                }
+            }
+        }
+    }
+}`
+  },
+  'ProfileInformation.kt': {
+    path: 'app/src/main/java/com/watchy/data/model/ProfileInformation.kt',
+    description: 'Profile data model capturing Name, Date of Birth, and Gender for future backend submission',
+    content: `package com.watchy.data.model
+
+enum class Gender(val displayName: String, val accessibilityLabel: String) {
+    MALE("Male", "Male gender selection"),
+    FEMALE("Female", "Female gender selection"),
+    OTHER("Other / LGBTQ+", "Other or LGBTQ+ gender selection")
+}
+
+data class ProfileInformation(
+    val name: String = "",
+    val birthDateMillis: Long? = null,
+    val birthDateFormatted: String = "",
+    val gender: Gender? = null
+) {
+    val isValid: Boolean
+        get() = name.trim().length >= 2 &&
+                birthDateMillis != null &&
+                birthDateMillis <= System.currentTimeMillis() &&
+                gender != null
+}`
+  },
+  'AuthRepository.kt': {
+    path: 'app/src/main/java/com/watchy/data/repository/AuthRepository.kt',
+    description: 'Repository handling authentication challenges, user existence check, and terms consent storage',
+    content: `package com.watchy.data.repository
+
+data class AuthResult(
+    val isExistingUser: Boolean,
+    val user: User?,
+    val destination: String,
+    val termsAccepted: Boolean = false,
+    val termsAcceptedVersion: String? = null
+)
+
+interface AuthRepository {
+    suspend fun sendOtp(destination: String, type: AuthType, expectedCodeLength: Int = 6): Result<OtpChallenge>
+    suspend fun verifyOtp(destination: String, otp: String, type: AuthType): Result<AuthResult>
+    suspend fun recordTermsConsent(destination: String, version: String = "1.0.0"): Result<Boolean>
+    suspend fun saveProfile(destination: String, profile: ProfileInformation): Result<User>
+    fun checkUserExists(destination: String): Boolean
+    fun setSimulatedExistingUser(isExisting: Boolean)
+}`
+  }
+};
+
+export default function App() {
+  const [activeTab, setActiveTab] = useState<'simulator' | 'architecture' | 'code'>('simulator');
+  const [currentScreenId, setCurrentScreenId] = useState<string>('splash');
+  const [themeMode, setThemeMode] = useState<'dark' | 'light'>('dark');
+  const [activeCodeFile, setActiveCodeFile] = useState<string>('WelcomeConsentScreen.kt');
+  const [copiedCode, setCopiedCode] = useState(false);
+
+  // Phone Auth State
+  const [selectedCountry, setSelectedCountry] = useState<CountryData>(COUNTRIES[0]);
+  const [phoneNumber, setPhoneNumber] = useState<string>('');
+  const [showCountrySheet, setShowCountrySheet] = useState<boolean>(false);
+  const [countrySearchQuery, setCountrySearchQuery] = useState<string>('');
+
+  // Email Auth State
+  const [emailInput, setEmailInput] = useState<string>('');
+
+  // OTP State (Length-Agnostic Challenge Model)
+  const [authType, setAuthType] = useState<'phone' | 'email'>('phone');
+  const [activeDestination, setActiveDestination] = useState<string>('+1 (555) 123-4567');
+  const [maskedDestination, setMaskedDestination] = useState<string>('+1 ••••••4567');
+  const [expectedCodeLength, setExpectedCodeLength] = useState<number>(6); // Configurable challenge length: 4, 6, 8
+  const [otpValue, setOtpValue] = useState<string>('');
+  const [otpError, setOtpError] = useState<string | null>(null);
+  const [isVerifying, setIsVerifying] = useState<boolean>(false);
+  const [isLoadingSend, setIsLoadingSend] = useState<boolean>(false);
+  const [isRecordingConsent, setIsRecordingConsent] = useState<boolean>(false);
+  const [resendCountdown, setResendCountdown] = useState<number>(30);
+  const [canResend, setCanResend] = useState<boolean>(false);
+
+  // User State Testing Toggle (Simulate Existing User vs New User)
+  const [simulateExistingUser, setSimulateExistingUser] = useState<boolean>(false);
+  const [termsAccepted, setTermsAccepted] = useState<boolean>(false);
+
+  // Profile Setup State (New User)
+  const [profileName, setProfileName] = useState<string>('');
+  const [profileDob, setProfileDob] = useState<string>('');
+  const [profileGender, setProfileGender] = useState<'male' | 'female' | 'other' | null>(null);
+  const [isSavingProfile, setIsSavingProfile] = useState<boolean>(false);
+
+  // Legal Preview Modal Dialog
+  const [activeLegalModal, setActiveLegalModal] = useState<'terms' | 'privacy' | null>(null);
+
+  // Splash animation step
+  const [splashAnimationStep, setSplashAnimationStep] = useState<number>(0);
+  const [deviceTime, setDeviceTime] = useState('12:45');
+  const [loginFeedback, setLoginFeedback] = useState<string | null>(null);
+
+  const otpInputRef = useRef<HTMLInputElement | null>(null);
+
+  // Update device clock
+  useEffect(() => {
+    const updateTime = () => {
+      const now = new Date();
+      setDeviceTime(now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false }));
+    };
+    updateTime();
+    const timer = setInterval(updateTime, 10000);
+    return () => clearInterval(timer);
+  }, []);
+
+  // Splash auto-sequence
+  useEffect(() => {
+    if (currentScreenId === 'splash') {
+      setSplashAnimationStep(0);
+      const t1 = setTimeout(() => setSplashAnimationStep(1), 200);
+      const t2 = setTimeout(() => setSplashAnimationStep(2), 600);
+      const t3 = setTimeout(() => setSplashAnimationStep(3), 1100);
+      const t4 = setTimeout(() => setSplashAnimationStep(4), 1600);
+      const t5 = setTimeout(() => {
+        setCurrentScreenId('login');
+      }, 2600);
+
+      return () => {
+        clearTimeout(t1);
+        clearTimeout(t2);
+        clearTimeout(t3);
+        clearTimeout(t4);
+        clearTimeout(t5);
+      };
+    }
+  }, [currentScreenId]);
+
+  // Focus OTP Input automatically when OTP screen opens
+  useEffect(() => {
+    if (currentScreenId === 'otp_verification') {
+      setTimeout(() => {
+        otpInputRef.current?.focus();
+      }, 150);
+    }
+  }, [currentScreenId]);
+
+  // Resend Countdown Timer
+  useEffect(() => {
+    let timer: NodeJS.Timeout;
+    if (currentScreenId === 'otp_verification' && resendCountdown > 0) {
+      timer = setInterval(() => {
+        setResendCountdown((prev) => {
+          if (prev <= 1) {
+            setCanResend(true);
+            return 0;
+          }
+          return prev - 1;
+        });
+      }, 1000);
+    }
+    return () => clearInterval(timer);
+  }, [currentScreenId, resendCountdown]);
+
+  // Phone Validation
+  const isPhoneValid = () => {
+    const digits = phoneNumber.replace(/\D/g, '');
+    return digits.length >= selectedCountry.minLength && digits.length <= selectedCountry.maxLength;
+  };
+
+  // Email Validation
+  const isEmailValid = () => {
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    return emailRegex.test(emailInput.trim());
+  };
+
+  // Masking helpers
+  const getMaskedPhone = (dialCode: string, num: string) => {
+    const digits = num.replace(/\D/g, '');
+    if (digits.length >= 4) {
+      const last4 = digits.slice(-4);
+      const hidden = '•'.repeat(Math.max(digits.length - 4, 2));
+      return `${dialCode} ${hidden}${last4}`;
+    }
+    return `${dialCode} ${digits}`;
+  };
+
+  const getMaskedEmail = (email: string) => {
+    const [user, domain] = email.split('@');
+    if (!domain) return email;
+    const maskedUser =
+      user.length > 2 ? `${user[0]}${'•'.repeat(Math.min(user.length - 2, 5))}${user[user.length - 1]}` : `${user[0]}•`;
+    return `${maskedUser}@${domain}`;
+  };
+
+  // Action: Submit Phone
+  const handleContinuePhone = () => {
+    if (!isPhoneValid()) return;
+    setIsLoadingSend(true);
+    setTimeout(() => {
+      setIsLoadingSend(false);
+      const digits = phoneNumber.replace(/\D/g, '');
+      const full = `${selectedCountry.dialCode} ${digits}`;
+      setAuthType('phone');
+      setActiveDestination(full);
+      setMaskedDestination(getMaskedPhone(selectedCountry.dialCode, digits));
+      setOtpValue('');
+      setOtpError(null);
+      setResendCountdown(30);
+      setCanResend(false);
+      setCurrentScreenId('otp_verification');
+    }, 600);
+  };
+
+  // Action: Submit Email
+  const handleContinueEmail = () => {
+    if (!isEmailValid()) return;
+    setIsLoadingSend(true);
+    setTimeout(() => {
+      setIsLoadingSend(false);
+      setAuthType('email');
+      setActiveDestination(emailInput.trim());
+      setMaskedDestination(getMaskedEmail(emailInput.trim()));
+      setOtpValue('');
+      setOtpError(null);
+      setResendCountdown(30);
+      setCanResend(false);
+      setCurrentScreenId('otp_verification');
+    }, 600);
+  };
+
+  // Action: Handle Single OTP Input Change
+  const handleOtpChange = (newVal: string) => {
+    const digitsOnly = newVal.replace(/\D/g, '').slice(0, expectedCodeLength);
+    setOtpValue(digitsOnly);
+    setOtpError(null);
+
+    // Auto-verify when required length reached
+    if (digitsOnly.length === expectedCodeLength) {
+      triggerOtpVerify(digitsOnly);
+    }
+  };
+
+  // Action: Verify OTP Code
+  const triggerOtpVerify = (codeToVerify?: string) => {
+    const otp = codeToVerify ?? otpValue;
+    if (otp.length !== expectedCodeLength) {
+      setOtpError('Please enter the complete verification code.');
+      return;
+    }
+
+    setIsVerifying(true);
+    setOtpError(null);
+
+    setTimeout(() => {
+      setIsVerifying(false);
+      // If user typed all zeros (e.g. 0000, 000000, 00000000), show mock failure for error testing
+      const isAllZeros = otp.split('').every((c) => c === '0');
+      if (isAllZeros) {
+        setOtpError('Invalid verification code. Please check and try again.');
+        return;
+      }
+
+      // Check user repository outcome
+      if (simulateExistingUser) {
+        // Existing User -> Navigate directly to Home, skipping welcome consent & profile setup
+        setCurrentScreenId('home');
+      } else {
+        // New User -> Navigate to Profile Information Screen (Step 1 of 2)
+        setCurrentScreenId('profile_setup');
+      }
+    }, 800);
+  };
+
+  // Action: Accept and Continue on Welcome & Terms Screen (Step 2 of 2 -> Home)
+  const handleAcceptTermsAndContinue = () => {
+    setIsRecordingConsent(true);
+    setTimeout(() => {
+      setIsRecordingConsent(false);
+      setTermsAccepted(true);
+      setCurrentScreenId('home');
+    }, 500);
+  };
+
+  // Profile Validation Helpers
+  const isProfileNameValid = () => profileName.trim().length >= 2;
+  const isProfileDobValid = () => {
+    if (!profileDob) return false;
+    const selected = new Date(profileDob);
+    const now = new Date();
+    return selected.getTime() <= now.getTime();
+  };
+  const isProfileGenderValid = () => profileGender !== null;
+  const isProfileComplete = () => isProfileNameValid() && isProfileDobValid() && isProfileGenderValid();
+
+  // Action: Complete Profile Setup (New User Step 1 of 2 -> Welcome & Terms)
+  const handleCompleteProfile = () => {
+    if (!isProfileComplete()) return;
+    setIsSavingProfile(true);
+    setTimeout(() => {
+      setIsSavingProfile(false);
+      setCurrentScreenId('welcome_consent');
+    }, 550);
+  };
+
+  const formatDisplayDob = (dateStr: string) => {
+    if (!dateStr) return '';
+    try {
+      const parts = dateStr.split('-');
+      if (parts.length === 3) {
+        const d = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+        return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+      }
+      return dateStr;
+    } catch {
+      return dateStr;
+    }
+  };
+
+  // Action: Resend Code
+  const handleResendCode = () => {
+    if (!canResend) return;
+    setCanResend(false);
+    setResendCountdown(30);
+    setOtpError(null);
+    setLoginFeedback(`A fresh ${expectedCodeLength}-digit code has been dispatched.`);
+    setTimeout(() => setLoginFeedback(null), 3000);
+  };
+
+  const copyCode = (text: string) => {
+    navigator.clipboard.writeText(text);
+    setCopiedCode(true);
+    setTimeout(() => setCopiedCode(false), 2000);
+  };
+
+  return (
+    <div className="min-h-screen bg-[#07070D] text-slate-100 font-sans flex flex-col selection:bg-[#6C5CE7] selection:text-white">
+      {/* Global Top App Header */}
+      <header className="border-b border-[#1E1E2F] bg-[#0C0C16]/95 backdrop-blur-md sticky top-0 z-50">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+          <div className="flex items-center space-x-3">
+            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#6C5CE7] to-[#5849DF] p-2 flex items-center justify-center shadow-lg shadow-[#6C5CE7]/20 text-white font-black text-base">
+              W
+            </div>
+            <div>
+              <div className="flex items-center space-x-2">
+                <span className="font-black tracking-wider text-base text-white">WATCHY</span>
+                <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#6C5CE7]/20 text-[#A29BFE] font-mono font-medium border border-[#6C5CE7]/30">
+                  New User Terms Consent Flow
+                </span>
+              </div>
+              <p className="text-xs text-slate-400">Post-OTP Consent • Terms & Privacy Links • Clean Login UI</p>
+            </div>
+          </div>
+
+          {/* Tab Navigation */}
+          <div className="flex items-center space-x-2">
+            <div className="flex p-1 bg-[#141422] rounded-xl border border-[#232338]">
+              <button
+                onClick={() => setActiveTab('simulator')}
+                className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold flex items-center space-x-1.5 transition ${
+                  activeTab === 'simulator' ? 'bg-[#6C5CE7] text-white shadow-md' : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                <Smartphone className="w-3.5 h-3.5" />
+                <span>Device Simulator</span>
+              </button>
+              <button
+                onClick={() => setActiveTab('architecture')}
+                className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold flex items-center space-x-1.5 transition ${
+                  activeTab === 'architecture' ? 'bg-[#6C5CE7] text-white shadow-md' : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                <Layers className="w-3.5 h-3.5" />
+                <span>Architecture</span>
+              </button>
+              <button
+                onClick={() => setActiveTab('code')}
+                className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold flex items-center space-x-1.5 transition ${
+                  activeTab === 'code' ? 'bg-[#6C5CE7] text-white shadow-md' : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                <Code2 className="w-3.5 h-3.5" />
+                <span>Kotlin Code</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      {/* Main Content Area */}
+      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
+        {activeTab === 'simulator' && (
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+            {/* Left Column: Screen Navigation & State Inspector */}
+            <div className="lg:col-span-5 space-y-6">
+              {/* Screen Selector Stepper */}
+              <div className="bg-[#0E0E1B] border border-[#202035] rounded-2xl p-5 shadow-xl space-y-4">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-sm font-bold text-white uppercase tracking-wider flex items-center space-x-2">
+                    <Layers className="w-4 h-4 text-[#6C5CE7]" />
+                    <span>Authentication Flow Steps</span>
+                  </h3>
+                  <span className="text-xs text-slate-400 font-mono">
+                    {SCREENS.findIndex((s) => s.id === currentScreenId) + 1} / {SCREENS.length}
+                  </span>
+                </div>
+
+                <div className="space-y-1.5">
+                  {SCREENS.map((screen) => {
+                    const isActive = screen.id === currentScreenId;
+                    const Icon = screen.icon;
+                    const isNewUserStep = screen.id === 'welcome_consent' || screen.id === 'profile_setup';
+                    const isExistingUserStep = screen.id === 'home';
+
+                    return (
+                      <button
+                        key={screen.id}
+                        onClick={() => {
+                          setCurrentScreenId(screen.id);
+                          if (screen.id === 'splash') setSplashAnimationStep(0);
+                        }}
+                        className={`w-full p-3 rounded-xl flex items-center justify-between text-left transition ${
+                          isActive
+                            ? 'bg-[#6C5CE7]/20 border border-[#6C5CE7] shadow-lg shadow-[#6C5CE7]/10'
+                            : 'bg-[#141424] border border-[#1E1E30] hover:bg-[#1A1A2E] text-slate-300'
+                        }`}
+                      >
+                        <div className="flex items-center space-x-3">
+                          <div
+                            className={`w-7 h-7 rounded-lg flex items-center justify-center text-xs font-bold ${
+                              isActive ? 'bg-[#6C5CE7] text-white' : 'bg-[#1C1C30] text-slate-400'
+                            }`}
+                          >
+                            <Icon className="w-3.5 h-3.5" />
+                          </div>
+                          <div>
+                            <div className="flex items-center space-x-2">
+                              <span className="text-xs font-semibold text-white">{screen.name}</span>
+                              {isNewUserStep && (
+                                <span className="text-[9px] px-1.5 py-0.2 rounded bg-[#6C5CE7]/30 text-[#A29BFE] font-mono">
+                                  New User
+                                </span>
+                              )}
+                              {isExistingUserStep && (
+                                <span className="text-[9px] px-1.5 py-0.2 rounded bg-emerald-500/20 text-emerald-400 font-mono">
+                                  Existing
+                                </span>
+                              )}
+                            </div>
+                            <div className="text-[11px] text-slate-400 line-clamp-1">{screen.subtitle}</div>
+                          </div>
+                        </div>
+                        {isActive && <div className="w-2 h-2 rounded-full bg-[#00CEC9] animate-pulse" />}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* User State Toggle: Existing vs New User */}
+              <div className="bg-[#0E0E1B] border border-[#202035] rounded-2xl p-5 shadow-xl space-y-4">
+                <h3 className="text-sm font-bold text-white uppercase tracking-wider flex items-center justify-between">
+                  <span className="flex items-center space-x-2">
+                    <ShieldCheck className="w-4 h-4 text-[#00CEC9]" />
+                    <span>New vs Existing User Branching</span>
+                  </span>
+                  <span className="text-[10px] font-mono text-slate-400">Post-OTP Routing</span>
+                </h3>
+
+                <p className="text-xs text-slate-400 leading-relaxed">
+                  Toggle whether the logging-in user is an existing account holder or a brand new user:
+                </p>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    onClick={() => {
+                      setSimulateExistingUser(false);
+                      setTermsAccepted(false);
+                    }}
+                    className={`p-3 rounded-xl border text-left transition ${
+                      !simulateExistingUser
+                        ? 'bg-[#6C5CE7]/20 border-[#6C5CE7] text-white shadow-md'
+                        : 'bg-[#141424] border-[#222238] text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    <div className="text-xs font-bold flex items-center space-x-1.5">
+                      <UserPlus className="w-3.5 h-3.5 text-[#A29BFE]" />
+                      <span>New User</span>
+                    </div>
+                    <p className="text-[10px] text-slate-400 mt-1">
+                      OTP → Welcome & Terms Consent → Profile Setup
+                    </p>
+                  </button>
+
+                  <button
+                    onClick={() => {
+                      setSimulateExistingUser(true);
+                      setTermsAccepted(true);
+                    }}
+                    className={`p-3 rounded-xl border text-left transition ${
+                      simulateExistingUser
+                        ? 'bg-emerald-500/20 border-emerald-500 text-white shadow-md'
+                        : 'bg-[#141424] border-[#222238] text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    <div className="text-xs font-bold flex items-center space-x-1.5">
+                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
+                      <span>Existing User</span>
+                    </div>
+                    <p className="text-[10px] text-slate-400 mt-1">
+                      OTP → Skips Terms Consent → Direct to Home Hub
+                    </p>
+                  </button>
+                </div>
+
+                {/* Consent Status Indicator */}
+                <div className="p-3 rounded-xl bg-[#141424] border border-[#222238] text-xs flex items-center justify-between">
+                  <span className="text-slate-400">Terms Consent Record:</span>
+                  <span
+                    className={`font-mono text-[11px] px-2 py-0.5 rounded font-semibold ${
+                      termsAccepted
+                        ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
+                        : 'bg-amber-500/20 text-amber-400 border border-amber-500/30'
+                    }`}
+                  >
+                    {termsAccepted ? 'Accepted (v1.0.0)' : 'Pending Acceptance'}
+                  </span>
+                </div>
+              </div>
+
+              {/* Dynamic OTP Challenge Length Tester */}
+              <div className="bg-[#0E0E1B] border border-[#202035] rounded-2xl p-5 shadow-xl space-y-4">
+                <h3 className="text-sm font-bold text-white uppercase tracking-wider flex items-center justify-between">
+                  <span className="flex items-center space-x-2">
+                    <Sliders className="w-4 h-4 text-[#6C5CE7]" />
+                    <span>Dynamic OTP Code Length</span>
+                  </span>
+                  <span className="text-[10px] font-mono text-[#A29BFE] bg-[#6C5CE7]/15 px-2 py-0.5 rounded border border-[#6C5CE7]/30">
+                    {expectedCodeLength} Digits
+                  </span>
+                </h3>
+
+                <div className="grid grid-cols-3 gap-2">
+                  {[4, 6, 8].map((length) => (
+                    <button
+                      key={length}
+                      onClick={() => {
+                        setExpectedCodeLength(length);
+                        setOtpValue('');
+                        setOtpError(null);
+                      }}
+                      className={`p-3 rounded-xl border text-center transition ${
+                        expectedCodeLength === length
+                          ? 'bg-[#6C5CE7]/20 border-[#6C5CE7] text-white shadow-md font-bold'
+                          : 'bg-[#141424] border-[#222238] text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      <div className="text-sm">{length} Digits</div>
+                      <div className="text-[10px] text-slate-400 font-mono mt-0.5">
+                        {'•'.repeat(length)}
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* System Theme Controller */}
+              <div className="bg-[#0E0E1B] border border-[#202035] rounded-2xl p-5 shadow-xl space-y-4">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-sm font-bold text-white uppercase tracking-wider flex items-center space-x-2">
+                    <Palette className="w-4 h-4 text-[#A29BFE]" />
+                    <span>Android System Theme</span>
+                  </h3>
+                  <div className="flex bg-[#141426] p-1 rounded-xl border border-[#26263D]">
+                    <button
+                      onClick={() => setThemeMode('dark')}
+                      className={`px-3 py-1 rounded-lg text-xs font-medium flex items-center space-x-1 transition ${
+                        themeMode === 'dark' ? 'bg-[#2B2B45] text-white' : 'text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      <Moon className="w-3 h-3 text-[#A29BFE]" />
+                      <span>Dark</span>
+                    </button>
+                    <button
+                      onClick={() => setThemeMode('light')}
+                      className={`px-3 py-1 rounded-lg text-xs font-medium flex items-center space-x-1 transition ${
+                        themeMode === 'light' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      <Sun className="w-3 h-3 text-amber-500" />
+                      <span>Light</span>
+                    </button>
+                  </div>
+                </div>
+                <p className="text-xs text-slate-400">
+                  The Welcome & Terms consent screen automatically follows Watchy's centralized system theme tokens.
+                </p>
+              </div>
+            </div>
+
+            {/* Right Column: Android Device Simulator */}
+            <div className="lg:col-span-7 flex justify-center">
+              <div className="relative w-full max-w-[390px] bg-[#0A0A12] rounded-[52px] p-4 shadow-2xl shadow-[#6C5CE7]/15 border-[5px] border-[#25253A] ring-1 ring-white/10">
+                {/* Speaker & Camera Island */}
+                <div className="absolute top-6 left-1/2 -translate-x-1/2 w-32 h-5 bg-[#10101C] rounded-full z-40 flex items-center justify-center space-x-2 border border-white/5 shadow-inner">
+                  <div className="w-3 h-3 rounded-full bg-[#05050A] border border-[#2E2E4A]" />
+                  <div className="w-10 h-1.5 rounded-full bg-[#1A1A2E]" />
+                </div>
+
+                {/* Inner Device Screen */}
+                <div
+                  className={`rounded-[42px] overflow-hidden min-h-[680px] flex flex-col relative border transition-colors duration-300 ${
+                    themeMode === 'light' ? 'bg-[#F8F9FD] border-slate-200 text-[#0F172A]' : 'bg-[#0E0E12] border-[#1C1C2E] text-white'
+                  }`}
+                >
+                  {/* Android Status Bar */}
+                  <div
+                    className={`h-10 px-6 pt-2 flex items-center justify-between text-xs select-none z-30 transition-colors duration-300 ${
+                      themeMode === 'light' ? 'text-slate-700' : 'text-slate-400'
+                    }`}
+                  >
+                    <span className="font-semibold text-[11px]">{deviceTime}</span>
+                    <div className="flex items-center space-x-2 text-[10px]">
+                      <span className="font-mono text-[9px] px-1 py-0.2 bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 rounded">5G</span>
+                      <span>100%</span>
+                    </div>
+                  </div>
+
+                  {/* ======================================================== */}
+                  {/* SCREEN 1: SPLASH SCREEN */}
+                  {/* ======================================================== */}
+                  {currentScreenId === 'splash' && (
+                    <div className="flex-1 flex flex-col items-center justify-between p-6 relative select-none">
+                      <div className="h-6" />
+                      <div className="flex flex-col items-center text-center z-10 w-full">
+                        <div
+                          className={`transition-all duration-700 ease-out transform ${
+                            splashAnimationStep >= 1 ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-4'
+                          }`}
+                        >
+                          <h1
+                            className={`text-4xl font-black tracking-[0.25em] uppercase ${
+                              themeMode === 'light' ? 'text-[#0F172A]' : 'text-white'
+                            }`}
+                          >
+                            WATCHY
+                          </h1>
+                        </div>
+
+                        <div
+                          className={`mt-3 transition-all duration-700 ease-out delay-200 transform ${
+                            splashAnimationStep >= 2 ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-3'
+                          }`}
+                        >
+                          <p
+                            className={`text-sm font-medium tracking-wide ${
+                              themeMode === 'light' ? 'text-slate-600' : 'text-slate-400'
+                            }`}
+                          >
+                            Watch it together
+                          </p>
+                        </div>
+                      </div>
+
+                      {/* Bottom Loading Indicator & Skip */}
+                      <div className="w-full flex flex-col items-center space-y-4 pb-4">
+                        <div
+                          className={`w-6 h-6 border-2 border-[#6C5CE7] border-t-transparent rounded-full animate-spin transition-opacity duration-500 ${
+                            splashAnimationStep >= 3 ? 'opacity-100' : 'opacity-0'
+                          }`}
+                        />
+                        <button
+                          onClick={() => setCurrentScreenId('login')}
+                          className="text-xs text-slate-500 hover:text-slate-400 transition"
+                        >
+                          Tap to skip
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* ======================================================== */}
+                  {/* SCREEN 2: LOGIN SCREEN (NO TERMS FOOTER) */}
+                  {/* ======================================================== */}
+                  {currentScreenId === 'login' && (
+                    <div className="flex-1 flex flex-col justify-between p-6 relative select-none">
+                      {/* Top Header */}
+                      <div className="text-center pt-8">
+                        <h1
+                          className={`text-3xl font-black tracking-[0.2em] uppercase ${
+                            themeMode === 'light' ? 'text-[#0F172A]' : 'text-white'
+                          }`}
+                        >
+                          WATCHY
+                        </h1>
+                        <p className={`text-xs mt-1 font-medium ${themeMode === 'light' ? 'text-slate-500' : 'text-slate-400'}`}>
+                          Watch it together
+                        </p>
+                      </div>
+
+                      {/* Feedback Toast */}
+                      {loginFeedback && (
+                        <div className="p-2.5 rounded-xl bg-[#6C5CE7]/20 border border-[#6C5CE7]/40 text-[#A29BFE] text-xs text-center animate-fade-in">
+                          {loginFeedback}
+                        </div>
+                      )}
+
+                      {/* 4 Passwordless Auth Buttons */}
+                      <div className="space-y-3 py-4">
+                        {/* 1. Continue with Google */}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setLoginFeedback('Google Mock Authentication: Logged in');
+                            setTimeout(() => {
+                              setCurrentScreenId(simulateExistingUser ? 'home' : 'profile_setup');
+                            }, 500);
+                          }}
+                          className={`w-full h-13 py-3.5 px-5 rounded-2xl active:scale-[0.98] text-[13px] font-semibold flex items-center justify-start space-x-3.5 transition shadow-sm border ${
+                            themeMode === 'light'
+                              ? 'bg-white hover:bg-slate-50 border-slate-200 text-[#0F172A] shadow-slate-200/50'
+                              : 'bg-[#191922] hover:bg-[#22222E] border-[#2A2A38] text-white'
+                          }`}
+                        >
+                          <div className="w-6 h-6 rounded-full bg-white flex items-center justify-center p-1 shrink-0 shadow-sm border border-slate-100">
+                            <svg className="w-full h-full" viewBox="0 0 24 24">
+                              <path
+                                fill="#4285F4"
+                                d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
+                              />
+                              <path
+                                fill="#34A853"
+                                d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
+                              />
+                              <path
+                                fill="#FBBC05"
+                                d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"
+                              />
+                              <path
+                                fill="#EA4335"
+                                d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"
+                              />
+                            </svg>
+                          </div>
+                          <span className="flex-1 text-left">Continue with Google</span>
+                        </button>
+
+                        {/* 2. Continue with Facebook */}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setLoginFeedback('Facebook Mock Authentication: Logged in');
+                            setTimeout(() => {
+                              setCurrentScreenId(simulateExistingUser ? 'home' : 'profile_setup');
+                            }, 500);
+                          }}
+                          className={`w-full h-13 py-3.5 px-5 rounded-2xl active:scale-[0.98] text-[13px] font-semibold flex items-center justify-start space-x-3.5 transition shadow-sm border ${
+                            themeMode === 'light'
+                              ? 'bg-white hover:bg-slate-50 border-slate-200 text-[#0F172A] shadow-slate-200/50'
+                              : 'bg-[#191922] hover:bg-[#22222E] border-[#2A2A38] text-white'
+                          }`}
+                        >
+                          <div className="w-6 h-6 rounded-full bg-[#1877F2] flex items-center justify-center shrink-0 shadow-sm">
+                            <svg className="w-3.5 h-3.5 fill-white" viewBox="0 0 24 24">
+                              <path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z" />
+                            </svg>
+                          </div>
+                          <span className="flex-1 text-left">Continue with Facebook</span>
+                        </button>
+
+                        {/* 3. Continue with Email */}
+                        <button
+                          type="button"
+                          onClick={() => setCurrentScreenId('email_input')}
+                          className={`w-full h-13 py-3.5 px-5 rounded-2xl active:scale-[0.98] text-[13px] font-semibold flex items-center justify-start space-x-3.5 transition shadow-sm border ${
+                            themeMode === 'light'
+                              ? 'bg-white hover:bg-slate-50 border-slate-200 text-[#0F172A] shadow-slate-200/50'
+                              : 'bg-[#191922] hover:bg-[#22222E] border-[#2A2A38] text-white'
+                          }`}
+                        >
+                          <div
+                            className={`w-6 h-6 rounded-full flex items-center justify-center shrink-0 ${
+                              themeMode === 'light' ? 'bg-slate-100' : 'bg-white/10'
+                            }`}
+                          >
+                            <Mail className={`w-3.5 h-3.5 ${themeMode === 'light' ? 'text-slate-700' : 'text-white'}`} />
+                          </div>
+                          <span className="flex-1 text-left">Continue with Email</span>
+                        </button>
+
+                        {/* 4. Continue with Phone Number */}
+                        <button
+                          type="button"
+                          onClick={() => setCurrentScreenId('phone_input')}
+                          className={`w-full h-13 py-3.5 px-5 rounded-2xl active:scale-[0.98] text-[13px] font-semibold flex items-center justify-start space-x-3.5 transition shadow-sm border ${
+                            themeMode === 'light'
+                              ? 'bg-white hover:bg-slate-50 border-slate-200 text-[#0F172A] shadow-slate-200/50'
+                              : 'bg-[#191922] hover:bg-[#22222E] border-[#2A2A38] text-white'
+                          }`}
+                        >
+                          <div
+                            className={`w-6 h-6 rounded-full flex items-center justify-center shrink-0 ${
+                              themeMode === 'light' ? 'bg-slate-100' : 'bg-white/10'
+                            }`}
+                          >
+                            <Phone className={`w-3.5 h-3.5 ${themeMode === 'light' ? 'text-slate-700' : 'text-white'}`} />
+                          </div>
+                          <span className="flex-1 text-left">Continue with Phone Number</span>
+                        </button>
+                      </div>
+
+                      {/* Spacer to replace removed bottom terms footer */}
+                      <div className="h-6" />
+                    </div>
+                  )}
+
+                  {/* ======================================================== */}
+                  {/* SCREEN 3: PHONE NUMBER INPUT */}
+                  {/* ======================================================== */}
+                  {currentScreenId === 'phone_input' && (
+                    <div className="flex-1 flex flex-col justify-between p-6 relative select-none">
+                      {/* Top Bar */}
+                      <div>
+                        <button
+                          onClick={() => setCurrentScreenId('login')}
+                          className={`w-10 h-10 -ml-2 rounded-full flex items-center justify-center transition active:scale-95 ${
+                            themeMode === 'light' ? 'text-slate-600 hover:bg-slate-200/60' : 'text-slate-400 hover:bg-white/10'
+                          }`}
+                        >
+                          <ArrowLeft className="w-5 h-5" />
+                        </button>
+
+                        <div className="mt-4">
+                          <h2 className="text-2xl font-bold tracking-tight">Enter your phone number</h2>
+                          <p className={`text-sm mt-1.5 ${themeMode === 'light' ? 'text-slate-600' : 'text-slate-400'}`}>
+                            We'll send you a one-time verification code.
+                          </p>
+                        </div>
+
+                        {/* Phone Input Control with Country Picker Trigger */}
+                        <div className="mt-8 flex items-center space-x-2.5">
+                          {/* Country Selector Button */}
+                          <button
+                            type="button"
+                            onClick={() => setShowCountrySheet(true)}
+                            className={`h-14 px-3.5 rounded-2xl flex items-center space-x-2 border transition shrink-0 ${
+                              themeMode === 'light'
+                                ? 'bg-white border-slate-200 hover:bg-slate-50 text-slate-800'
+                                : 'bg-[#191922] border-[#2A2A38] hover:bg-[#22222E] text-white'
+                            }`}
+                          >
+                            <span className="text-xl">{selectedCountry.flag}</span>
+                            <span className="text-sm font-semibold">{selectedCountry.dialCode}</span>
+                            <ChevronDown className="w-4 h-4 text-slate-400" />
+                          </button>
+
+                          {/* Phone digits input */}
+                          <div className="relative flex-1">
+                            <input
+                              type="tel"
+                              value={phoneNumber}
+                              onChange={(e) => setPhoneNumber(e.target.value.replace(/\D/g, ''))}
+                              placeholder={selectedCountry.hint}
+                              className={`w-full h-14 px-4 pr-10 rounded-2xl border text-sm font-medium tracking-wide transition outline-none ${
+                                themeMode === 'light'
+                                  ? 'bg-white border-slate-200 focus:border-[#6C5CE7] text-slate-900 placeholder:text-slate-400'
+                                  : 'bg-[#191922] border-[#2A2A38] focus:border-[#6C5CE7] text-white placeholder:text-slate-500'
+                              }`}
+                            />
+                            {phoneNumber && (
+                              <button
+                                onClick={() => setPhoneNumber('')}
+                                className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-white"
+                              >
+                                <X className="w-4 h-4" />
+                              </button>
+                            )}
+                          </div>
+                        </div>
+
+                        {/* Validation format guide */}
+                        {phoneNumber && !isPhoneValid() && (
+                          <div className="mt-2.5 px-1">
+                            <p className="text-[11px] text-amber-500 flex items-center space-x-1">
+                              <AlertCircle className="w-3 h-3 shrink-0" />
+                              <span>
+                                Enter {selectedCountry.minLength}–{selectedCountry.maxLength} digits for {selectedCountry.name}
+                              </span>
+                            </p>
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Continue Button */}
+                      <div className="pb-2">
+                        <button
+                          type="button"
+                          onClick={handleContinuePhone}
+                          disabled={!isPhoneValid() || isLoadingSend}
+                          className={`w-full h-14 rounded-2xl font-semibold text-sm transition flex items-center justify-center space-x-2 ${
+                            isPhoneValid() && !isLoadingSend
+                              ? 'bg-[#6C5CE7] hover:bg-[#5849DF] text-white shadow-lg shadow-[#6C5CE7]/30 active:scale-[0.98]'
+                              : 'bg-slate-200 dark:bg-[#1E1E2C] text-slate-400 dark:text-slate-600 cursor-not-allowed'
+                          }`}
+                        >
+                          {isLoadingSend ? (
+                            <RefreshCw className="w-5 h-5 animate-spin" />
+                          ) : (
+                            <span>Continue</span>
+                          )}
+                        </button>
+                      </div>
+
+                      {/* Searchable Country Picker Bottom Sheet Modal */}
+                      {showCountrySheet && (
+                        <div className="absolute inset-0 bg-black/60 backdrop-blur-xs z-50 flex flex-col justify-end">
+                          <div
+                            className={`rounded-t-[32px] p-5 max-h-[85%] flex flex-col border-t ${
+                              themeMode === 'light' ? 'bg-white border-slate-200' : 'bg-[#141422] border-[#2B2B45]'
+                            }`}
+                          >
+                            <div className="w-12 h-1 bg-slate-400/40 rounded-full mx-auto mb-3" />
+                            <div className="flex items-center justify-between mb-3">
+                              <h3 className="text-base font-bold">Select Country</h3>
+                              <button
+                                onClick={() => setShowCountrySheet(false)}
+                                className="w-7 h-7 rounded-full bg-slate-200 dark:bg-white/10 flex items-center justify-center text-slate-500 dark:text-slate-300"
+                              >
+                                <X className="w-4 h-4" />
+                              </button>
+                            </div>
+
+                            {/* Search */}
+                            <div className="relative mb-3">
+                              <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                              <input
+                                type="text"
+                                value={countrySearchQuery}
+                                onChange={(e) => setCountrySearchQuery(e.target.value)}
+                                placeholder="Search country or dial code..."
+                                className={`w-full h-10 pl-9 pr-4 rounded-xl border text-xs outline-none ${
+                                  themeMode === 'light'
+                                    ? 'bg-slate-50 border-slate-200 text-slate-900'
+                                    : 'bg-[#0E0E18] border-[#2A2A38] text-white'
+                                }`}
+                              />
+                            </div>
+
+                            {/* Country List */}
+                            <div className="overflow-y-auto custom-scrollbar space-y-1 max-h-[300px] pr-1">
+                              {COUNTRIES.filter(
+                                (c) =>
+                                  c.name.toLowerCase().includes(countrySearchQuery.toLowerCase()) ||
+                                  c.dialCode.includes(countrySearchQuery) ||
+                                  c.code.toLowerCase().includes(countrySearchQuery.toLowerCase())
+                              ).map((country) => (
+                                <button
+                                  key={country.code}
+                                  onClick={() => {
+                                    setSelectedCountry(country);
+                                    setShowCountrySheet(false);
+                                  }}
+                                  className={`w-full p-2.5 rounded-xl flex items-center justify-between text-xs transition ${
+                                    selectedCountry.code === country.code
+                                      ? 'bg-[#6C5CE7]/20 text-[#6C5CE7] dark:text-[#A29BFE] font-bold'
+                                      : 'hover:bg-slate-100 dark:hover:bg-white/5 text-slate-700 dark:text-slate-300'
+                                  }`}
+                                >
+                                  <div className="flex items-center space-x-2.5">
+                                    <span className="text-lg">{country.flag}</span>
+                                    <span>{country.name}</span>
+                                  </div>
+                                  <span className="font-mono text-slate-400">{country.dialCode}</span>
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {/* ======================================================== */}
+                  {/* SCREEN 4: EMAIL INPUT */}
+                  {/* ======================================================== */}
+                  {currentScreenId === 'email_input' && (
+                    <div className="flex-1 flex flex-col justify-between p-6 relative select-none">
+                      {/* Top Bar */}
+                      <div>
+                        <button
+                          onClick={() => setCurrentScreenId('login')}
+                          className={`w-10 h-10 -ml-2 rounded-full flex items-center justify-center transition active:scale-95 ${
+                            themeMode === 'light' ? 'text-slate-600 hover:bg-slate-200/60' : 'text-slate-400 hover:bg-white/10'
+                          }`}
+                        >
+                          <ArrowLeft className="w-5 h-5" />
+                        </button>
+
+                        <div className="mt-4">
+                          <h2 className="text-2xl font-bold tracking-tight">Enter your email</h2>
+                          <p className={`text-sm mt-1.5 ${themeMode === 'light' ? 'text-slate-600' : 'text-slate-400'}`}>
+                            We'll send you a one-time verification code.
+                          </p>
+                        </div>
+
+                        {/* Email Input Field */}
+                        <div className="mt-8 relative">
+                          <input
+                            type="email"
+                            value={emailInput}
+                            onChange={(e) => setEmailInput(e.target.value)}
+                            placeholder="name@example.com"
+                            className={`w-full h-14 pl-11 pr-10 rounded-2xl border text-sm font-medium transition outline-none ${
+                              themeMode === 'light'
+                                ? 'bg-white border-slate-200 focus:border-[#6C5CE7] text-slate-900 placeholder:text-slate-400'
+                                : 'bg-[#191922] border-[#2A2A38] focus:border-[#6C5CE7] text-white placeholder:text-slate-500'
+                            }`}
+                          />
+                          <Mail className="w-5 h-5 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                          {emailInput && (
+                            <button
+                              onClick={() => setEmailInput('')}
+                              className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-white"
+                            >
+                              <X className="w-4 h-4" />
+                            </button>
+                          )}
+                        </div>
+
+                        {/* Format guide */}
+                        <div className="mt-2.5 px-1">
+                          {emailInput && !isEmailValid() ? (
+                            <p className="text-[11px] text-amber-500">Please enter a valid email format (e.g. name@domain.com)</p>
+                          ) : (
+                            <p className="text-[11px] text-slate-400">Passwordless sign in with one-time verification.</p>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Continue Button */}
+                      <div className="pb-2">
+                        <button
+                          type="button"
+                          onClick={handleContinueEmail}
+                          disabled={!isEmailValid() || isLoadingSend}
+                          className={`w-full h-14 rounded-2xl font-semibold text-sm transition flex items-center justify-center space-x-2 ${
+                            isEmailValid() && !isLoadingSend
+                              ? 'bg-[#6C5CE7] hover:bg-[#5849DF] text-white shadow-lg shadow-[#6C5CE7]/30 active:scale-[0.98]'
+                              : 'bg-slate-200 dark:bg-[#1E1E2C] text-slate-400 dark:text-slate-600 cursor-not-allowed'
+                          }`}
+                        >
+                          {isLoadingSend ? (
+                            <RefreshCw className="w-5 h-5 animate-spin" />
+                          ) : (
+                            <span>Continue</span>
+                          )}
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* ======================================================== */}
+                  {/* SCREEN 5: OTP VERIFICATION (LENGTH-AGNOSTIC REUSABLE) */}
+                  {/* ======================================================== */}
+                  {currentScreenId === 'otp_verification' && (
+                    <div className="flex-1 flex flex-col justify-between p-6 relative select-none">
+                      <div>
+                        {/* Back button */}
+                        <button
+                          onClick={() => setCurrentScreenId(authType === 'phone' ? 'phone_input' : 'email_input')}
+                          className={`w-10 h-10 -ml-2 rounded-full flex items-center justify-center transition active:scale-95 ${
+                            themeMode === 'light' ? 'text-slate-600 hover:bg-slate-200/60' : 'text-slate-400 hover:bg-white/10'
+                          }`}
+                        >
+                          <ArrowLeft className="w-5 h-5" />
+                        </button>
+
+                        {/* Header: "Enter the verification code" */}
+                        <div className="mt-4">
+                          <h2 className="text-2xl font-bold tracking-tight">Enter the verification code</h2>
+                          <div className="mt-2 flex items-start justify-between">
+                            <div>
+                              <p className={`text-xs ${themeMode === 'light' ? 'text-slate-500' : 'text-slate-400'}`}>
+                                We sent a verification code to
+                              </p>
+                              <p className="text-sm font-semibold mt-0.5 tracking-wide">{maskedDestination}</p>
+                            </div>
+                            <button
+                              onClick={() => setCurrentScreenId(authType === 'phone' ? 'phone_input' : 'email_input')}
+                              className="text-xs font-semibold text-[#6C5CE7] dark:text-[#A29BFE] hover:underline flex items-center space-x-1 pt-1"
+                            >
+                              <Edit3 className="w-3 h-3" />
+                              <span>Edit</span>
+                            </button>
+                          </div>
+                        </div>
+
+                        {/* Single Length-Agnostic OTP Input Field */}
+                        <div className="mt-8">
+                          <div
+                            className={`relative w-full h-16 rounded-2xl border transition-all duration-200 flex items-center px-4 ${
+                              otpError
+                                ? 'border-red-500 bg-red-500/10'
+                                : otpValue.length > 0
+                                ? 'border-[#6C5CE7] bg-[#6C5CE7]/5 shadow-sm shadow-[#6C5CE7]/10'
+                                : themeMode === 'light'
+                                ? 'bg-white border-slate-200 focus-within:border-[#6C5CE7]'
+                                : 'bg-[#191922] border-[#2A2A38] focus-within:border-[#6C5CE7]'
+                            }`}
+                          >
+                            <input
+                              ref={otpInputRef}
+                              type="text"
+                              inputMode="numeric"
+                              pattern="[0-9]*"
+                              maxLength={expectedCodeLength}
+                              value={otpValue}
+                              onChange={(e) => handleOtpChange(e.target.value)}
+                              placeholder={'•'.repeat(expectedCodeLength)}
+                              disabled={isVerifying}
+                              className={`w-full bg-transparent text-center font-mono font-bold text-2xl tracking-[0.4em] outline-none ${
+                                otpError
+                                  ? 'text-red-500'
+                                  : themeMode === 'light'
+                                  ? 'text-slate-900 placeholder:text-slate-300'
+                                  : 'text-white placeholder:text-slate-600'
+                              }`}
+                            />
+
+                            {otpValue && !isVerifying && (
+                              <button
+                                onClick={() => {
+                                  setOtpValue('');
+                                  setOtpError(null);
+                                  otpInputRef.current?.focus();
+                                }}
+                                className="absolute right-3.5 text-slate-400 hover:text-slate-600 dark:hover:text-white"
+                              >
+                                <X className="w-4 h-4" />
+                              </button>
+                            )}
+                          </div>
+
+                          {/* Error feedback */}
+                          {otpError && (
+                            <p className="text-xs text-red-500 mt-3 text-center flex items-center justify-center space-x-1">
+                              <AlertCircle className="w-3.5 h-3.5" />
+                              <span>{otpError}</span>
+                            </p>
+                          )}
+                        </div>
+
+                        {/* Resend Action & Countdown */}
+                        <div className="mt-6 text-center">
+                          {canResend ? (
+                            <button
+                              onClick={handleResendCode}
+                              className="text-xs font-semibold text-[#6C5CE7] dark:text-[#A29BFE] hover:underline inline-flex items-center space-x-1.5"
+                            >
+                              <RefreshCw className="w-3.5 h-3.5" />
+                              <span>Resend Code</span>
+                            </button>
+                          ) : (
+                            <p className="text-xs text-slate-400">
+                              Resend code in <span className="font-bold text-[#6C5CE7] dark:text-[#A29BFE]">{resendCountdown}s</span>
+                            </p>
+                          )}
+                        </div>
+
+                        {/* Development Quick Test Hint */}
+                        <div className="mt-8 p-3 rounded-xl bg-slate-100 dark:bg-white/5 border border-slate-200 dark:border-white/10 text-[11px] text-slate-500 dark:text-slate-400">
+                          <span className="font-semibold text-slate-700 dark:text-slate-200">Dev Hint:</span> Any {expectedCodeLength} digits will succeed. Enter <code className="text-red-400">{'0'.repeat(expectedCodeLength)}</code> to test invalid error.
+                        </div>
+                      </div>
+
+                      {/* Verify Button */}
+                      <div className="pb-2">
+                        <button
+                          type="button"
+                          onClick={() => triggerOtpVerify()}
+                          disabled={otpValue.length !== expectedCodeLength || isVerifying}
+                          className={`w-full h-14 rounded-2xl font-semibold text-sm transition flex items-center justify-center space-x-2 ${
+                            otpValue.length === expectedCodeLength && !isVerifying
+                              ? 'bg-[#6C5CE7] hover:bg-[#5849DF] text-white shadow-lg shadow-[#6C5CE7]/30 active:scale-[0.98]'
+                              : 'bg-slate-200 dark:bg-[#1E1E2C] text-slate-400 dark:text-slate-600 cursor-not-allowed'
+                          }`}
+                        >
+                          {isVerifying ? (
+                            <RefreshCw className="w-5 h-5 animate-spin" />
+                          ) : (
+                            <span>Verify Code</span>
+                          )}
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* ======================================================== */}
+                  {/* ======================================================== */}
+                  {/* SCREEN 6: PROFILE SETUP (NEW USER STEP 1: BASIC DETAILS) */}
+                  {/* ======================================================== */}
+                  {currentScreenId === 'profile_setup' && (
+                    <div className="flex-1 flex flex-col justify-between p-6 relative select-none overflow-y-auto">
+                      <div>
+                        {/* Header navigation bar */}
+                        <div className="flex items-center justify-between">
+                          <button
+                            onClick={() => setCurrentScreenId('otp_verification')}
+                            className={`w-10 h-10 -ml-2 rounded-full flex items-center justify-center transition active:scale-95 ${
+                              themeMode === 'light' ? 'text-slate-700 hover:bg-slate-200/60' : 'text-slate-200 hover:bg-white/10'
+                            }`}
+                            title="Back to OTP Verification"
+                          >
+                            <ArrowLeft className="w-5 h-5" />
+                          </button>
+                          <span className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full ${
+                            themeMode === 'light' ? 'bg-[#6C5CE7]/10 text-[#6C5CE7]' : 'bg-[#6C5CE7]/20 text-[#A29BFE]'
+                          }`}>
+                            Step 1 of 2
+                          </span>
+                        </div>
+
+                        <div className="mt-4">
+                          <h2 className={`text-2xl font-bold tracking-tight ${
+                            themeMode === 'light' ? 'text-slate-900' : 'text-white'
+                          }`}>
+                            Profile Information
+                          </h2>
+                          <p className={`text-xs mt-1 leading-relaxed ${
+                            themeMode === 'light' ? 'text-slate-600' : 'text-slate-300'
+                          }`}>
+                            Enter your basic details to set up your account and start watching together.
+                          </p>
+
+                          {/* Profile Fields Collection */}
+                          <div className="mt-6 space-y-5">
+                            {/* 1. NAME FIELD */}
+                            <div>
+                              <div className="flex justify-between items-center mb-1.5">
+                                <label className={`text-xs font-semibold ${
+                                  themeMode === 'light' ? 'text-slate-700' : 'text-slate-200'
+                                }`}>
+                                  Name
+                                </label>
+                                {profileName.trim().length > 0 && (
+                                  <span className={`text-[10px] font-medium ${isProfileNameValid() ? 'text-emerald-500' : 'text-amber-500'}`}>
+                                    {isProfileNameValid() ? 'Valid' : 'Min 2 characters'}
+                                  </span>
+                                )}
+                              </div>
+                              <div className="relative">
+                                <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
+                                  <User className="w-4 h-4" />
+                                </div>
+                                <input
+                                  type="text"
+                                  value={profileName}
+                                  onChange={(e) => setProfileName(e.target.value)}
+                                  placeholder="Enter your name"
+                                  className={`w-full h-12 pl-10 pr-4 rounded-xl border text-sm font-medium transition focus:outline-none focus:ring-2 focus:ring-[#6C5CE7]/50 ${
+                                    themeMode === 'light'
+                                      ? 'bg-slate-50 border-slate-300 text-slate-900 focus:bg-white placeholder:text-slate-400'
+                                      : 'bg-[#151525] border-[#2A2A40] text-white focus:bg-[#19192C] placeholder:text-slate-500'
+                                  }`}
+                                />
+                              </div>
+                            </div>
+
+                            {/* 2. DATE OF BIRTH FIELD */}
+                            <div>
+                              <div className="flex justify-between items-center mb-1.5">
+                                <label className={`text-xs font-semibold ${
+                                  themeMode === 'light' ? 'text-slate-700' : 'text-slate-200'
+                                }`}>
+                                  Date of birth
+                                </label>
+                                {profileDob && (
+                                  <span className={`text-[10px] font-medium ${isProfileDobValid() ? 'text-emerald-500' : 'text-rose-500'}`}>
+                                    {isProfileDobValid() ? formatDisplayDob(profileDob) : 'Invalid date'}
+                                  </span>
+                                )}
+                              </div>
+                              <div className="relative">
+                                <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
+                                  <Calendar className="w-4 h-4" />
+                                </div>
+                                <input
+                                  type="date"
+                                  max={new Date().toISOString().split('T')[0]}
+                                  value={profileDob}
+                                  onChange={(e) => setProfileDob(e.target.value)}
+                                  className={`w-full h-12 pl-10 pr-4 rounded-xl border text-sm font-medium transition focus:outline-none focus:ring-2 focus:ring-[#6C5CE7]/50 ${
+                                    themeMode === 'light'
+                                      ? 'bg-slate-50 border-slate-300 text-slate-900 focus:bg-white placeholder:text-slate-400'
+                                      : 'bg-[#151525] border-[#2A2A40] text-white focus:bg-[#19192C] placeholder:text-slate-500'
+                                  }`}
+                                />
+                              </div>
+                            </div>
+
+                            {/* 3. GENDER SELECTION (3 ICON-BASED VISUAL CARDS) */}
+                            <div>
+                              <div className="flex justify-between items-center mb-2">
+                                <label className={`text-xs font-semibold ${
+                                  themeMode === 'light' ? 'text-slate-700' : 'text-slate-200'
+                                }`}>
+                                  Gender
+                                </label>
+                                {profileGender && (
+                                  <span className="text-[10px] font-medium text-emerald-500">
+                                    Selected
+                                  </span>
+                                )}
+                              </div>
+                              <div className="grid grid-cols-3 gap-2.5">
+                                {/* Option 1: Male */}
+                                <button
+                                  type="button"
+                                  onClick={() => setProfileGender('male')}
+                                  aria-label="Select Male gender"
+                                  className={`p-3 rounded-2xl border flex flex-col items-center justify-center text-center transition active:scale-95 ${
+                                    profileGender === 'male'
+                                      ? themeMode === 'light'
+                                        ? 'border-[#6C5CE7] bg-[#6C5CE7]/10 text-[#6C5CE7] ring-1 ring-[#6C5CE7]'
+                                        : 'border-[#6C5CE7] bg-[#6C5CE7]/20 text-[#A29BFE] ring-1 ring-[#6C5CE7]'
+                                      : themeMode === 'light'
+                                      ? 'border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700'
+                                      : 'border-[#222238] bg-[#141424] hover:bg-[#1C1C30] text-slate-300'
+                                  }`}
+                                >
+                                  <div className={`w-8 h-8 rounded-full flex items-center justify-center mb-1.5 ${
+                                    profileGender === 'male'
+                                      ? 'bg-[#6C5CE7] text-white'
+                                      : themeMode === 'light' ? 'bg-slate-200 text-slate-700' : 'bg-white/10 text-slate-300'
+                                  }`}>
+                                    <span className="text-sm font-bold">♂</span>
+                                  </div>
+                                  <span className={`text-xs font-bold ${
+                                    profileGender === 'male'
+                                      ? themeMode === 'light' ? 'text-[#6C5CE7]' : 'text-white'
+                                      : themeMode === 'light' ? 'text-slate-700' : 'text-slate-300'
+                                  }`}>Male</span>
+                                </button>
+
+                                {/* Option 2: Female */}
+                                <button
+                                  type="button"
+                                  onClick={() => setProfileGender('female')}
+                                  aria-label="Select Female gender"
+                                  className={`p-3 rounded-2xl border flex flex-col items-center justify-center text-center transition active:scale-95 ${
+                                    profileGender === 'female'
+                                      ? themeMode === 'light'
+                                        ? 'border-[#6C5CE7] bg-[#6C5CE7]/10 text-[#6C5CE7] ring-1 ring-[#6C5CE7]'
+                                        : 'border-[#6C5CE7] bg-[#6C5CE7]/20 text-[#A29BFE] ring-1 ring-[#6C5CE7]'
+                                      : themeMode === 'light'
+                                      ? 'border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700'
+                                      : 'border-[#222238] bg-[#141424] hover:bg-[#1C1C30] text-slate-300'
+                                  }`}
+                                >
+                                  <div className={`w-8 h-8 rounded-full flex items-center justify-center mb-1.5 ${
+                                    profileGender === 'female'
+                                      ? 'bg-[#6C5CE7] text-white'
+                                      : themeMode === 'light' ? 'bg-slate-200 text-slate-700' : 'bg-white/10 text-slate-300'
+                                  }`}>
+                                    <span className="text-sm font-bold">♀</span>
+                                  </div>
+                                  <span className={`text-xs font-bold ${
+                                    profileGender === 'female'
+                                      ? themeMode === 'light' ? 'text-[#6C5CE7]' : 'text-white'
+                                      : themeMode === 'light' ? 'text-slate-700' : 'text-slate-300'
+                                  }`}>Female</span>
+                                </button>
+
+                                {/* Option 3: Other / LGBTQ+ */}
+                                <button
+                                  type="button"
+                                  onClick={() => setProfileGender('other')}
+                                  aria-label="Select Other or LGBTQ+ gender"
+                                  className={`p-3 rounded-2xl border flex flex-col items-center justify-center text-center transition active:scale-95 ${
+                                    profileGender === 'other'
+                                      ? themeMode === 'light'
+                                        ? 'border-[#6C5CE7] bg-[#6C5CE7]/10 text-[#6C5CE7] ring-1 ring-[#6C5CE7]'
+                                        : 'border-[#6C5CE7] bg-[#6C5CE7]/20 text-[#A29BFE] ring-1 ring-[#6C5CE7]'
+                                      : themeMode === 'light'
+                                      ? 'border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700'
+                                      : 'border-[#222238] bg-[#141424] hover:bg-[#1C1C30] text-slate-300'
+                                  }`}
+                                >
+                                  <div className={`w-8 h-8 rounded-full flex items-center justify-center mb-1.5 ${
+                                    profileGender === 'other'
+                                      ? 'bg-[#6C5CE7] text-white'
+                                      : themeMode === 'light' ? 'bg-slate-200 text-slate-700' : 'bg-white/10 text-slate-300'
+                                  }`}>
+                                    <Sparkles className="w-4 h-4" />
+                                  </div>
+                                  <span className={`text-[11px] font-bold tracking-tight ${
+                                    profileGender === 'other'
+                                      ? themeMode === 'light' ? 'text-[#6C5CE7]' : 'text-white'
+                                      : themeMode === 'light' ? 'text-slate-700' : 'text-slate-300'
+                                  }`}>Other / LGBTQ+</span>
+                                </button>
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Continue Button -> Navigates to Terms & Conditions Consent */}
+                      <div className="pt-6 pb-2 space-y-2">
+                        <button
+                          type="button"
+                          disabled={!isProfileComplete() || isSavingProfile}
+                          onClick={handleCompleteProfile}
+                          className={`w-full h-14 rounded-2xl font-semibold text-sm transition flex items-center justify-center space-x-2 ${
+                            isProfileComplete() && !isSavingProfile
+                              ? 'bg-[#6C5CE7] hover:bg-[#5849DF] text-white shadow-lg shadow-[#6C5CE7]/30 active:scale-[0.98]'
+                              : themeMode === 'light'
+                              ? 'bg-slate-200 text-slate-400 cursor-not-allowed'
+                              : 'bg-white/10 text-slate-500 cursor-not-allowed'
+                          }`}
+                        >
+                          {isSavingProfile ? (
+                            <>
+                              <RefreshCw className="w-4 h-4 animate-spin" />
+                              <span>Saving Profile...</span>
+                            </>
+                          ) : (
+                            <span>Continue</span>
+                          )}
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* ======================================================== */}
+                  {/* SCREEN 7: NEW USER TERMS & WELCOME CONSENT SCREEN */}
+                  {/* ======================================================== */}
+                  {currentScreenId === 'welcome_consent' && (
+                    <div className="flex-1 flex flex-col justify-between p-6 relative select-none">
+                      <div className="space-y-6">
+                        {/* Header navigation bar */}
+                        <div className="flex items-center justify-between">
+                          <button
+                            onClick={() => setCurrentScreenId('profile_setup')}
+                            className={`w-10 h-10 -ml-2 rounded-full flex items-center justify-center transition active:scale-95 ${
+                              themeMode === 'light' ? 'text-slate-700 hover:bg-slate-200/60' : 'text-slate-200 hover:bg-white/10'
+                            }`}
+                            title="Back to Profile Information"
+                          >
+                            <ArrowLeft className="w-5 h-5" />
+                          </button>
+                          <span className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full ${
+                            themeMode === 'light' ? 'bg-[#6C5CE7]/10 text-[#6C5CE7]' : 'bg-[#6C5CE7]/20 text-[#A29BFE]'
+                          }`}>
+                            Step 2 of 2
+                          </span>
+                        </div>
+
+                        {/* 1. Header: "Your account is ready." (High-contrast theme tokens) */}
+                        <div>
+                          <h2 className={`text-2xl font-bold tracking-tight ${
+                            themeMode === 'light' ? 'text-slate-900' : 'text-white'
+                          }`}>
+                            Your account is ready.
+                          </h2>
+                          {/* 2. Subtitle: "Find people, join watch parties, chat, and discover a new way to watch together." */}
+                          <p className={`text-sm mt-2 leading-relaxed ${
+                            themeMode === 'light' ? 'text-slate-600' : 'text-slate-300'
+                          }`}>
+                            Find people, join watch parties, chat, and discover a new way to watch together.
+                          </p>
+                        </div>
+
+                        {/* 3. Community Responsibility Card */}
+                        <div
+                          className={`p-4 rounded-2xl border transition-colors ${
+                            themeMode === 'light'
+                              ? 'bg-slate-50 border-slate-200 shadow-xs'
+                              : 'bg-[#141424] border-[#222238]'
+                          }`}
+                        >
+                          <div className="flex items-start space-x-3">
+                            <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 mt-0.5 ${
+                              themeMode === 'light'
+                                ? 'bg-[#6C5CE7]/10 text-[#6C5CE7]'
+                                : 'bg-[#6C5CE7]/20 text-[#A29BFE]'
+                            }`}>
+                              <ShieldCheck className="w-5 h-5" />
+                            </div>
+                            <div className="flex-1">
+                              <h4 className={`text-xs font-bold ${
+                                themeMode === 'light' ? 'text-slate-900' : 'text-white'
+                              }`}>
+                                Community Responsibility
+                              </h4>
+                              <p className={`text-[12px] mt-1 leading-relaxed ${
+                                themeMode === 'light' ? 'text-slate-600' : 'text-slate-300'
+                              }`}>
+                                Help us keep Watchy peaceful and respectful by behaving responsibly and reporting unlawful or harmful activity. We take reports seriously and take action when appropriate.
+                              </p>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Bottom Action Area with Interactive Legal Consent & Accept Button */}
+                      <div className="pb-2 space-y-4 pt-6">
+                        {/* Interactive Legal Consent Text */}
+                        <p className={`text-[12px] text-center px-2 leading-relaxed ${
+                          themeMode === 'light' ? 'text-slate-600' : 'text-slate-300'
+                        }`}>
+                          By continuing, you agree to Watchy's{' '}
+                          <button
+                            type="button"
+                            onClick={() => setActiveLegalModal('terms')}
+                            className={`font-semibold hover:underline inline cursor-pointer ${
+                              themeMode === 'light' ? 'text-[#6C5CE7]' : 'text-[#A29BFE]'
+                            }`}
+                          >
+                            Terms of Service
+                          </button>{' '}
+                          and acknowledge our{' '}
+                          <button
+                            type="button"
+                            onClick={() => setActiveLegalModal('privacy')}
+                            className={`font-semibold hover:underline inline cursor-pointer ${
+                              themeMode === 'light' ? 'text-[#6C5CE7]' : 'text-[#A29BFE]'
+                            }`}
+                          >
+                            Privacy Policy
+                          </button>
+                          .
+                        </p>
+
+                        {/* Primary Button: Accept and Continue -> Navigates to Home */}
+                        <button
+                          type="button"
+                          onClick={handleAcceptTermsAndContinue}
+                          disabled={isRecordingConsent}
+                          className="w-full h-14 rounded-2xl bg-[#6C5CE7] hover:bg-[#5849DF] text-white font-semibold text-sm shadow-lg shadow-[#6C5CE7]/30 transition active:scale-[0.98] flex items-center justify-center space-x-2"
+                        >
+                          {isRecordingConsent ? (
+                            <>
+                              <RefreshCw className="w-4 h-4 animate-spin" />
+                              <span>Recording Consent...</span>
+                            </>
+                          ) : (
+                            <span>Accept and Continue</span>
+                          )}
+                        </button>
+                      </div>
+
+                      {/* Legal Document Preview Modal Dialog */}
+                      {activeLegalModal && (
+                        <div className="absolute inset-0 bg-black/70 backdrop-blur-xs z-50 flex flex-col justify-end p-4">
+                          <div
+                            className={`rounded-3xl p-5 max-h-[85%] flex flex-col border shadow-2xl ${
+                              themeMode === 'light' ? 'bg-white border-slate-200 text-slate-900' : 'bg-[#141424] border-[#2B2B45] text-white'
+                            }`}
+                          >
+                            <div className={`flex items-center justify-between pb-3 border-b ${
+                              themeMode === 'light' ? 'border-slate-200' : 'border-white/10'
+                            }`}>
+                              <div className="flex items-center space-x-2">
+                                <FileText className={`w-4 h-4 ${themeMode === 'light' ? 'text-[#6C5CE7]' : 'text-[#A29BFE]'}`} />
+                                <h3 className={`text-sm font-bold ${
+                                  themeMode === 'light' ? 'text-slate-900' : 'text-white'
+                                }`}>
+                                  {activeLegalModal === 'terms' ? 'Terms of Service' : 'Privacy Policy'}
+                                </h3>
+                              </div>
+                              <button
+                                onClick={() => setActiveLegalModal(null)}
+                                className={`w-7 h-7 rounded-full flex items-center justify-center transition ${
+                                  themeMode === 'light' ? 'bg-slate-100 text-slate-600 hover:bg-slate-200' : 'bg-white/10 text-slate-300 hover:bg-white/20'
+                                }`}
+                              >
+                                <X className="w-4 h-4" />
+                              </button>
+                            </div>
+
+                            <div className={`py-4 overflow-y-auto custom-scrollbar text-xs leading-relaxed space-y-3 ${
+                              themeMode === 'light' ? 'text-slate-600' : 'text-slate-300'
+                            }`}>
+                              {activeLegalModal === 'terms' ? (
+                                <>
+                                  <p className={`font-semibold ${themeMode === 'light' ? 'text-slate-900' : 'text-white'}`}>
+                                    Watchy Terms of Service (Preview Document v1.0.0)
+                                  </p>
+                                  <p>
+                                    1. <strong>Community Conduct:</strong> Watch parties and synchronized streams require peaceful, respectful communication. Harassment, unauthorized broadcasts, or hateful conduct will result in immediate suspension.
+                                  </p>
+                                  <p>
+                                    2. <strong>Account Responsibilities:</strong> Users are responsible for actions originating from their verified phone or email authentication sessions.
+                                  </p>
+                                  <p>
+                                    3. <strong>Service Availability:</strong> Watchy provides real-time co-watching infrastructure across web and mobile platforms.
+                                  </p>
+                                </>
+                              ) : (
+                                <>
+                                  <p className={`font-semibold ${themeMode === 'light' ? 'text-slate-900' : 'text-white'}`}>
+                                    Watchy Privacy Policy (Preview Document v1.0.0)
+                                  </p>
+                                  <p>
+                                    1. <strong>Data Collection:</strong> We collect your phone number or email address solely for authentication and session continuity.
+                                  </p>
+                                  <p>
+                                    2. <strong>Party & Sync Telemetry:</strong> Ephemeral playback coordinates and party memberships are retained only for the duration of the active watch party.
+                                  </p>
+                                  <p>
+                                    3. <strong>Security:</strong> All authentication tokens and user profiles are secured with modern encryption.
+                                  </p>
+                                </>
+                              )}
+                            </div>
+
+                            <button
+                              type="button"
+                              onClick={() => setActiveLegalModal(null)}
+                              className="w-full h-11 rounded-xl bg-[#6C5CE7] hover:bg-[#5849DF] text-white font-semibold text-xs transition"
+                            >
+                              Close Document Preview
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {/* ======================================================== */}
+                  {/* SCREEN 8: HOME SCREEN */}
+                  {/* ======================================================== */}
+                  {currentScreenId === 'home' && (
+                    <div className="flex-1 flex flex-col justify-between p-6 relative select-none">
+                      <div>
+                        {/* Header */}
+                        <div className="flex items-center justify-between">
+                          <div>
+                            <span className="text-[10px] uppercase font-bold text-[#6C5CE7] tracking-wider">Welcome to</span>
+                            <h2 className="text-2xl font-black tracking-wider">WATCHY HUB</h2>
+                          </div>
+                          <button
+                            onClick={() => {
+                              setCurrentScreenId('login');
+                              setTermsAccepted(false);
+                              setProfileName('');
+                              setProfileDob('');
+                              setProfileGender(null);
+                            }}
+                            className="text-xs text-slate-400 hover:text-red-400 underline"
+                          >
+                            Log Out
+                          </button>
+                        </div>
+
+                        {/* Verified user badge */}
+                        <div className="mt-4 p-3.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 flex items-start space-x-3 text-emerald-400">
+                          <CheckCircle2 className="w-5 h-5 shrink-0 mt-0.5" />
+                          <div className="text-xs">
+                            <span className="font-bold">
+                              {profileName.trim() ? `Welcome, ${profileName.trim()}!` : 'Authentication Completed'}
+                            </span>
+                            <div className="text-slate-300 font-mono text-[11px] mt-0.5">{activeDestination}</div>
+                            {profileDob && profileGender && (
+                              <div className="text-[11px] text-slate-400 mt-1 flex items-center space-x-2">
+                                <span>DOB: {formatDisplayDob(profileDob)}</span>
+                                <span>•</span>
+                                <span className="capitalize">Gender: {profileGender}</span>
+                              </div>
+                            )}
+                          </div>
+                        </div>
+
+                        {/* Active mock cinema cards */}
+                        <div className="mt-6 space-y-3">
+                          <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400">Live Watch Parties</h3>
+                          <div
+                            className={`p-4 rounded-2xl border transition ${
+                              themeMode === 'light' ? 'bg-white border-slate-200' : 'bg-[#191922] border-[#2A2A38]'
+                            }`}
+                          >
+                            <div className="flex justify-between items-start">
+                              <div>
+                                <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-red-500 text-white animate-pulse">
+                                  LIVE
+                                </span>
+                                <h4 className="text-sm font-bold mt-1">Interstellar: Space Exploration</h4>
+                                <p className="text-xs text-slate-400 mt-0.5">Hosted by {profileName.trim() || 'Alex Rivers'} • 14 viewers</p>
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Reset flow button */}
+                      <div className="pb-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setCurrentScreenId('splash');
+                            setSplashAnimationStep(0);
+                            setTermsAccepted(false);
+                            setProfileName('');
+                            setProfileDob('');
+                            setProfileGender(null);
+                          }}
+                          className={`w-full h-12 rounded-2xl border text-xs font-semibold flex items-center justify-center space-x-2 transition ${
+                            themeMode === 'light'
+                              ? 'bg-slate-100 border-slate-200 text-slate-700 hover:bg-slate-200'
+                              : 'bg-[#141420] border-[#242436] text-slate-300 hover:bg-[#1D1D2E]'
+                          }`}
+                        >
+                          <RotateCcw className="w-4 h-4" />
+                          <span>Restart Auth Flow Simulator</span>
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Architecture Tab */}
+        {activeTab === 'architecture' && (
+          <div className="space-y-6">
+            <div className="bg-[#0E0E1B] border border-[#202035] rounded-2xl p-6 shadow-xl">
+              <h2 className="text-lg font-bold text-white mb-2 flex items-center space-x-2">
+                <Layers className="w-5 h-5 text-[#6C5CE7]" />
+                <span>Watchy New User Onboarding & Auth Architecture</span>
+              </h2>
+              <p className="text-sm text-slate-400 leading-relaxed mb-6">
+                Watchy orchestrates new user account creation and existing user login flows with distinct, server-authoritative branching. Following OTP verification, new users first complete their Profile Information (Name, DOB, Gender), then accept the Terms of Service & Privacy Policy before entering Home.
+              </p>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
+                <div className="bg-[#141424] border border-[#232338] p-4 rounded-xl">
+                  <div className="text-xs font-bold text-[#A29BFE] uppercase mb-1">1. Login Entry</div>
+                  <h3 className="text-sm font-semibold text-white mb-2">Passwordless Auth</h3>
+                  <p className="text-xs text-slate-400">
+                    Google, Facebook, Phone + OTP, and Email + OTP with zero terms footer friction.
+                  </p>
+                </div>
+
+                <div className="bg-[#141424] border border-[#232338] p-4 rounded-xl">
+                  <div className="text-xs font-bold text-[#A29BFE] uppercase mb-1">2. OTP Verify</div>
+                  <h3 className="text-sm font-semibold text-white mb-2">Length-Agnostic OTP</h3>
+                  <p className="text-xs text-slate-400">
+                    Unified single input field verifying phone or email code. Triggers backend user check.
+                  </p>
+                </div>
+
+                <div className="bg-[#141424] border border-[#232338] p-4 rounded-xl">
+                  <div className="text-xs font-bold text-[#A29BFE] uppercase mb-1">3. Profile Info</div>
+                  <h3 className="text-sm font-semibold text-white mb-2">Profile Details</h3>
+                  <p className="text-xs text-slate-400">
+                    Collects Name, Date of Birth (non-future calendar), and Gender (3 icon-based cards).
+                  </p>
+                </div>
+
+                <div className="bg-[#141424] border border-[#232338] p-4 rounded-xl">
+                  <div className="text-xs font-bold text-[#A29BFE] uppercase mb-1">4. Welcome Consent</div>
+                  <h3 className="text-sm font-semibold text-white mb-2">Terms & Privacy</h3>
+                  <p className="text-xs text-slate-400">
+                    "Your account is ready." screen with community responsibility guidelines & Terms acceptance.
+                  </p>
+                </div>
+
+                <div className="bg-[#141424] border border-[#232338] p-4 rounded-xl">
+                  <div className="text-xs font-bold text-[#A29BFE] uppercase mb-1">5. Home Hub</div>
+                  <h3 className="text-sm font-semibold text-white mb-2">Social Cinema</h3>
+                  <p className="text-xs text-slate-400">
+                    Existing users land directly after OTP. New users land after completing terms consent.
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Code Tab */}
+        {activeTab === 'code' && (
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            <div className="lg:col-span-4 bg-[#0E0E1B] border border-[#202035] rounded-2xl p-4 shadow-xl space-y-2">
+              <div className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-2 px-2">Kotlin Source Files</div>
+              {Object.keys(KOTLIN_CODE_SAMPLES).map((fileName) => {
+                const isCurrent = fileName === activeCodeFile;
+                return (
+                  <button
+                    key={fileName}
+                    onClick={() => setActiveCodeFile(fileName)}
+                    className={`w-full p-3 rounded-xl flex items-center justify-between text-left transition ${
+                      isCurrent
+                        ? 'bg-[#6C5CE7]/20 border border-[#6C5CE7] text-white shadow-md'
+                        : 'bg-[#141424] border border-[#1E1E30] hover:bg-[#1A1A2E] text-slate-300'
+                    }`}
+                  >
+                    <div className="flex items-center space-x-2.5">
+                      <Code2 className={`w-4 h-4 ${isCurrent ? 'text-[#A29BFE]' : 'text-slate-400'}`} />
+                      <span className="text-xs font-mono font-semibold">{fileName}</span>
+                    </div>
+                    {isCurrent && <div className="w-1.5 h-1.5 rounded-full bg-[#00CEC9]" />}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="lg:col-span-8 bg-[#0E0E1B] border border-[#202035] rounded-2xl overflow-hidden shadow-xl">
+              <div className="border-b border-[#202035] bg-[#121222] px-4 py-3 flex items-center justify-between">
+                <div>
+                  <div className="text-xs font-mono font-bold text-white">{KOTLIN_CODE_SAMPLES[activeCodeFile].path}</div>
+                  <p className="text-[11px] text-slate-400 mt-0.5">{KOTLIN_CODE_SAMPLES[activeCodeFile].description}</p>
+                </div>
+                <button
+                  onClick={() => copyCode(KOTLIN_CODE_SAMPLES[activeCodeFile].content)}
+                  className="px-3 py-1.5 rounded-lg bg-[#1C1C30] hover:bg-[#252542] text-xs font-medium text-slate-300 flex items-center space-x-1.5 transition"
+                >
+                  {copiedCode ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                  <span>{copiedCode ? 'Copied' : 'Copy'}</span>
+                </button>
+              </div>
+
+              <pre className="p-4 text-xs font-mono overflow-x-auto text-slate-300 leading-relaxed max-h-[580px] custom-scrollbar">
+                <code>{KOTLIN_CODE_SAMPLES[activeCodeFile].content}</code>
+              </pre>
+            </div>
+          </div>
+        )}
+      </main>
+    </div>
+  );
+}
