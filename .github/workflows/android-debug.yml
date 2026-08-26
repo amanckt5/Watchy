@@ -25,6 +25,32 @@ jobs:
       - name: Make Gradle Wrapper executable
         run: chmod +x android/gradlew
 
+      - name: Diagnose Gradle Wrapper
+        run: |
+          echo "=== 1. Current Working Directory ==="
+          pwd
+
+          echo "=== 2. Wrapper Directory Listing ==="
+          ls -lah android/gradle/wrapper/
+
+          echo "=== 3. Wrapper JAR File Type ==="
+          file android/gradle/wrapper/gradle-wrapper.jar
+
+          echo "=== 4. Wrapper JAR SHA256 ==="
+          sha256sum android/gradle/wrapper/gradle-wrapper.jar
+
+          echo "=== 5. Verify Class Inside JAR ==="
+          unzip -l android/gradle/wrapper/gradle-wrapper.jar | grep 'org/gradle/wrapper/GradleWrapperMain.class'
+
+          echo "=== 6. Wrapper Script Permissions & Info ==="
+          ls -lah android/gradlew
+
+          echo "=== 7. CLASSPATH Configuration in gradlew ==="
+          grep -n "CLASSPATH" android/gradlew || true
+
+          echo "=== 8. Run gradlew --version ==="
+          cd android && ./gradlew --version
+
       - name: Build Debug APK
         working-directory: android
         run: ./gradlew assembleDebug --no-daemon
