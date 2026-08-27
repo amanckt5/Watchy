@@ -357,8 +357,8 @@ private fun CountryPickerBottomSheet(
                     .fillMaxWidth()
                     .heightIn(max = 380.dp)
             ) {
-                items(filteredCountries, key = { it.isoCode }) { country ->
-                    val isSelected = country.isoCode == selectedCountry.isoCode
+                items(filteredCountries, key = { it.code }) { country ->
+                    val isSelected = country.code == selectedCountry.code
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()

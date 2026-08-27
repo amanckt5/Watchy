@@ -58,6 +58,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.watchy.ui.theme.*
 import com.watchy.ui.theme.WatchyBackground
 import com.watchy.ui.theme.WatchyOnline
 import com.watchy.ui.theme.WatchyOutline
@@ -710,7 +711,7 @@ fun SyncedPlaybackIllustration(
         Box(
             modifier = Modifier
                 .align(Alignment.TopEnd)
-                .offset(x = (-12).dp, y = floatY1 - 10f)
+                .offset(x = (-12).dp, y = (floatY1 - 10f).dp)
                 .size(34.dp)
                 .background(
                     Brush.radialGradient(listOf(Color(0xFFFF9F43), Color(0xFFFF5252))),
@@ -726,7 +727,7 @@ fun SyncedPlaybackIllustration(
         Box(
             modifier = Modifier
                 .align(Alignment.CenterEnd)
-                .offset(x = 8.dp, y = floatY2 - 30f)
+                .offset(x = 8.dp, y = (floatY2 - 30f).dp)
                 .size(32.dp)
                 .background(
                     Brush.radialGradient(listOf(WatchyTertiary, Color(0xFFFF3838))),
@@ -742,7 +743,7 @@ fun SyncedPlaybackIllustration(
         Box(
             modifier = Modifier
                 .align(Alignment.BottomStart)
-                .offset(x = 10.dp, y = floatY3 - 10f)
+                .offset(x = 10.dp, y = (floatY3 - 10f).dp)
                 .size(32.dp)
                 .background(
                     Brush.radialGradient(listOf(Color(0xFFFED330), Color(0xFFF7B731))),

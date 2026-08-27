@@ -40,6 +40,16 @@ object CountryRepository {
         return supportedCountries.firstOrNull { it.code.equals(code, ignoreCase = true) } ?: defaultCountry
     }
 
+    fun search(query: String): List<Country> {
+        val trimmed = query.trim()
+        if (trimmed.isEmpty()) return supportedCountries
+        return supportedCountries.filter {
+            it.name.contains(trimmed, ignoreCase = true) ||
+            it.code.contains(trimmed, ignoreCase = true) ||
+            it.dialCode.contains(trimmed)
+        }
+    }
+
     fun isPlausiblyValidNumber(country: Country, digitsOnly: String): Boolean {
         if (digitsOnly.isBlank()) return false
         val length = digitsOnly.length
