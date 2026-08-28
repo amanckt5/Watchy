@@ -1,5 +1,7 @@
 package com.watchy.data.model
 
+import androidx.annotation.DrawableRes
+
 enum class CategoryFilter(val displayName: String, val headingDescription: String) {
     INVITED("Invited", "Parties you've been invited to"),
     FRIENDS("Friends", "Parties your friends are watching"),
@@ -31,7 +33,8 @@ data class WatchPartyCardData(
     val isLive: Boolean = true,
     val mediaSubtitle: String? = null,
     val bannerGradientColors: List<Long> = listOf(0xFF1E1E2E, 0xFF11111B),
-    val backdropImageUrl: String? = null
+    val backdropImageUrl: String? = null,
+    @DrawableRes val thumbnailResId: Int? = null
 )
 
 data class WatchedHistoryItem(
@@ -67,5 +70,6 @@ enum class WatchyPermissionType {
     NOTIFICATIONS,
     MICROPHONE,
     GALLERY_PHOTOS,
-    CAMERA
+    CAMERA,
+    LOCATION
 }

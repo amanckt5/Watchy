@@ -1,0 +1,43 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="320dp"
+    android:height="180dp"
+    android:viewportWidth="320"
+    android:viewportHeight="180">
+    <!-- Warm Dusk Backdrop -->
+    <path
+        android:fillColor="#1F152B"
+        android:pathData="M0,0h320v180h-320z" />
+    <!-- Sunset Gradient Layer -->
+    <path
+        android:fillColor="#4A1E42"
+        android:pathData="M0,40 Q100,20 180,50 T320,30 L320,180 L0,180 Z" />
+    <path
+        android:fillColor="#8C3A5A"
+        android:pathData="M0,80 Q140,50 260,85 L320,180 L0,180 Z" />
+    <path
+        android:fillColor="#D96B60"
+        android:pathData="M0,110 Q160,80 320,110 L320,180 L0,180 Z" />
+    <!-- Giant Warm Sun / Moon -->
+    <path
+        android:fillColor="#FFD166"
+        android:pathData="M160,105m-30,0a30,30 0,1 1,60 0a30,30 0,1 1,-60 0" />
+    <!-- Window Frame & Room Silhouette -->
+    <path
+        android:fillColor="#110B17"
+        android:pathData="M0,135 Q80,125 160,135 T320,130 L320,180 L0,180 Z" />
+    <!-- Window Sill & Lofi Desk/Plant Silhouette -->
+    <path
+        android:fillColor="#0A060E"
+        android:pathData="M20,135h40v45h-40z M270,125h35v55h-35z" />
+    <!-- Cute desk plant silhouette -->
+    <path
+        android:fillColor="#0A060E"
+        android:pathData="M275,125 Q270,110 265,115 Q268,125 275,125 Z M285,125 Q290,108 298,112 Q292,125 285,125 Z" />
+    <!-- Subtle Stars/City lights -->
+    <path
+        android:fillColor="#FFF5EB"
+        android:pathData="M40,30m-1,0a1,1 0,1 1,2 0a1,1 0,1 1,-2 0
+                         M90,20m-1,0a1,1 0,1 1,2 0a1,1 0,1 1,-2 0
+                         M260,25m-1,0a1,1 0,1 1,2 0a1,1 0,1 1,-2 0
+                         M290,45m-1.2,0a1.2,1.2 0,1 1,2.4 0a1.2,1.2 0,1 1,-2.4 0" />
+</vector>

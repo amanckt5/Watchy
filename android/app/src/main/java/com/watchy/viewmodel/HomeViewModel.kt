@@ -1,6 +1,7 @@
 package com.watchy.viewmodel
 
 import androidx.lifecycle.ViewModel
+import com.watchy.R
 import com.watchy.data.model.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -191,7 +192,8 @@ class HomeViewModel : ViewModel() {
                 privacy = RoomPrivacy.PUBLIC,
                 source = "YouTube",
                 category = "Trending",
-                isLive = true
+                isLive = true,
+                thumbnailResId = R.drawable.thumb_interstellar
             ),
             WatchPartyCardData(
                 id = "room_stranger_things",
@@ -206,7 +208,8 @@ class HomeViewModel : ViewModel() {
                 privacy = RoomPrivacy.FRIENDS_ONLY,
                 source = "Netflix",
                 category = "Friends",
-                isLive = true
+                isLive = true,
+                thumbnailResId = R.drawable.thumb_stranger_things
             ),
             WatchPartyCardData(
                 id = "room_cyberpunk",
@@ -221,7 +224,8 @@ class HomeViewModel : ViewModel() {
                 privacy = RoomPrivacy.PUBLIC,
                 source = "Netflix",
                 category = "Trending",
-                isLive = true
+                isLive = true,
+                thumbnailResId = R.drawable.thumb_cyberpunk
             ),
             WatchPartyCardData(
                 id = "room_lofi",
@@ -236,7 +240,8 @@ class HomeViewModel : ViewModel() {
                 privacy = RoomPrivacy.PRIVATE,
                 source = "YouTube",
                 category = "Invited",
-                isLive = true
+                isLive = true,
+                thumbnailResId = R.drawable.thumb_lofi
             ),
             WatchPartyCardData(
                 id = "room_dune",
@@ -251,7 +256,8 @@ class HomeViewModel : ViewModel() {
                 privacy = RoomPrivacy.FRIENDS_ONLY,
                 source = "Web",
                 category = "Friends",
-                isLive = true
+                isLive = true,
+                thumbnailResId = R.drawable.thumb_dune
             )
         )
     }

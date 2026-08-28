@@ -1,0 +1,40 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="320dp"
+    android:height="180dp"
+    android:viewportWidth="320"
+    android:viewportHeight="180">
+    <!-- Cyberpunk Night Sky -->
+    <path
+        android:fillColor="#0B091A"
+        android:pathData="M0,0h320v180h-320z" />
+    <!-- Neon Magenta/Purple Haze -->
+    <path
+        android:fillColor="#240D38"
+        android:pathData="M0,60 Q120,20 220,50 T320,30 L320,180 L0,180 Z" />
+    <path
+        android:fillColor="#4D0E5A"
+        android:pathData="M40,90 Q160,50 280,80 L320,180 L0,180 Z" />
+    <!-- Distant Neon Skycrapers -->
+    <path
+        android:fillColor="#15122B"
+        android:pathData="M20,60h30v120h-30z M70,40h25v140h-25z M110,75h35v105h-35z M160,30h40v150h-40z M220,55h30v125h-30z M265,45h35v135h-35z" />
+    <!-- Neon Cyan Accents & Windows -->
+    <path
+        android:fillColor="#00F0FF"
+        android:pathData="M75,50h5v8h-5z M85,65h5v8h-5z M168,40h8v15h-8z M185,60h6v12h-6z M172,90h15v4h-15z M230,70h8v6h-8z M275,55h5v60h-5z" />
+    <!-- Neon Yellow/Magenta Billboard Glows -->
+    <path
+        android:fillColor="#FFE600"
+        android:pathData="M115,85h25v15h-25z" />
+    <path
+        android:fillColor="#FF007A"
+        android:pathData="M25,80h20v25h-20z M225,95h20v10h-20z" />
+    <!-- Foreground Cyberpunk Horizon Lines -->
+    <path
+        android:fillColor="#080711"
+        android:pathData="M0,140 L50,130 L120,145 L200,135 L280,148 L320,138 L320,180 L0,180 Z" />
+    <path
+        android:strokeColor="#00F0FF"
+        android:strokeWidth="1.5"
+        android:pathData="M0,145 L320,145 M0,160 L320,160" />
+</vector>

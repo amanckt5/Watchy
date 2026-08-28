@@ -1,0 +1,50 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="320dp"
+    android:height="180dp"
+    android:viewportWidth="320"
+    android:viewportHeight="180">
+    <!-- Dark Studio Backdrop -->
+    <path
+        android:fillColor="#0E0C17"
+        android:pathData="M0,0h320v180h-320z" />
+    <!-- Stage Spotlights Glow -->
+    <path
+        android:fillColor="#1F1538"
+        android:pathData="M80,0 L0,180 L180,180 Z" />
+    <path
+        android:fillColor="#152438"
+        android:pathData="M240,0 L140,180 L320,180 Z" />
+    <!-- Purple/Cyan Sound Waves Accent -->
+    <path
+        android:strokeColor="#6C5CE7"
+        android:strokeWidth="3"
+        android:pathData="M30,90 Q50,60 70,90 T110,90 T150,90 T190,90 T230,90 T270,90 T290,90" />
+    <path
+        android:strokeColor="#00CEC9"
+        android:strokeWidth="2"
+        android:pathData="M30,105 Q50,85 70,105 T110,105 T150,105 T190,105 T230,105 T270,105 T290,105" />
+    <!-- Vinyl Disc / Turntable Visual -->
+    <path
+        android:fillColor="#181524"
+        android:pathData="M160,90m-40,0a40,40 0,1 1,80 0a40,40 0,1 1,-80 0" />
+    <path
+        android:strokeColor="#2E2845"
+        android:strokeWidth="1.5"
+        android:pathData="M160,90m-30,0a30,30 0,1 1,60 0a30,30 0,1 1,-60 0" />
+    <path
+        android:strokeColor="#2E2845"
+        android:strokeWidth="1.5"
+        android:pathData="M160,90m-20,0a20,20 0,1 1,40 0a20,20 0,1 1,-40 0" />
+    <!-- Center Vinyl Label -->
+    <path
+        android:fillColor="#FF7675"
+        android:pathData="M160,90m-12,0a12,12 0,1 1,24 0a12,12 0,1 1,-24 0" />
+    <path
+        android:fillColor="#0E0C17"
+        android:pathData="M160,90m-3,0a3,3 0,1 1,6 0a3,3 0,1 1,-6 0" />
+    <!-- Ambient Equalizer Bars at Bottom -->
+    <path
+        android:fillColor="#A29BFE"
+        android:pathData="M40,150h4v20h-4z M48,140h4v30h-4z M56,155h4v15h-4z M64,130h4v40h-4z
+                         M252,135h4v35h-4z M260,150h4v20h-4z M268,125h4v45h-4z M276,145h4v25h-4z" />
+</vector>

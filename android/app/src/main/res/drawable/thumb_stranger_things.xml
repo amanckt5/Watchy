@@ -1,0 +1,33 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="320dp"
+    android:height="180dp"
+    android:viewportWidth="320"
+    android:viewportHeight="180">
+    <!-- Dark Crimson Night Backdrop -->
+    <path
+        android:fillColor="#0D0509"
+        android:pathData="M0,0h320v180h-320z" />
+    <!-- Blood Red Cloud Glow -->
+    <path
+        android:fillColor="#3D0B18"
+        android:pathData="M0,50 Q100,20 160,60 T320,30 L320,180 L0,180 Z" />
+    <path
+        android:fillColor="#7A1226"
+        android:pathData="M30,80 Q160,40 290,70 L320,180 L0,180 Z" />
+    <!-- Eerie Red Rift Glow -->
+    <path
+        android:fillColor="#FF2E55"
+        android:pathData="M140,85 Q160,30 180,85 Q170,140 160,160 Q150,140 140,85 Z" />
+    <path
+        android:fillColor="#FFA8B8"
+        android:pathData="M155,70 Q160,40 165,70 Q162,120 160,140 Q158,120 155,70 Z" />
+    <!-- Dark Forest Silhouette Horizon -->
+    <path
+        android:fillColor="#070204"
+        android:pathData="M0,130 L15,115 L25,130 L40,110 L50,130 L70,105 L85,130 L110,112 L125,130 L150,108 L170,130 L195,110 L210,130 L235,105 L250,130 L275,112 L290,130 L310,115 L320,130 L320,180 L0,180 Z" />
+    <!-- Red Storm Tendrils -->
+    <path
+        android:strokeColor="#FF476E"
+        android:strokeWidth="1.5"
+        android:pathData="M160,50 L130,20 M160,50 L190,15 M160,70 L110,40 M160,70 L210,35" />
+</vector>

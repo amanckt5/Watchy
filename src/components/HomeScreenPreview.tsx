@@ -265,13 +265,36 @@ export const HomeScreenPreview: React.FC<HomeScreenPreviewProps> = ({
   return (
     <div
       className={`flex-1 flex flex-col relative select-none h-full overflow-hidden ${
-        themeMode === 'light' ? 'bg-[#F8F9FD] text-slate-900' : 'bg-[#0E0E12] text-white'
+        themeMode === 'light' ? 'bg-[#FBFBFE] text-slate-900' : 'bg-[#0E0E12] text-white'
       }`}
     >
+      {/* Moving Ambient Atmospheric Background */}
+      <div className="absolute inset-0 pointer-events-none overflow-hidden z-0">
+        {themeMode === 'light' ? (
+          <>
+            {/* Light Mode Soft Lavender Glow */}
+            <div className="absolute -top-[15%] -left-[15%] w-[85%] h-[60%] rounded-full bg-[#EFEAFF]/70 blur-3xl" />
+            {/* Light Mode Subtle Pastel Blue */}
+            <div className="absolute top-[40%] -right-[15%] w-[80%] h-[55%] rounded-full bg-[#E2EAFF]/55 blur-3xl" />
+            {/* Light Mode Soft Warm Peach */}
+            <div className="absolute -bottom-[10%] left-[10%] w-[75%] h-[45%] rounded-full bg-[#FFF0EA]/45 blur-3xl" />
+          </>
+        ) : (
+          <>
+            {/* Dark Mode Subtle Violet Glow */}
+            <div className="absolute -top-[15%] -left-[15%] w-[85%] h-[60%] rounded-full bg-[#231A42]/50 blur-3xl" />
+            {/* Dark Mode Deep Sapphire Glow */}
+            <div className="absolute top-[40%] -right-[15%] w-[80%] h-[55%] rounded-full bg-[#151B33]/45 blur-3xl" />
+            {/* Dark Mode Warm Plum Glow */}
+            <div className="absolute -bottom-[10%] left-[10%] w-[75%] h-[45%] rounded-full bg-[#22142E]/35 blur-3xl" />
+          </>
+        )}
+      </div>
+
       {/* 1. TOP BAR */}
       <header
-        className={`px-4 py-3 border-b flex items-center justify-between shrink-0 ${
-          themeMode === 'light' ? 'bg-white border-slate-200' : 'bg-[#151522] border-[#222234]'
+        className={`px-4 py-3 border-b flex items-center justify-between shrink-0 relative z-10 backdrop-blur-md ${
+          themeMode === 'light' ? 'bg-white/85 border-slate-200/80' : 'bg-[#151522]/85 border-[#222234]'
         }`}
       >
         {/* LEFT: Hamburger Drawer Trigger + "WATCHY" Bold Brand Wordmark */}

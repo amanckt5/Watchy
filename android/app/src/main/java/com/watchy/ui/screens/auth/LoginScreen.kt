@@ -1,5 +1,6 @@
 package com.watchy.ui.screens.auth
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -15,9 +16,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.watchy.R
 import com.watchy.ui.components.WatchyWordmark
 import com.watchy.ui.components.WordmarkSize
 
@@ -173,10 +176,18 @@ fun AuthActionCard(
 
 @Composable
 fun GoogleIconVector() {
-    // Standard Google 4-color Vector
+    Image(
+        painter = painterResource(id = R.drawable.ic_google_logo),
+        contentDescription = "Google",
+        modifier = Modifier.size(22.dp)
+    )
 }
 
 @Composable
 fun FacebookIconVector() {
-    // Facebook 'f' Vector
+    Image(
+        painter = painterResource(id = R.drawable.ic_facebook_logo),
+        contentDescription = "Facebook",
+        modifier = Modifier.size(22.dp)
+    )
 }

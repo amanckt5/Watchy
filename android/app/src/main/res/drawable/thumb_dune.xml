@@ -1,0 +1,38 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="320dp"
+    android:height="180dp"
+    android:viewportWidth="320"
+    android:viewportHeight="180">
+    <!-- Amber Desert Sky -->
+    <path
+        android:fillColor="#1F1206"
+        android:pathData="M0,0h320v180h-320z" />
+    <!-- Fiery Sunset Glow -->
+    <path
+        android:fillColor="#4D260A"
+        android:pathData="M0,50 Q100,20 200,45 T320,30 L320,180 L0,180 Z" />
+    <path
+        android:fillColor="#8C440D"
+        android:pathData="M0,80 Q140,55 280,75 L320,70 L320,180 L0,180 Z" />
+    <!-- Giant Planetary Eclipse in Sandstorm -->
+    <path
+        android:fillColor="#FF7A1A"
+        android:pathData="M160,65m-30,0a30,30 0,1 1,60 0a30,30 0,1 1,-60 0" />
+    <path
+        android:fillColor="#241407"
+        android:pathData="M164,65m-27,0a27,27 0,1 1,54 0a27,27 0,1 1,-54 0" />
+    <!-- Layered Sand Dunes with Desert Curves -->
+    <path
+        android:fillColor="#B85E14"
+        android:pathData="M0,105 Q90,75 180,100 T320,90 L320,180 L0,180 Z" />
+    <path
+        android:fillColor="#DE7B1F"
+        android:pathData="M0,125 Q120,95 240,120 T320,115 L320,180 L0,180 Z" />
+    <path
+        android:fillColor="#E6953E"
+        android:pathData="M0,145 Q80,130 160,140 T320,135 L320,180 L0,180 Z" />
+    <!-- Foreground Shadow Dune -->
+    <path
+        android:fillColor="#3D1D04"
+        android:pathData="M0,165 Q100,150 220,165 T320,155 L320,180 L0,180 Z" />
+</vector>

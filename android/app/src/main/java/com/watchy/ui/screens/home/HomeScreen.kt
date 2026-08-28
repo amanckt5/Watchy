@@ -1,10 +1,19 @@
 package com.watchy.ui.screens.home
 
 import androidx.compose.animation.*
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -20,9 +29,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -77,40 +89,32 @@ fun HomeScreen(
         }
     }
 
-    Scaffold(
-        snackbarHost = { SnackbarHost(snackbarHostState) },
-        topBar = {
-            HomeTopBar(
-                onOpenHamburger = { viewModel.setHamburgerOpen(true) },
-                onNavigateToSettings = onNavigateToSettings,
-                onNavigateToNotifications = onNavigateToNotifications,
-                onNavigateToProfile = onNavigateToProfile
-            )
-        },
-        bottomBar = {
-            WatchyBottomNavigationBar(
-                currentRoute = Screen.Home.route,
-                onNavigateToRoute = { route ->
-                    when (route) {
-                        Screen.Home.route -> { /* Already on Home */ }
-                        Screen.GlobalChat.route -> onNavigateToGlobalChat()
-                        Screen.Chat.route -> onNavigateToChat()
-                        Screen.Recents.route -> onNavigateToRecents()
-                    }
-                },
-                onCreateParty = {
-                    viewModel.setCreatePartySheetOpen(true)
-                }
-            )
-        },
-        containerColor = MaterialTheme.colorScheme.background
-    ) { paddingValues ->
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(paddingValues),
-            contentPadding = PaddingValues(bottom = 80.dp)
-        ) {
+    Box(modifier = Modifier.fillMaxSize()) {
+        // 1. Subtle moving ambient atmospheric background
+        HomeAmbientBackground(modifier = Modifier.fillMaxSize())
+
+        // 2. Main Scaffold container (transparent so ambient background shines through)
+        Scaffold(
+            snackbarHost = { SnackbarHost(snackbarHostState) },
+            topBar = {
+                HomeTopBar(
+                    onOpenHamburger = { viewModel.setHamburgerOpen(true) },
+                    onNavigateToSettings = onNavigateToSettings,
+                    onNavigateToNotifications = onNavigateToNotifications,
+                    onNavigateToProfile = onNavigateToProfile
+                )
+            },
+            containerColor = Color.Transparent
+        ) { paddingValues ->
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(top = paddingValues.calculateTopPadding())
+            ) {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(top = 4.dp, bottom = 96.dp)
+                ) {
             // 1. Search Bar + History Button Row
             item {
                 Row(
@@ -579,18 +583,27 @@ fun WatchPartyFeedCard(
             modifier = Modifier.fillMaxSize()
         ) {
             // 1. VIDEO THUMBNAIL (Fills the entire background surface of the card)
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.verticalGradient(
-                            colors = listOf(
-                                Color(0xFF1E1E2E),
-                                Color(0xFF11111B)
+            if (room.thumbnailResId != null) {
+                Image(
+                    painter = painterResource(id = room.thumbnailResId),
+                    contentDescription = room.videoTitle,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+            } else {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(
+                                    Color(0xFF1E1E2E),
+                                    Color(0xFF11111B)
+                                )
                             )
                         )
-                    )
-            )
+                )
+            }
 
             // 2. ULTRA-SUBTLE GRADIENT SCRIM OVERLAY (Minimal text readability support without blocking thumbnail)
             Box(
@@ -802,6 +815,23 @@ fun WatchPartyFeedCard(
                         }
                     }
                 }
+
+                // 3. Floating Glass Bottom Navigation Bar hovering directly over content
+                WatchyBottomNavigationBar(
+                    currentRoute = Screen.Home.route,
+                    onNavigateToRoute = { route ->
+                        when (route) {
+                            Screen.Home.route -> { /* Already on Home */ }
+                            Screen.GlobalChat.route -> onNavigateToGlobalChat()
+                            Screen.Chat.route -> onNavigateToChat()
+                            Screen.Recents.route -> onNavigateToRecents()
+                        }
+                    },
+                    onCreateParty = {
+                        viewModel.setCreatePartySheetOpen(true)
+                    },
+                    modifier = Modifier.align(Alignment.BottomCenter)
+                )
             }
         }
     }
@@ -1108,6 +1138,152 @@ fun CreatePartyModalSheet(
                     fontWeight = FontWeight.Bold
                 )
             }
+        }
+    }
+}
+
+/**
+ * Subtle moving ambient background for Watchy Home Screen:
+ * - Light Mode:
+ *   - Soft cream / off-white base (Color(0xFFFBFBFE))
+ *   - Extremely subtle pastel ambient areas with soft lavender/purple (Color(0xFFEFEAFF))
+ *   - Very subtle pastel blue (Color(0xFFE2EAFF)) and gentle warm peach (Color(0xFFFFF0EA))
+ *   - Seamless radial gradient blending with zero visible edges or blobs
+ * - Dark Mode:
+ *   - Deep dark base (Color(0xFF0E0E12))
+ *   - Very subtle deep indigo/violet atmospheric glow (Color(0xFF231A42) / Color(0xFF151B33))
+ * - Performance:
+ *   - Very slow, gentle drift (24s cycle) animating shader offsets on GPU
+ *   - Zero expensive blur shaders or heavy rendering loops
+ */
+@Composable
+fun HomeAmbientBackground(
+    modifier: Modifier = Modifier,
+    isDark: Boolean = isSystemInDarkTheme()
+) {
+    val infiniteTransition = rememberInfiniteTransition(label = "home_ambient_drift")
+    val driftProgress by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 24000, easing = LinearEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "ambient_drift_val"
+    )
+
+    val baseBg = if (isDark) Color(0xFF0E0E12) else Color(0xFFFBFBFE)
+
+    Canvas(modifier = modifier.fillMaxSize()) {
+        // 1. Solid base background
+        drawRect(color = baseBg)
+
+        val width = size.width
+        val height = size.height
+
+        if (isDark) {
+            // Dark Mode Ambient Shaders
+            // Subtle violet / indigo glow upper left
+            val center1 = Offset(
+                x = width * (0.20f + 0.12f * driftProgress),
+                y = height * (0.15f + 0.08f * (1f - driftProgress))
+            )
+            drawRect(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        Color(0xFF231A42).copy(alpha = 0.55f),
+                        Color(0xFF18132C).copy(alpha = 0.25f),
+                        Color.Transparent
+                    ),
+                    center = center1,
+                    radius = width * 0.95f
+                )
+            )
+
+            // Subtle dark sapphire glow mid right
+            val center2 = Offset(
+                x = width * (0.82f - 0.10f * driftProgress),
+                y = height * (0.60f + 0.10f * driftProgress)
+            )
+            drawRect(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        Color(0xFF151B33).copy(alpha = 0.45f),
+                        Color(0xFF0E1322).copy(alpha = 0.20f),
+                        Color.Transparent
+                    ),
+                    center = center2,
+                    radius = width * 1.05f
+                )
+            )
+
+            // Subtle warm dark plum glow lower left
+            val center3 = Offset(
+                x = width * (0.35f + 0.15f * driftProgress),
+                y = height * (0.85f - 0.08f * driftProgress)
+            )
+            drawRect(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        Color(0xFF22142E).copy(alpha = 0.35f),
+                        Color.Transparent
+                    ),
+                    center = center3,
+                    radius = width * 0.85f
+                )
+            )
+        } else {
+            // Light Mode Ambient Shaders
+            // Very soft lavender / purple ambient upper left
+            val center1 = Offset(
+                x = width * (0.22f + 0.14f * driftProgress),
+                y = height * (0.18f + 0.10f * (1f - driftProgress))
+            )
+            drawRect(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        Color(0xFFEFEAFF).copy(alpha = 0.65f),
+                        Color(0xFFF5F2FF).copy(alpha = 0.35f),
+                        Color.Transparent
+                    ),
+                    center = center1,
+                    radius = width * 0.90f
+                )
+            )
+
+            // Very subtle pastel blue ambient mid right
+            val center2 = Offset(
+                x = width * (0.80f - 0.12f * driftProgress),
+                y = height * (0.58f + 0.12f * driftProgress)
+            )
+            drawRect(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        Color(0xFFE2EAFF).copy(alpha = 0.50f),
+                        Color(0xFFEFF4FF).copy(alpha = 0.25f),
+                        Color.Transparent
+                    ),
+                    center = center2,
+                    radius = width * 1.05f
+                )
+            )
+
+            // Extremely subtle soft warm peach / cream ambient lower center
+            val center3 = Offset(
+                x = width * (0.40f + 0.12f * driftProgress),
+                y = height * (0.82f - 0.10f * driftProgress)
+            )
+            drawRect(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        Color(0xFFFFF0EA).copy(alpha = 0.40f),
+                        Color(0xFFFFF7F4).copy(alpha = 0.15f),
+                        Color.Transparent
+                    ),
+                    center = center3,
+                    radius = width * 0.85f
+                )
+            )
         }
     }
 }

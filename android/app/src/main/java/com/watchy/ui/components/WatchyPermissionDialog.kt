@@ -5,6 +5,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CameraAlt
+import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.PhotoLibrary
@@ -47,14 +49,20 @@ fun WatchyPermissionDialog(
         WatchyPermissionType.GALLERY_PHOTOS -> Quadruple(
             Icons.Default.PhotoLibrary,
             "Photos & Media Access",
-            "Watchy needs access to your gallery so you can upload your custom profile avatar or share party cover pictures.",
-            "Allow Photo Access"
+            "Watchy uses the system photo picker so you can upload your custom profile avatar or share party cover pictures.",
+            "Choose Photos"
         )
         WatchyPermissionType.CAMERA -> Quadruple(
-            Icons.Default.PhotoLibrary,
+            Icons.Default.CameraAlt,
             "Camera Access",
             "Watchy needs camera access if you wish to take a live photo for your profile avatar.",
             "Allow Camera"
+        )
+        WatchyPermissionType.LOCATION -> Quadruple(
+            Icons.Default.LocationOn,
+            "Location Access",
+            "Watchy uses your approximate location to connect you with nearby watch parties and local community discussions.",
+            "Allow Location"
         )
     }
 

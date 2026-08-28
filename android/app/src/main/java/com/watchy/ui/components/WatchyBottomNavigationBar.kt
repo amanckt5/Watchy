@@ -3,6 +3,7 @@ package com.watchy.ui.components
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -30,6 +31,7 @@ import com.watchy.ui.theme.WatchyPrimary
  * - Floating glass design: separated from left, right, and bottom edges
  * - Rounded outer corners (26.dp)
  * - Translucent glass surface with subtle border highlight
+ * - Content behind the bar remains visible through the translucent glass
  * - Balanced medium height and comfortable touch targets
  * - Central prominent '+' action for creating a Watch Party room
  */
@@ -40,6 +42,23 @@ fun WatchyBottomNavigationBar(
     onCreateParty: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val isDark = isSystemInDarkTheme()
+    val glassBgColor = if (isDark) {
+        Color(0xFF141422).copy(alpha = 0.75f)
+    } else {
+        Color(0xFFFFFFFF).copy(alpha = 0.75f)
+    }
+    val glassBorderColor = if (isDark) {
+        Color.White.copy(alpha = 0.14f)
+    } else {
+        Color(0xFFCBD5E1).copy(alpha = 0.65f)
+    }
+    val glassShadowColor = if (isDark) {
+        Color.Black.copy(alpha = 0.40f)
+    } else {
+        Color(0xFF0F172A).copy(alpha = 0.08f)
+    }
+
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -49,16 +68,22 @@ fun WatchyBottomNavigationBar(
     ) {
         Surface(
             shape = RoundedCornerShape(26.dp),
-            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.90f),
-            tonalElevation = 8.dp,
-            shadowElevation = 10.dp,
+            color = glassBgColor,
+            tonalElevation = 0.dp,
+            shadowElevation = 0.dp,
             border = androidx.compose.foundation.BorderStroke(
                 1.dp,
-                MaterialTheme.colorScheme.outline.copy(alpha = 0.16f)
+                glassBorderColor
             ),
             modifier = Modifier
                 .fillMaxWidth()
                 .height(64.dp)
+                .shadow(
+                    elevation = 12.dp,
+                    shape = RoundedCornerShape(26.dp),
+                    spotColor = glassShadowColor,
+                    ambientColor = glassShadowColor
+                )
         ) {
             Row(
                 modifier = Modifier
