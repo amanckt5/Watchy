@@ -168,6 +168,10 @@ class HomeViewModel : ViewModel() {
         }
     }
 
+    fun triggerToast(message: String) {
+        _uiState.update { it.copy(toastMessage = message) }
+    }
+
     fun clearToast() {
         _uiState.update { it.copy(toastMessage = null) }
     }

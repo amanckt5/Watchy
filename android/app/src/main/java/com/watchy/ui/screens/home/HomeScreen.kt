@@ -68,8 +68,17 @@ fun HomeScreen(
     val uiState by viewModel.uiState.collectAsState()
     val categoryScrollState = rememberScrollState()
     var confirmJoinRoom by remember { mutableStateOf<WatchPartyCardData?>(null) }
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    LaunchedEffect(uiState.toastMessage) {
+        uiState.toastMessage?.let { message ->
+            snackbarHostState.showSnackbar(message)
+            viewModel.clearToast()
+        }
+    }
 
     Scaffold(
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             HomeTopBar(
                 onOpenHamburger = { viewModel.setHamburgerOpen(true) },
