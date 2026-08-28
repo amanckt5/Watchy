@@ -1,25 +1,1104 @@
 package com.watchy.ui.screens.home
 
+import androidx.compose.animation.*
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Group
-import androidx.compose.runtime.Composable
-import com.watchy.ui.components.WatchyPlaceholderScreen
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import com.watchy.data.model.*
+import com.watchy.navigation.Screen
+import com.watchy.ui.components.WatchyBottomNavigationBar
+import com.watchy.ui.components.WatchyPermissionDialog
+import com.watchy.ui.components.WatchyWordmark
+import com.watchy.ui.components.WordmarkSize
+import com.watchy.ui.theme.*
+import com.watchy.viewmodel.HomeUiState
+import com.watchy.viewmodel.HomeViewModel
 
+/**
+ * Official Watchy Home Screen
+ * - Left branding: Hamburger icon + "WATCHY" bold wordmark branding
+ * - Right top actions: Home Settings (⚙️), Global Notifications (🔔), Profile Avatar
+ * - Search bar: "Search parties, videos, users"
+ * - History button: Dedicated entry point directly beside search bar
+ * - Category selector: Strictly Invited | Friends | Trending | All
+ * - Category description heading dynamically updating with selection
+ * - Vertically scrollable live party rooms feed with restrained, cinematic visual language
+ * - Modular floating translucent bottom navigation: [ Home ] [ Global Chat ] [ + ] [ Chat ] [ Recents ]
+ */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(
-    onNavigateCreateParty: () -> Unit,
-    onNavigateJoinParty: () -> Unit,
-    onNavigateProfile: () -> Unit,
-    onNavigateSettings: () -> Unit
+    viewModel: HomeViewModel,
+    onNavigateToGlobalChat: () -> Unit,
+    onNavigateToNotifications: () -> Unit,
+    onNavigateToSettings: () -> Unit,
+    onNavigateToProfile: () -> Unit,
+    onNavigateToHistory: () -> Unit = {},
+    onNavigateToChat: () -> Unit = {},
+    onNavigateToRecents: () -> Unit = {},
+    onNavigateToCreateParty: () -> Unit = {},
+    onJoinParty: (String) -> Unit = {}
 ) {
-    WatchyPlaceholderScreen(
-        title = "Watchy Hub",
-        destinationName = "5 / 12 (Home)",
-        description = "Discover active watch parties, your saved watch rooms, and start hosting with one tap.",
-        icon = Icons.Default.Group,
-        primaryActionLabel = "Host New Party",
-        onPrimaryAction = onNavigateCreateParty,
-        secondaryActionLabel = "Join with Room Code",
-        onSecondaryAction = onNavigateJoinParty
-    )
+    val uiState by viewModel.uiState.collectAsState()
+    val categoryScrollState = rememberScrollState()
+    var confirmJoinRoom by remember { mutableStateOf<WatchPartyCardData?>(null) }
+
+    Scaffold(
+        topBar = {
+            HomeTopBar(
+                onOpenHamburger = { viewModel.setHamburgerOpen(true) },
+                onNavigateToSettings = onNavigateToSettings,
+                onNavigateToNotifications = onNavigateToNotifications,
+                onNavigateToProfile = onNavigateToProfile
+            )
+        },
+        bottomBar = {
+            WatchyBottomNavigationBar(
+                currentRoute = Screen.Home.route,
+                onNavigateToRoute = { route ->
+                    when (route) {
+                        Screen.Home.route -> { /* Already on Home */ }
+                        Screen.GlobalChat.route -> onNavigateToGlobalChat()
+                        Screen.Chat.route -> onNavigateToChat()
+                        Screen.Recents.route -> onNavigateToRecents()
+                    }
+                },
+                onCreateParty = {
+                    viewModel.setCreatePartySheetOpen(true)
+                }
+            )
+        },
+        containerColor = MaterialTheme.colorScheme.background
+    ) { paddingValues ->
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(paddingValues),
+            contentPadding = PaddingValues(bottom = 80.dp)
+        ) {
+            // 1. Search Bar + History Button Row
+            item {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    // Search Bar
+                    OutlinedTextField(
+                        value = uiState.searchQuery,
+                        onValueChange = { viewModel.onSearchQueryChanged(it) },
+                        placeholder = {
+                            Text(
+                                text = "Search parties, videos, users",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Default.Search,
+                                contentDescription = "Search",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        },
+                        trailingIcon = {
+                            if (uiState.searchQuery.isNotEmpty()) {
+                                IconButton(onClick = { viewModel.onSearchQueryChanged("") }) {
+                                    Icon(
+                                        imageVector = Icons.Default.Close,
+                                        contentDescription = "Clear",
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(52.dp),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = WatchyPrimary,
+                            unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f),
+                            focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.25f)
+                        ),
+                        singleLine = true
+                    )
+
+                    // Dedicated History Button beside Search
+                    Surface(
+                        onClick = onNavigateToHistory,
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                        border = androidx.compose.foundation.BorderStroke(
+                            1.dp,
+                            MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)
+                        ),
+                        modifier = Modifier.height(52.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.History,
+                                contentDescription = "Watched History",
+                                tint = WatchyPrimary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = "History",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
+                }
+            }
+
+            // 2. Category Selector (Strictly: Invited | Friends | Trending | All)
+            item {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp)
+                        .horizontalScroll(categoryScrollState),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    CategoryFilter.values().forEach { category ->
+                        val isSelected = uiState.selectedCategory == category
+                        FilterChip(
+                            selected = isSelected,
+                            onClick = { viewModel.onCategorySelected(category) },
+                            label = {
+                                Text(
+                                    text = category.displayName,
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                    fontSize = 13.sp
+                                )
+                            },
+                            shape = RoundedCornerShape(20.dp),
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = WatchyPrimary,
+                                selectedLabelColor = Color.White,
+                                containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                                labelColor = MaterialTheme.colorScheme.onSurfaceVariant
+                            ),
+                            border = FilterChipDefaults.filterChipBorder(
+                                enabled = true,
+                                selected = isSelected,
+                                borderColor = if (isSelected) WatchyPrimary else MaterialTheme.colorScheme.outline.copy(alpha = 0.2f),
+                                borderWidth = 1.dp
+                            )
+                        )
+                    }
+                }
+            }
+
+            // 3. Category Description Heading (Dynamically changes with selected category)
+            item {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(8.dp)
+                                .clip(CircleShape)
+                                .background(WatchyOnline)
+                        )
+                        Text(
+                            text = uiState.selectedCategory.headingDescription,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+
+                    Text(
+                        text = "${uiState.filteredPartyRooms.size} Live",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            // 4. Live Party Rooms Feed
+            if (uiState.filteredPartyRooms.isEmpty()) {
+                item {
+                    EmptyPartyRoomsPlaceholder(
+                        searchQuery = uiState.searchQuery,
+                        onCreateParty = { viewModel.setCreatePartySheetOpen(true) }
+                    )
+                }
+            } else {
+                items(uiState.filteredPartyRooms, key = { it.id }) { room ->
+                    val clipboardManager = LocalClipboardManager.current
+                    WatchPartyFeedCard(
+                        room = room,
+                        onCardClick = {
+                            confirmJoinRoom = room
+                        },
+                        onCopyRoomCode = {
+                            clipboardManager.setText(AnnotatedString("WATCHY-${room.roomCode}"))
+                            viewModel.triggerToast("Room code copied: WATCHY-${room.roomCode}")
+                        },
+                        onViewerCountClick = {
+                            confirmJoinRoom = room
+                        }
+                    )
+                }
+            }
+        }
+    }
+
+    // Join Room Confirmation Dialog (When clicking Card body/thumbnail)
+    confirmJoinRoom?.let { room ->
+        AlertDialog(
+            onDismissRequest = { confirmJoinRoom = null },
+            title = {
+                Text(
+                    text = "Join Watch Party?",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            },
+            text = {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = "Do you want to join \"${room.videoTitle}\" hosted by ${room.hostName}?",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+
+                    // Current Watchers Preview Container
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Group,
+                                contentDescription = null,
+                                tint = WatchyPrimary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = "${room.currentParticipants} viewers currently in room",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val roomToJoin = room
+                        confirmJoinRoom = null
+                        viewModel.requestPermission(WatchyPermissionType.MICROPHONE)
+                        onJoinParty(roomToJoin.roomCode)
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = WatchyPrimary,
+                        contentColor = Color.White
+                    ),
+                    shape = RoundedCornerShape(10.dp)
+                ) {
+                    Text(text = "Join Room", fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { confirmJoinRoom = null }
+                ) {
+                    Text(text = "Cancel")
+                }
+            },
+            containerColor = MaterialTheme.colorScheme.surface,
+            shape = RoundedCornerShape(16.dp)
+        )
+    }
+
+    // Hamburger Menu Drawer / Bottom Sheet
+    if (uiState.isHamburgerOpen) {
+        HamburgerMenuBottomSheet(
+            onDismiss = { viewModel.setHamburgerOpen(false) },
+            onNavigateHome = { viewModel.setHamburgerOpen(false) },
+            onNavigateGlobalChat = {
+                viewModel.setHamburgerOpen(false)
+                onNavigateToGlobalChat()
+            },
+            onNavigateNotifications = {
+                viewModel.setHamburgerOpen(false)
+                onNavigateToNotifications()
+            },
+            onNavigateSettings = {
+                viewModel.setHamburgerOpen(false)
+                onNavigateToSettings()
+            },
+            onNavigateProfile = {
+                viewModel.setHamburgerOpen(false)
+                onNavigateToProfile()
+            },
+            onOpenPremium = {
+                viewModel.setHamburgerOpen(false)
+                viewModel.setPremiumSheetOpen(true)
+            }
+        )
+    }
+
+    // Premium Feature Modal / Sheet (UI Only)
+    if (uiState.isPremiumSheetOpen) {
+        PremiumPreviewDialog(
+            onDismiss = { viewModel.setPremiumSheetOpen(false) }
+        )
+    }
+
+    // Create Party Bottom Sheet
+    if (uiState.isCreatePartySheetOpen) {
+        CreatePartyModalSheet(
+            onDismiss = { viewModel.setCreatePartySheetOpen(false) },
+            onPartyCreated = { title, isFriendsOnly ->
+                viewModel.setCreatePartySheetOpen(false)
+                onJoinParty("992810")
+            }
+        )
+    }
+
+    // Contextual Permission Request Dialogs
+    uiState.activePermissionRequest?.let { permissionType ->
+        WatchyPermissionDialog(
+            permissionType = permissionType,
+            onGrant = { viewModel.grantCurrentPermission() },
+            onDismiss = { viewModel.dismissPermissionDialog() }
+        )
+    }
+}
+
+/**
+ * Top Bar:
+ * LEFT: Hamburger icon + "WATCHY" bold branding
+ * RIGHT: Home Settings icon (⚙️), Global Notification bell (🔔), User profile avatar
+ */
+@Composable
+fun HomeTopBar(
+    onOpenHamburger: () -> Unit,
+    onNavigateToSettings: () -> Unit,
+    onNavigateToNotifications: () -> Unit,
+    onNavigateToProfile: () -> Unit
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.surface,
+        tonalElevation = 2.dp,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .statusBarsPadding()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            // LEFT: Hamburger + "WATCHY" typography branding
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                IconButton(
+                    onClick = onOpenHamburger,
+                    modifier = Modifier.size(38.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Menu,
+                        contentDescription = "Main Menu",
+                        tint = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
+
+                WatchyWordmark(
+                    size = WordmarkSize.Medium
+                )
+            }
+
+            // RIGHT: 1. Home Settings (⚙️), 2. Global Notification (🔔), 3. Profile avatar
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                // 1. Home Settings icon
+                IconButton(
+                    onClick = onNavigateToSettings,
+                    modifier = Modifier.size(36.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Settings,
+                        contentDescription = "Home Settings",
+                        tint = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+
+                // 2. Global Notification bell
+                IconButton(
+                    onClick = onNavigateToNotifications,
+                    modifier = Modifier.size(36.dp)
+                ) {
+                    BadgedBox(
+                        badge = {
+                            Badge(
+                                containerColor = WatchyLiveBadge,
+                                modifier = Modifier.size(7.dp)
+                            )
+                        }
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Notifications,
+                            contentDescription = "Notifications",
+                            tint = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                }
+
+                // 3. User Profile Avatar
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .background(WatchyPrimary.copy(alpha = 0.2f))
+                        .border(1.5.dp, WatchyPrimary, CircleShape)
+                        .clickable { onNavigateToProfile() },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Person,
+                        contentDescription = "Profile",
+                        tint = WatchyPrimary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Redesigned Watch Party Feed Card:
+ * - Compact, sleek, thumbnail-focused card
+ * - Upper-Left (on thumbnail): Video Title (clean, single-line readable typography)
+ * - Upper-Right (on thumbnail): Current Viewers (👥 count)
+ * - Lower-Left (below thumbnail): Host Avatar + Host Display Name, Room Privacy, Source Provider
+ * - Lower-Right: Compact Join Button
+ * - Tap Card: Triggers Join confirmation
+ * - Tap Join Button: Initiates join flow
+ */
+@Composable
+fun WatchPartyFeedCard(
+    room: WatchPartyCardData,
+    onCardClick: () -> Unit,
+    onCopyRoomCode: () -> Unit,
+    onViewerCountClick: () -> Unit = {}
+) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 5.dp)
+            .height(140.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(onClick = onCardClick),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = androidx.compose.foundation.BorderStroke(
+            1.dp,
+            MaterialTheme.colorScheme.outline.copy(alpha = 0.12f)
+        )
+    ) {
+        Box(
+            modifier = Modifier.fillMaxSize()
+        ) {
+            // 1. VIDEO THUMBNAIL (Fills the entire background surface of the card)
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                Color(0xFF1E1E2E),
+                                Color(0xFF11111B)
+                            )
+                        )
+                    )
+            )
+
+            // 2. ULTRA-SUBTLE GRADIENT SCRIM OVERLAY (Minimal text readability support without blocking thumbnail)
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                Color.Black.copy(alpha = 0.40f),
+                                Color.Transparent,
+                                Color.Black.copy(alpha = 0.45f)
+                            )
+                        )
+                    )
+            )
+
+            // 3. OVERLAID CONTENT
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(10.dp),
+                verticalArrangement = Arrangement.SpaceBetween
+            ) {
+                // UPPER ROW: Video Title (Left) & Current Viewer Count (Right)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    // Upper-Left: Video Title with subtle translucent glass backing
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = Color.Black.copy(alpha = 0.30f),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.10f)),
+                        modifier = Modifier.weight(1f, fill = false)
+                    ) {
+                        Text(
+                            text = room.videoTitle,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Medium,
+                            color = Color.White,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.5.dp)
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.width(8.dp))
+
+                    // Upper-Right: Viewer Count (👥 count only)
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = Color.Black.copy(alpha = 0.30f),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.10f)),
+                        modifier = Modifier.clickable(onClick = onViewerCountClick)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(3.dp),
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.5.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Group,
+                                contentDescription = "Current Viewers",
+                                tint = Color(0xFFE2E8F0),
+                                modifier = Modifier.size(12.dp)
+                            )
+                            Text(
+                                text = "${room.currentParticipants}",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color.White
+                            )
+                        }
+                    }
+                }
+
+                // LOWER ROW: Host Info, Privacy, Source & Room Code
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.Bottom
+                ) {
+                    // Lower-Left: Host info & metadata chips
+                    Column(
+                        modifier = Modifier.weight(1f, fill = false),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        // Host Avatar + Display Name
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(20.dp)
+                                    .clip(CircleShape)
+                                    .background(WatchyPrimary.copy(alpha = 0.4f))
+                                    .border(1.dp, Color.White.copy(alpha = 0.5f), CircleShape),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = room.hostName.take(1).uppercase(),
+                                    color = Color.White,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 9.5.sp
+                                )
+                            }
+
+                            Text(
+                                text = room.hostName,
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color.White,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+
+                        // Privacy & Source Chips
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            // Privacy Chip (Public, Friends Only, Private)
+                            Surface(
+                                shape = RoundedCornerShape(6.dp),
+                                color = Color.Black.copy(alpha = 0.30f),
+                                border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.10f))
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = when (room.privacy) {
+                                            RoomPrivacy.PUBLIC -> Icons.Default.Public
+                                            RoomPrivacy.FRIENDS_ONLY -> Icons.Default.People
+                                            RoomPrivacy.PRIVATE, RoomPrivacy.INVITE_ONLY -> Icons.Default.Lock
+                                        },
+                                        contentDescription = null,
+                                        modifier = Modifier.size(10.dp),
+                                        tint = Color(0xFFE2E8F0)
+                                    )
+                                    Text(
+                                        text = room.privacy.displayName,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Medium,
+                                        color = Color(0xFFE2E8F0)
+                                    )
+                                }
+                            }
+
+                            // Source Provider Chip (extensible: YouTube, Netflix, Web, etc.)
+                            Surface(
+                                shape = RoundedCornerShape(6.dp),
+                                color = Color.Black.copy(alpha = 0.30f),
+                                border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.10f))
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Tv,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(10.dp),
+                                        tint = Color(0xFFE2E8F0)
+                                    )
+                                    Text(
+                                        text = room.source,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Medium,
+                                        color = Color(0xFFE2E8F0)
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.width(8.dp))
+
+                    // Lower-Right: Room Code (Copies on Tap instead of Join Button)
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = Color.Black.copy(alpha = 0.35f),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.18f)),
+                        modifier = Modifier.clickable(onClick = onCopyRoomCode)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.ContentCopy,
+                                contentDescription = "Copy Room Code",
+                                tint = Color(0xFFCBD5E1),
+                                modifier = Modifier.size(10.dp)
+                            )
+                            Text(
+                                text = "WATCHY-${room.roomCode}",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Empty Party Rooms state
+ */
+@Composable
+fun EmptyPartyRoomsPlaceholder(
+    searchQuery: String,
+    onCreateParty: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Icon(
+            imageVector = Icons.Outlined.Tv,
+            contentDescription = "No rooms",
+            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+            modifier = Modifier.size(56.dp)
+        )
+        Spacer(modifier = Modifier.height(12.dp))
+        Text(
+            text = if (searchQuery.isBlank()) "No watch parties active right now" else "No rooms matching \"$searchQuery\"",
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = "Be the first to host a party and invite your friends!",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center
+        )
+        Spacer(modifier = Modifier.height(16.dp))
+        Button(
+            onClick = onCreateParty,
+            shape = RoundedCornerShape(12.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = WatchyPrimary)
+        ) {
+            Text("Start a Watch Party")
+        }
+    }
+}
+
+/**
+ * Hamburger Drawer / Bottom Sheet
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun HamburgerMenuBottomSheet(
+    onDismiss: () -> Unit,
+    onNavigateHome: () -> Unit,
+    onNavigateGlobalChat: () -> Unit,
+    onNavigateNotifications: () -> Unit,
+    onNavigateSettings: () -> Unit,
+    onNavigateProfile: () -> Unit,
+    onOpenPremium: () -> Unit
+) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surface,
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 8.dp)
+                .padding(bottom = 32.dp)
+        ) {
+            // Header
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                WatchyWordmark(
+                    size = WordmarkSize.Medium
+                )
+                IconButton(onClick = onDismiss) {
+                    Icon(
+                        imageVector = Icons.Default.Close,
+                        contentDescription = "Close",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            // Navigation Items
+            DrawerMenuItem(icon = Icons.Default.Home, title = "Home Hub", onClick = onNavigateHome)
+            DrawerMenuItem(icon = Icons.Default.Forum, title = "Global Chat Lounge", onClick = onNavigateGlobalChat)
+            DrawerMenuItem(icon = Icons.Default.Notifications, title = "Notification Center", onClick = onNavigateNotifications)
+            DrawerMenuItem(icon = Icons.Default.Person, title = "User Profile", onClick = onNavigateProfile)
+            DrawerMenuItem(icon = Icons.Default.Star, title = "Watchy Premium", subtitle = "Ad-free experience", onClick = onOpenPremium)
+            DrawerMenuItem(icon = Icons.Default.Settings, title = "Watchy Settings", onClick = onNavigateSettings)
+        }
+    }
+}
+
+@Composable
+fun DrawerMenuItem(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    title: String,
+    subtitle: String? = null,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .clickable { onClick() }
+            .padding(horizontal = 12.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = title,
+            tint = WatchyPrimary,
+            modifier = Modifier.size(22.dp)
+        )
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            if (subtitle != null) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+        Icon(
+            imageVector = Icons.Default.ChevronRight,
+            contentDescription = "Go",
+            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+            modifier = Modifier.size(18.dp)
+        )
+    }
+}
+
+/**
+ * Future Premium Preview Dialog (UI Only, No payments)
+ */
+@Composable
+fun PremiumPreviewDialog(onDismiss: () -> Unit) {
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(
+            shape = RoundedCornerShape(24.dp),
+            color = MaterialTheme.colorScheme.surface,
+            tonalElevation = 8.dp,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(60.dp)
+                        .clip(CircleShape)
+                        .background(WatchyPrimary.copy(alpha = 0.2f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Star,
+                        contentDescription = "Premium",
+                        tint = WatchyPrimary,
+                        modifier = Modifier.size(28.dp)
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(16.dp))
+
+                Text(
+                    text = "Watchy Premium",
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+
+                Text(
+                    text = "Enjoy an ad-free watch party experience with high-fidelity audio sync and custom party badges.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(top = 8.dp)
+                )
+
+                Spacer(modifier = Modifier.height(20.dp))
+
+                Button(
+                    onClick = onDismiss,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = WatchyPrimary)
+                ) {
+                    Text("Got It")
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Create Party Modal Sheet
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun CreatePartyModalSheet(
+    onDismiss: () -> Unit,
+    onPartyCreated: (String, Boolean) -> Unit
+) {
+    var partyTitle by remember { mutableStateOf("") }
+    var isFriendsOnly by remember { mutableStateOf(false) }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surface,
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(20.dp)
+                .padding(bottom = 32.dp)
+        ) {
+            Text(
+                text = "Create Watch Party",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            OutlinedTextField(
+                value = partyTitle,
+                onValueChange = { partyTitle = it },
+                label = { Text("Party Title / Movie Name") },
+                placeholder = { Text("e.g. Interstellar Watch Party") },
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp),
+                singleLine = true
+            )
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+                    .padding(14.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column {
+                    Text(
+                        text = "Friends Only",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = "Only users in your friends list can join",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Switch(
+                    checked = isFriendsOnly,
+                    onCheckedChange = { isFriendsOnly = it }
+                )
+            }
+
+            Spacer(modifier = Modifier.height(24.dp))
+
+            Button(
+                onClick = { onPartyCreated(partyTitle.ifBlank { "My Watch Party" }, isFriendsOnly) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp),
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = WatchyPrimary)
+            ) {
+                Text(
+                    text = "Start Watch Party",
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
+    }
 }

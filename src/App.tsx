@@ -31,8 +31,36 @@ import {
   Calendar,
   User,
   Sparkles,
-  Heart
+  Heart,
+  MessageSquare,
+  Send,
+  Smile,
+  VolumeX,
+  Volume2,
+  Flag,
+  MoreVertical,
+  Film,
+  Tv,
+  Radio,
+  Users,
+  Flame,
+  ThumbsUp,
+  MessageCircle,
+  Bell,
+  BellOff,
+  Settings,
+  UserX,
+  MessageSquareText,
+  Home as HomeIcon,
+  Crown,
+  Clock
 } from 'lucide-react';
+import { HomeScreenPreview } from './components/HomeScreenPreview';
+import { SettingsScreenPreview } from './components/SettingsScreenPreview';
+import { ProfileScreenPreview } from './components/ProfileScreenPreview';
+import { PermissionDialogPreview, PermissionType } from './components/PermissionDialogPreview';
+import { WatchyBottomNav, MainNavRoute } from './components/WatchyBottomNav';
+import { WatchyWordmark } from './components/WatchyWordmark';
 
 interface ScreenDef {
   id: string;
@@ -129,10 +157,65 @@ const SCREENS: ScreenDef[] = [
     name: 'Home',
     order: 8,
     route: 'home',
-    title: 'Watchy Hub',
-    subtitle: 'Main Cinema Destination',
-    description: 'Main social cinema hub destination reached directly by existing users or by new users after completing profile setup and terms consent.',
-    icon: Home,
+    title: 'Watchy Home Hub',
+    subtitle: 'Watch Parties & Discovery Hub',
+    description: 'Official Watchy discovery hub with live party feed, categorized search, watched history, top bar with Watchy wordmark branding, application settings, and contextual permissions.',
+    icon: HomeIcon,
+    category: 'App'
+  },
+  {
+    id: 'global_chat',
+    name: 'Global Chat',
+    order: 9,
+    route: 'global_chat',
+    title: 'Global Chat',
+    subtitle: 'Unified Public Cinema Lounge',
+    description: 'Unified Global Chat feed with 3-dot message menu, 9 reaction emojis, dedicated comment threads, and chat settings.',
+    icon: MessageSquare,
+    category: 'App'
+  },
+  {
+    id: 'global_chat_comments',
+    name: 'Comments',
+    order: 10,
+    route: 'global_chat_comments',
+    title: 'Comment Thread',
+    subtitle: 'Dedicated discussion thread',
+    description: 'Dedicated thread screen showing parent message, conversation replies, 9 reactions, and moderation menu.',
+    icon: MessageSquareText,
+    category: 'App'
+  },
+  {
+    id: 'notifications',
+    name: 'Notifications',
+    order: 11,
+    route: 'notifications',
+    title: 'Notifications',
+    subtitle: 'Watchy Notification Center',
+    description: 'Shared application-wide notification center for watch party invitations, mentions, and system updates.',
+    icon: Bell,
+    category: 'App'
+  },
+  {
+    id: 'settings',
+    name: 'Settings',
+    order: 12,
+    route: 'settings',
+    title: 'Application Settings',
+    subtitle: 'Preferences & System Controls',
+    description: 'Main Watchy settings: Stop Invitations, NSFW content filter (age-gating ready), Picture-in-Picture, Language picker, and App permissions status.',
+    icon: Settings,
+    category: 'App'
+  },
+  {
+    id: 'profile',
+    name: 'Profile',
+    order: 13,
+    route: 'profile',
+    title: 'User Profile',
+    subtitle: 'Identity & Statistics',
+    description: 'User profile with contextual avatar upload permissions, watch party stats, friends count, and preferences summary.',
+    icon: User,
     category: 'App'
   }
 ];
@@ -871,6 +954,284 @@ interface AuthRepository {
     fun checkUserExists(destination: String): Boolean
     fun setSimulatedExistingUser(isExisting: Boolean)
 }`
+  },
+  'HomeScreen.kt': {
+    path: 'app/src/main/java/com/watchy/ui/screens/home/HomeScreen.kt',
+    description: 'Official Watchy Home discovery and watch party hub with search, history button, 4 categories, and modular floating bottom navigation',
+    content: `package com.watchy.ui.screens.home
+
+import androidx.compose.animation.*
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.watchy.data.model.*
+import com.watchy.navigation.Screen
+import com.watchy.ui.components.WatchyBottomNavigationBar
+import com.watchy.ui.theme.*
+import com.watchy.viewmodel.HomeViewModel
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun HomeScreen(
+    viewModel: HomeViewModel,
+    onNavigateToGlobalChat: () -> Unit,
+    onNavigateToNotifications: () -> Unit,
+    onNavigateToSettings: () -> Unit,
+    onNavigateToProfile: () -> Unit,
+    onNavigateToHistory: () -> Unit = {},
+    onNavigateToChat: () -> Unit = {},
+    onNavigateToRecents: () -> Unit = {},
+    onNavigateToCreateParty: () -> Unit = {},
+    onJoinParty: (String) -> Unit = {}
+) {
+    val uiState by viewModel.uiState.collectAsState()
+
+    Scaffold(
+        topBar = {
+            HomeTopBar(
+                onOpenHamburger = { viewModel.setHamburgerOpen(true) },
+                onNavigateToSettings = onNavigateToSettings,
+                onNavigateToNotifications = onNavigateToNotifications,
+                onNavigateToProfile = onNavigateToProfile
+            )
+        },
+        bottomBar = {
+            WatchyBottomNavigationBar(
+                currentRoute = Screen.Home.route,
+                onNavigateToRoute = { route ->
+                    when (route) {
+                        Screen.Home.route -> { /* Already here */ }
+                        Screen.GlobalChat.route -> onNavigateToGlobalChat()
+                        Screen.Chat.route -> onNavigateToChat()
+                        Screen.Recents.route -> onNavigateToRecents()
+                    }
+                },
+                onCreateParty = { viewModel.setCreatePartySheetOpen(true) }
+            )
+        }
+    ) { paddingValues ->
+        LazyColumn(
+            modifier = Modifier.fillMaxSize().padding(paddingValues),
+            contentPadding = PaddingValues(bottom = 80.dp)
+        ) {
+            // Search Bar + History Button Row
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    OutlinedTextField(
+                        value = uiState.searchQuery,
+                        onValueChange = { viewModel.onSearchQueryChanged(it) },
+                        placeholder = { Text("Search parties, videos, users") },
+                        modifier = Modifier.weight(1f).height(52.dp),
+                        shape = RoundedCornerShape(16.dp)
+                    )
+                    Surface(
+                        onClick = onNavigateToHistory,
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.height(52.dp)
+                    ) {
+                        Text("History", modifier = Modifier.padding(horizontal = 14.dp, vertical = 14.dp))
+                    }
+                }
+            }
+
+            // Categories: Invited | Friends | Trending | All
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    CategoryFilter.values().forEach { category ->
+                        FilterChip(
+                            selected = uiState.selectedCategory == category,
+                            onClick = { viewModel.onCategorySelected(category) },
+                            label = { Text(category.displayName) }
+                        )
+                    }
+                }
+            }
+
+            // Category Description Heading
+            item {
+                Text(
+                    text = uiState.selectedCategory.headingDescription,
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
+                )
+            }
+
+            // Live Party Rooms Feed
+            items(uiState.filteredPartyRooms, key = { it.id }) { room ->
+                WatchPartyFeedCard(room = room, onJoinRoom = { onJoinParty(room.roomCode) })
+            }
+        }
+    }
+}`
+  },
+  'WatchyBottomNavigationBar.kt': {
+    path: 'app/src/main/java/com/watchy/ui/components/WatchyBottomNavigationBar.kt',
+    description: 'Modular floating translucent bottom navigation bar with rounded corners and balanced touch targets for Home, Global Chat, +, Chat, Recents',
+    content: `package com.watchy.ui.components
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.watchy.navigation.Screen
+import com.watchy.ui.theme.WatchyPrimary
+
+@Composable
+fun WatchyBottomNavigationBar(
+    currentRoute: String,
+    onNavigateToRoute: (String) -> Unit,
+    onCreateParty: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Surface(
+            shape = RoundedCornerShape(26.dp),
+            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.90f),
+            tonalElevation = 8.dp,
+            shadowElevation = 10.dp,
+            border = androidx.compose.foundation.BorderStroke(
+                1.dp,
+                MaterialTheme.colorScheme.outline.copy(alpha = 0.16f)
+            ),
+            modifier = Modifier.fillMaxWidth().height(64.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxSize().padding(horizontal = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceAround
+            ) {
+                BottomNavItem(Icons.Default.Home, "Home", currentRoute == Screen.Home.route) { onNavigateToRoute(Screen.Home.route) }
+                BottomNavItem(Icons.Default.Forum, "Global Chat", currentRoute == Screen.GlobalChat.route) { onNavigateToRoute(Screen.GlobalChat.route) }
+
+                // Central '+' Party Action
+                Box(
+                    modifier = Modifier.size(46.dp).clip(CircleShape)
+                        .background(Brush.linearGradient(listOf(WatchyPrimary, Color(0xFF8374F2))))
+                        .clickable { onCreateParty() },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Default.Add, "Create Party Room", tint = Color.White, modifier = Modifier.size(24.dp))
+                }
+
+                BottomNavItem(Icons.Default.Chat, "Chat", currentRoute == Screen.Chat.route) { onNavigateToRoute(Screen.Chat.route) }
+                BottomNavItem(Icons.Default.Schedule, "Recents", currentRoute == Screen.Recents.route) { onNavigateToRoute(Screen.Recents.route) }
+            }
+        }
+    }
+}`
+  },
+  'GlobalChatScreen.kt': {
+    path: 'app/src/main/java/com/watchy/ui/screens/chat/GlobalChatScreen.kt',
+    description: 'Real-time cinema chat lounge with topic filters, bounded memory buffer, reactions, and moderation actions',
+    content: `package com.watchy.ui.screens.chat
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun GlobalChatScreen(
+    viewModel: GlobalChatViewModel,
+    onNavigateBack: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val uiState by viewModel.uiState.collectAsState()
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("Global Chat") },
+                navigationIcon = {
+                    IconButton(onClick = onNavigateBack) {
+                        Icon(Icons.Default.ArrowBack, contentDescription = "Back")
+                    }
+                }
+            )
+        }
+    ) { padding ->
+        Column(
+            modifier = modifier
+                .fillMaxSize()
+                .padding(padding)
+        ) {
+            // Category Filter Pills
+            ChatCategoryFilterRow(
+                selectedCategory = uiState.selectedCategory,
+                onCategorySelected = viewModel::onCategorySelected
+            )
+
+            // Bounded Chat Message Feed
+            LazyColumn(
+                modifier = Modifier.weight(1f),
+                reverseLayout = false
+            ) {
+                items(uiState.messages, key = { it.id }) { message ->
+                    ChatMessageItem(
+                        message = message,
+                        onReactionClick = { emoji -> viewModel.toggleReaction(message.id, emoji) },
+                        onReportUser = { viewModel.reportMessage(message.id) },
+                        onMuteUser = { viewModel.muteUser(message.senderId) }
+                    )
+                }
+            }
+
+            // Message Input Bar
+            ChatInputBar(
+                text = uiState.inputText,
+                onTextChange = viewModel::onInputTextChanged,
+                onSend = viewModel::sendMessage
+            )
+        }
+    }
+}`
   }
 };
 
@@ -915,6 +1276,326 @@ export default function App() {
 
   // Legal Preview Modal Dialog
   const [activeLegalModal, setActiveLegalModal] = useState<'terms' | 'privacy' | null>(null);
+
+  // Global Chat State (Unified Single Feed, 9 Emojis, Dedicated Comment Threads, Chat Settings)
+  const ALLOWED_EMOJIS = ['❤️', '👍', '👎', '😆', '😭', '🤡', '💀', '💋', '🐧'];
+  
+  const [chatInputText, setChatInputText] = useState('');
+  const [commentInputText, setCommentInputText] = useState('');
+  const [activeCommentMessageId, setActiveCommentMessageId] = useState<string | null>(null);
+  
+  const [mutedUsers, setMutedUsers] = useState<Array<{ userId: string; displayName: string; username: string }>>([]);
+  const [globalChatNotificationsEnabled, setGlobalChatNotificationsEnabled] = useState<boolean>(true);
+  const [isGlobalChatSettingsOpen, setIsGlobalChatSettingsOpen] = useState<boolean>(false);
+  
+  const [selectedProfileUser, setSelectedProfileUser] = useState<{
+    userId: string;
+    displayName: string;
+    username: string;
+    bio: string;
+    isOnline: boolean;
+  } | null>(null);
+
+  const [activeReportTarget, setActiveReportTarget] = useState<{
+    targetId: string;
+    authorName: string;
+    authorUsername: string;
+    contentSnippet: string;
+  } | null>(null);
+
+  const [activeReactionPickerMsgId, setActiveReactionPickerMsgId] = useState<string | null>(null);
+  const [activeReactionPickerCommentId, setActiveReactionPickerCommentId] = useState<string | null>(null);
+  const [openMessageMenuId, setOpenMessageMenuId] = useState<string | null>(null);
+  const [openCommentMenuId, setOpenCommentMenuId] = useState<string | null>(null);
+  const [chatNotification, setChatNotification] = useState<string | null>(null);
+  const chatBottomRef = useRef<HTMLDivElement | null>(null);
+  const commentsBottomRef = useRef<HTMLDivElement | null>(null);
+
+  const [chatMessages, setChatMessages] = useState<Array<{
+    id: string;
+    senderId: string;
+    senderName: string;
+    senderUsername: string;
+    senderAvatar: string;
+    content: string;
+    timestamp: string;
+    reactions: { [emoji: string]: number };
+    userReaction: string | null;
+    commentCount: number;
+    isOnline: boolean;
+    isSelf: boolean;
+  }>>([
+    {
+      id: 'msg-1',
+      senderId: 'user-kai',
+      senderName: 'Kai Tanaka',
+      senderUsername: 'kai_cinema',
+      senderAvatar: 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=100&auto=format&fit=crop&q=60',
+      content: 'Starting an Interstellar 4K IMAX watch party in 15 minutes! Everyone is welcome to join the lobby.',
+      timestamp: '12:41 PM',
+      reactions: { '❤️': 8, '👍': 14, '🐧': 3 },
+      userReaction: '❤️',
+      commentCount: 2,
+      isOnline: true,
+      isSelf: false
+    },
+    {
+      id: 'msg-2',
+      senderId: 'user-elena',
+      senderName: 'Elena Rostova',
+      senderUsername: 'elena_films',
+      senderAvatar: 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=100&auto=format&fit=crop&q=60',
+      content: 'The sound design and Hans Zimmer score in Dune Part Two is genuinely unmatched this decade.',
+      timestamp: '12:42 PM',
+      reactions: { '👍': 19, '😆': 4 },
+      userReaction: null,
+      commentCount: 1,
+      isOnline: true,
+      isSelf: false
+    },
+    {
+      id: 'msg-3',
+      senderId: 'user-marcus',
+      senderName: 'Marcus Vance',
+      senderUsername: 'marcus_v',
+      senderAvatar: 'https://images.unsplash.com/photo-1570295999919-56ceb5ecca61?w=100&auto=format&fit=crop&q=60',
+      content: 'Has anyone seen the new Chainsaw Man movie teaser? The MAPPA keyframes look unbelievable!',
+      timestamp: '12:43 PM',
+      reactions: { '💀': 12, '❤️': 6 },
+      userReaction: null,
+      commentCount: 0,
+      isOnline: false,
+      isSelf: false
+    }
+  ]);
+
+  const [commentsByMessageId, setCommentsByMessageId] = useState<{
+    [messageId: string]: Array<{
+      id: string;
+      messageId: string;
+      senderId: string;
+      senderName: string;
+      senderUsername: string;
+      senderAvatar: string;
+      content: string;
+      timestamp: string;
+      reactions: { [emoji: string]: number };
+      userReaction: string | null;
+      isOnline: boolean;
+      isSelf: boolean;
+    }>;
+  }>({
+    'msg-1': [
+      {
+        id: 'c-1',
+        messageId: 'msg-1',
+        senderId: 'user-elena',
+        senderName: 'Elena Rostova',
+        senderUsername: 'elena_films',
+        senderAvatar: 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=100&auto=format&fit=crop&q=60',
+        content: 'Count me in! Getting my headphones ready.',
+        timestamp: '12:42 PM',
+        reactions: { '👍': 4, '❤️': 2 },
+        userReaction: '👍',
+        isOnline: true,
+        isSelf: false
+      },
+      {
+        id: 'c-2',
+        messageId: 'msg-1',
+        senderId: 'user-marcus',
+        senderName: 'Marcus Vance',
+        senderUsername: 'marcus_v',
+        senderAvatar: 'https://images.unsplash.com/photo-1570295999919-56ceb5ecca61?w=100&auto=format&fit=crop&q=60',
+        content: 'Is spatial audio supported in this party?',
+        timestamp: '12:44 PM',
+        reactions: { '🐧': 1 },
+        userReaction: null,
+        isOnline: false,
+        isSelf: false
+      }
+    ],
+    'msg-2': [
+      {
+        id: 'c-3',
+        messageId: 'msg-2',
+        senderId: 'user-kai',
+        senderName: 'Kai Tanaka',
+        senderUsername: 'kai_cinema',
+        senderAvatar: 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=100&auto=format&fit=crop&q=60',
+        content: 'Completely agree. Especially the worm-riding sequence!',
+        timestamp: '12:45 PM',
+        reactions: { '❤️': 3 },
+        userReaction: null,
+        isOnline: true,
+        isSelf: false
+      }
+    ]
+  });
+
+  const handleSendChatMessage = () => {
+    if (!chatInputText.trim()) return;
+    const now = new Date();
+    const timeString = now.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', hour12: true });
+    
+    const newMsg = {
+      id: `msg-${Date.now()}`,
+      senderId: 'current-user',
+      senderName: profileName.trim() || 'You',
+      senderUsername: (profileName.trim() || 'you').toLowerCase().replace(/\s+/g, '_'),
+      senderAvatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100&auto=format&fit=crop&q=60',
+      content: chatInputText.trim(),
+      timestamp: timeString,
+      reactions: {},
+      userReaction: null,
+      commentCount: 0,
+      isOnline: true,
+      isSelf: true
+    };
+
+    setChatMessages((prev) => {
+      const updated = [...prev, newMsg];
+      return updated.slice(-100); // Bounded to 100 messages
+    });
+
+    setChatInputText('');
+    setTimeout(() => {
+      chatBottomRef.current?.scrollIntoView({ behavior: 'smooth' });
+    }, 100);
+  };
+
+  const handleSendComment = () => {
+    if (!commentInputText.trim() || !activeCommentMessageId) return;
+    const now = new Date();
+    const timeString = now.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', hour12: true });
+
+    const newComment = {
+      id: `comment-${Date.now()}`,
+      messageId: activeCommentMessageId,
+      senderId: 'current-user',
+      senderName: profileName.trim() || 'You',
+      senderUsername: (profileName.trim() || 'you').toLowerCase().replace(/\s+/g, '_'),
+      senderAvatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100&auto=format&fit=crop&q=60',
+      content: commentInputText.trim(),
+      timestamp: timeString,
+      reactions: {},
+      userReaction: null,
+      isOnline: true,
+      isSelf: true
+    };
+
+    setCommentsByMessageId((prev) => ({
+      ...prev,
+      [activeCommentMessageId]: [...(prev[activeCommentMessageId] || []), newComment]
+    }));
+
+    // Update parent message comment count
+    setChatMessages((prev) =>
+      prev.map((msg) =>
+        msg.id === activeCommentMessageId
+          ? { ...msg, commentCount: msg.commentCount + 1 }
+          : msg
+      )
+    );
+
+    setCommentInputText('');
+    setTimeout(() => {
+      commentsBottomRef.current?.scrollIntoView({ behavior: 'smooth' });
+    }, 100);
+  };
+
+  const handleToggleReaction = (msgId: string, emoji: string) => {
+    if (!ALLOWED_EMOJIS.includes(emoji)) return;
+    setChatMessages((prev) =>
+      prev.map((msg) => {
+        if (msg.id !== msgId) return msg;
+        const currentReaction = msg.userReaction;
+        const nextReactions = { ...msg.reactions };
+
+        if (currentReaction === emoji) {
+          // Toggle off
+          const newCount = (nextReactions[emoji] || 1) - 1;
+          if (newCount <= 0) delete nextReactions[emoji];
+          else nextReactions[emoji] = newCount;
+          return { ...msg, userReaction: null, reactions: nextReactions };
+        } else {
+          // Remove old reaction if any
+          if (currentReaction && nextReactions[currentReaction]) {
+            const oldRem = nextReactions[currentReaction] - 1;
+            if (oldRem <= 0) delete nextReactions[currentReaction];
+            else nextReactions[currentReaction] = oldRem;
+          }
+          nextReactions[emoji] = (nextReactions[emoji] || 0) + 1;
+          return { ...msg, userReaction: emoji, reactions: nextReactions };
+        }
+      })
+    );
+    setActiveReactionPickerMsgId(null);
+  };
+
+  const handleToggleCommentReaction = (messageId: string, commentId: string, emoji: string) => {
+    if (!ALLOWED_EMOJIS.includes(emoji)) return;
+    setCommentsByMessageId((prev) => {
+      const list = prev[messageId] || [];
+      const updatedList = list.map((c) => {
+        if (c.id !== commentId) return c;
+        const currentReaction = c.userReaction;
+        const nextReactions = { ...c.reactions };
+
+        if (currentReaction === emoji) {
+          const newCount = (nextReactions[emoji] || 1) - 1;
+          if (newCount <= 0) delete nextReactions[emoji];
+          else nextReactions[emoji] = newCount;
+          return { ...c, userReaction: null, reactions: nextReactions };
+        } else {
+          if (currentReaction && nextReactions[currentReaction]) {
+            const oldRem = nextReactions[currentReaction] - 1;
+            if (oldRem <= 0) delete nextReactions[currentReaction];
+            else nextReactions[currentReaction] = oldRem;
+          }
+          nextReactions[emoji] = (nextReactions[emoji] || 0) + 1;
+          return { ...c, userReaction: emoji, reactions: nextReactions };
+        }
+      });
+      return { ...prev, [messageId]: updatedList };
+    });
+    setActiveReactionPickerCommentId(null);
+  };
+
+  const handleMuteUser = (userId: string, displayName: string, username: string) => {
+    if (!mutedUsers.some((u) => u.userId === userId)) {
+      setMutedUsers((prev) => [...prev, { userId, displayName, username }]);
+      showNotification(`Muted @${username}`);
+    }
+  };
+
+  const handleUnmuteUser = (userId: string, username: string) => {
+    setMutedUsers((prev) => prev.filter((u) => u.userId !== userId));
+    showNotification(`Unmuted @${username}`);
+  };
+
+  const handleSubmitReport = () => {
+    if (!activeReportTarget) return;
+    showNotification(`Report submitted for @${activeReportTarget.authorUsername}`);
+    setActiveReportTarget(null);
+  };
+
+  const showNotification = (msg: string) => {
+    setChatNotification(msg);
+    setTimeout(() => setChatNotification(null), 3000);
+  };
+
+  // Permissions State
+  const [activePermissionType, setActivePermissionType] = useState<PermissionType | null>(null);
+  const [grantedPermissions, setGrantedPermissions] = useState<Set<PermissionType>>(
+    new Set(['notifications'])
+  );
+
+  const handleGrantPermission = (type: PermissionType) => {
+    setGrantedPermissions((prev) => new Set([...prev, type]));
+    setActivePermissionType(null);
+    showNotification(`${type.charAt(0).toUpperCase() + type.slice(1)} permission granted!`);
+  };
 
   // Splash animation step
   const [splashAnimationStep, setSplashAnimationStep] = useState<number>(0);
@@ -1083,7 +1764,7 @@ export default function App() {
 
       // Check user repository outcome
       if (simulateExistingUser) {
-        // Existing User -> Navigate directly to Home, skipping welcome consent & profile setup
+        // Existing User -> Navigate directly to Home Discovery Hub, skipping welcome consent & profile setup
         setCurrentScreenId('home');
       } else {
         // New User -> Navigate to Profile Information Screen (Step 1 of 2)
@@ -1092,7 +1773,7 @@ export default function App() {
     }, 800);
   };
 
-  // Action: Accept and Continue on Welcome & Terms Screen (Step 2 of 2 -> Home)
+  // Action: Accept and Continue on Welcome & Terms Screen (Step 2 of 2 -> Home Hub)
   const handleAcceptTermsAndContinue = () => {
     setIsRecordingConsent(true);
     setTimeout(() => {
@@ -1507,13 +2188,7 @@ export default function App() {
                     <div className="flex-1 flex flex-col justify-between p-6 relative select-none">
                       {/* Top Header */}
                       <div className="text-center pt-8">
-                        <h1
-                          className={`text-3xl font-black tracking-[0.2em] uppercase ${
-                            themeMode === 'light' ? 'text-[#0F172A]' : 'text-white'
-                          }`}
-                        >
-                          WATCHY
-                        </h1>
+                        <WatchyWordmark size="xl" themeMode={themeMode} />
                         <p className={`text-xs mt-1 font-medium ${themeMode === 'light' ? 'text-slate-500' : 'text-slate-400'}`}>
                           Watch it together
                         </p>
@@ -2450,91 +3125,1002 @@ export default function App() {
                   )}
 
                   {/* ======================================================== */}
-                  {/* SCREEN 8: HOME SCREEN */}
+                  {/* SCREEN 8: OFFICIAL WATCHY HOME DISCOVERY & PARTY HUB */}
                   {/* ======================================================== */}
                   {currentScreenId === 'home' && (
-                    <div className="flex-1 flex flex-col justify-between p-6 relative select-none">
-                      <div>
-                        {/* Header */}
-                        <div className="flex items-center justify-between">
-                          <div>
-                            <span className="text-[10px] uppercase font-bold text-[#6C5CE7] tracking-wider">Welcome to</span>
-                            <h2 className="text-2xl font-black tracking-wider">WATCHY HUB</h2>
-                          </div>
+                    <HomeScreenPreview
+                      themeMode={themeMode}
+                      onNavigateToGlobalChat={() => setCurrentScreenId('global_chat')}
+                      onNavigateToNotifications={() => setCurrentScreenId('notifications')}
+                      onNavigateToSettings={() => setCurrentScreenId('settings')}
+                      onNavigateToProfile={() => setCurrentScreenId('profile')}
+                      onNavigateToHistory={() => showNotification('Watched History: Screen will be designed in upcoming roadmap.')}
+                      onNavigateToChat={() => setCurrentScreenId('chat')}
+                      onNavigateToRecents={() => setCurrentScreenId('recents')}
+                      onNavigateToRoute={(route) => setCurrentScreenId(route)}
+                      onRequestPermission={(type) => setActivePermissionType(type)}
+                      grantedPermissions={grantedPermissions}
+                      onShowToast={showNotification}
+                    />
+                  )}
+
+                  {/* ======================================================== */}
+                  {/* MAIN TAB PLACEHOLDER: CHAT / DIRECT MESSAGES */}
+                  {/* ======================================================== */}
+                  {currentScreenId === 'chat' && (
+                    <div className={`flex-1 flex flex-col justify-between relative select-none h-full overflow-hidden ${
+                      themeMode === 'light' ? 'bg-[#F8F9FD] text-slate-900' : 'bg-[#0E0E12] text-white'
+                    }`}>
+                      <header className={`px-4 py-3 border-b flex items-center justify-between shrink-0 ${
+                        themeMode === 'light' ? 'bg-white border-slate-200' : 'bg-[#151522] border-[#222234]'
+                      }`}>
+                        <div className="flex items-center space-x-2">
+                          <WatchyWordmark size="md" themeMode={themeMode} />
+                          <span className="text-xs font-semibold text-slate-400">• Direct Messages</span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setCurrentScreenId('notifications')}
+                          className={`w-8 h-8 rounded-xl flex items-center justify-center ${
+                            themeMode === 'light' ? 'hover:bg-slate-100 text-slate-600' : 'hover:bg-white/10 text-slate-300'
+                          }`}
+                        >
+                          <Bell className="w-4 h-4" />
+                        </button>
+                      </header>
+
+                      <div className="flex-1 flex flex-col items-center justify-center p-6 text-center pb-24">
+                        <div className="w-14 h-14 rounded-full bg-[#6C5CE7]/10 flex items-center justify-center mb-3 text-[#6C5CE7]">
+                          <MessageCircle className="w-7 h-7" />
+                        </div>
+                        <h4 className="text-sm font-bold mb-1">Direct Messages</h4>
+                        <p className="text-xs text-slate-400 max-w-xs leading-relaxed">
+                          Direct 1-on-1 and group chats with your friends will appear here in the upcoming roadmap release.
+                        </p>
+                      </div>
+
+                      <WatchyBottomNav
+                        currentRoute="chat"
+                        themeMode={themeMode}
+                        onNavigate={(route) => setCurrentScreenId(route)}
+                        onCreateParty={() => showNotification('Party creation modal triggered')}
+                      />
+                    </div>
+                  )}
+
+                  {/* ======================================================== */}
+                  {/* MAIN TAB PLACEHOLDER: RECENTS */}
+                  {/* ======================================================== */}
+                  {currentScreenId === 'recents' && (
+                    <div className={`flex-1 flex flex-col justify-between relative select-none h-full overflow-hidden ${
+                      themeMode === 'light' ? 'bg-[#F8F9FD] text-slate-900' : 'bg-[#0E0E12] text-white'
+                    }`}>
+                      <header className={`px-4 py-3 border-b flex items-center justify-between shrink-0 ${
+                        themeMode === 'light' ? 'bg-white border-slate-200' : 'bg-[#151522] border-[#222234]'
+                      }`}>
+                        <div className="flex items-center space-x-2">
+                          <WatchyWordmark size="md" themeMode={themeMode} />
+                          <span className="text-xs font-semibold text-slate-400">• Recents</span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setCurrentScreenId('notifications')}
+                          className={`w-8 h-8 rounded-xl flex items-center justify-center ${
+                            themeMode === 'light' ? 'hover:bg-slate-100 text-slate-600' : 'hover:bg-white/10 text-slate-300'
+                          }`}
+                        >
+                          <Bell className="w-4 h-4" />
+                        </button>
+                      </header>
+
+                      <div className="flex-1 flex flex-col items-center justify-center p-6 text-center pb-24">
+                        <div className="w-14 h-14 rounded-full bg-[#6C5CE7]/10 flex items-center justify-center mb-3 text-[#6C5CE7]">
+                          <Clock className="w-7 h-7" />
+                        </div>
+                        <h4 className="text-sm font-bold mb-1">Recent Activity</h4>
+                        <p className="text-xs text-slate-400 max-w-xs leading-relaxed">
+                          Your recently attended watch parties, joined rooms, and shared media will be saved here.
+                        </p>
+                      </div>
+
+                      <WatchyBottomNav
+                        currentRoute="recents"
+                        themeMode={themeMode}
+                        onNavigate={(route) => setCurrentScreenId(route)}
+                        onCreateParty={() => showNotification('Party creation modal triggered')}
+                      />
+                    </div>
+                  )}
+
+                  {/* ======================================================== */}
+                  {/* SCREEN 9: GLOBAL CHAT SCREEN (Single Chat, No Categories) */}
+                  {/* ======================================================== */}
+                  {currentScreenId === 'global_chat' && (
+                    <div className="flex-1 flex flex-col justify-between relative select-none h-full overflow-hidden">
+                      {/* Top App Bar */}
+                      <div className={`px-4 py-3 border-b flex items-center justify-between shrink-0 ${
+                        themeMode === 'light' ? 'bg-white border-slate-200' : 'bg-[#141424] border-[#222238]'
+                      }`}>
+                        <div className="flex items-center space-x-2.5">
                           <button
-                            onClick={() => {
-                              setCurrentScreenId('login');
-                              setTermsAccepted(false);
-                              setProfileName('');
-                              setProfileDob('');
-                              setProfileGender(null);
-                            }}
-                            className="text-xs text-slate-400 hover:text-red-400 underline"
+                            onClick={() => setCurrentScreenId('home')}
+                            className={`w-8 h-8 rounded-full flex items-center justify-center transition ${
+                              themeMode === 'light' ? 'hover:bg-slate-100 text-slate-700' : 'hover:bg-white/10 text-slate-300'
+                            }`}
+                            title="Back to Home"
                           >
-                            Log Out
+                            <ArrowLeft className="w-4 h-4" />
+                          </button>
+                          <div>
+                            <div className="flex items-center space-x-2">
+                              <h3 className="text-sm font-bold tracking-tight">Global Chat</h3>
+                              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                            </div>
+                            <p className={`text-[10px] ${themeMode === 'light' ? 'text-slate-500' : 'text-slate-400'}`}>
+                              Watchy Cinema Lounge
+                            </p>
+                          </div>
+                        </div>
+
+                        {/* Top Actions: Watchy App Notifications & Chat Settings */}
+                        <div className="flex items-center space-x-1">
+                          <button
+                            onClick={() => setCurrentScreenId('notifications')}
+                            className={`w-8 h-8 rounded-full flex items-center justify-center transition ${
+                              themeMode === 'light' ? 'hover:bg-slate-100 text-slate-700' : 'hover:bg-white/10 text-slate-300'
+                            }`}
+                            title="Watchy App Notifications"
+                          >
+                            <Bell className="w-4 h-4" />
+                          </button>
+
+                          <button
+                            onClick={() => setIsGlobalChatSettingsOpen(true)}
+                            className={`w-8 h-8 rounded-full flex items-center justify-center transition ${
+                              themeMode === 'light' ? 'hover:bg-slate-100 text-slate-700' : 'hover:bg-white/10 text-slate-300'
+                            }`}
+                            title="Global Chat Settings"
+                          >
+                            <Settings className="w-4 h-4" />
                           </button>
                         </div>
+                      </div>
 
-                        {/* Verified user badge */}
-                        <div className="mt-4 p-3.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 flex items-start space-x-3 text-emerald-400">
-                          <CheckCircle2 className="w-5 h-5 shrink-0 mt-0.5" />
-                          <div className="text-xs">
-                            <span className="font-bold">
-                              {profileName.trim() ? `Welcome, ${profileName.trim()}!` : 'Authentication Completed'}
-                            </span>
-                            <div className="text-slate-300 font-mono text-[11px] mt-0.5">{activeDestination}</div>
-                            {profileDob && profileGender && (
-                              <div className="text-[11px] text-slate-400 mt-1 flex items-center space-x-2">
-                                <span>DOB: {formatDisplayDob(profileDob)}</span>
-                                <span>•</span>
-                                <span className="capitalize">Gender: {profileGender}</span>
+                      {/* Unified Single Global Chat Message List (No categories) */}
+                      <div className="flex-1 overflow-y-auto p-3.5 space-y-3.5 custom-scrollbar">
+                        {chatMessages
+                          .filter((m) => !mutedUsers.some((u) => u.userId === m.senderId))
+                          .map((msg) => {
+                            const isMe = msg.isSelf;
+
+                            return (
+                              <div
+                                key={msg.id}
+                                className={`flex flex-col ${isMe ? 'items-end' : 'items-start'} group relative`}
+                              >
+                                <div className={`flex items-start space-x-2 max-w-[88%] ${isMe ? 'flex-row-reverse space-x-reverse' : ''}`}>
+                                  {/* Avatar with profile click */}
+                                  <button
+                                    onClick={() => {
+                                      if (!isMe) {
+                                        setSelectedProfileUser({
+                                          userId: msg.senderId,
+                                          displayName: msg.senderName,
+                                          username: msg.senderUsername,
+                                          bio: 'Watchy Cinema enthusiast & watch party host.',
+                                          isOnline: msg.isOnline
+                                        });
+                                      }
+                                    }}
+                                    className="relative shrink-0 mt-0.5"
+                                  >
+                                    <img
+                                      src={msg.senderAvatar}
+                                      alt={msg.senderName}
+                                      className="w-8 h-8 rounded-full object-cover border border-white/20"
+                                    />
+                                    {msg.isOnline && (
+                                      <span className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-emerald-500 border-2 border-[#141424]" />
+                                    )}
+                                  </button>
+
+                                  {/* Bubble Content */}
+                                  <div className="flex-1 min-w-0">
+                                    {/* Header name & handle for others */}
+                                    {!isMe && (
+                                      <div className="flex items-center space-x-1.5 mb-1 text-[11px]">
+                                        <span className={`font-bold ${themeMode === 'light' ? 'text-slate-800' : 'text-slate-200'}`}>
+                                          {msg.senderName}
+                                        </span>
+                                        <span className="text-slate-400 text-[10px]">@{msg.senderUsername}</span>
+                                      </div>
+                                    )}
+
+                                    {/* Message Text Bubble */}
+                                    <div
+                                      className={`p-3 rounded-2xl text-xs leading-relaxed ${
+                                        isMe
+                                          ? 'bg-[#6C5CE7] text-white rounded-tr-xs shadow-sm shadow-[#6C5CE7]/20'
+                                          : themeMode === 'light'
+                                          ? 'bg-slate-100 text-slate-800 border border-slate-200 rounded-tl-xs'
+                                          : 'bg-[#18182A] text-slate-200 border border-[#26263C] rounded-tl-xs'
+                                      }`}
+                                    >
+                                      {msg.content}
+                                    </div>
+
+                                    {/* Bottom Message Action Bar (Timestamp, Reactions, Comment Icon, 3-Dot Menu) */}
+                                    <div className="flex items-center justify-between gap-1 mt-1 px-1">
+                                      <span className="text-slate-400 text-[9px]">{msg.timestamp}</span>
+
+                                      <div className="flex items-center space-x-1">
+                                        {/* Reaction Trigger Button */}
+                                        <button
+                                          onClick={() =>
+                                            setActiveReactionPickerMsgId(
+                                              activeReactionPickerMsgId === msg.id ? null : msg.id
+                                            )
+                                          }
+                                          className={`w-6 h-6 rounded-full flex items-center justify-center text-[10px] transition ${
+                                            msg.userReaction
+                                              ? 'text-[#6C5CE7] bg-[#6C5CE7]/10'
+                                              : 'text-slate-400 hover:text-slate-200'
+                                          }`}
+                                          title="Add Reaction"
+                                        >
+                                          {msg.userReaction ? <Heart className="w-3.5 h-3.5 fill-[#6C5CE7]" /> : <Heart className="w-3.5 h-3.5" />}
+                                        </button>
+
+                                        {/* Dedicated Comment Thread Trigger */}
+                                        <button
+                                          onClick={() => {
+                                            setActiveCommentMessageId(msg.id);
+                                            setCurrentScreenId('global_chat_comments');
+                                          }}
+                                          className="h-6 px-1.5 rounded-full flex items-center space-x-1 text-slate-400 hover:text-[#6C5CE7] transition"
+                                          title="Open Comment Thread"
+                                        >
+                                          <MessageSquare className="w-3.5 h-3.5" />
+                                          {msg.commentCount > 0 && (
+                                            <span className="text-[10px] font-bold text-slate-300">{msg.commentCount}</span>
+                                          )}
+                                        </button>
+
+                                        {/* Visible Three-Dot Menu Button (No long press!) */}
+                                        {!isMe && (
+                                          <div className="relative">
+                                            <button
+                                              onClick={() =>
+                                                setOpenMessageMenuId(
+                                                  openMessageMenuId === msg.id ? null : msg.id
+                                                )
+                                              }
+                                              className="w-6 h-6 rounded-full flex items-center justify-center text-slate-400 hover:text-slate-200 transition"
+                                              title="Message Options"
+                                            >
+                                              <MoreVertical className="w-3.5 h-3.5" />
+                                            </button>
+
+                                            {/* Dropdown Menu */}
+                                            {openMessageMenuId === msg.id && (
+                                              <div className={`absolute right-0 bottom-7 w-36 rounded-xl border shadow-xl z-50 py-1 text-xs ${
+                                                themeMode === 'light' ? 'bg-white border-slate-200 text-slate-800' : 'bg-[#1C1C30] border-[#2E2E48] text-slate-200'
+                                              }`}>
+                                                <button
+                                                  onClick={() => {
+                                                    setOpenMessageMenuId(null);
+                                                    setSelectedProfileUser({
+                                                      userId: msg.senderId,
+                                                      displayName: msg.senderName,
+                                                      username: msg.senderUsername,
+                                                      bio: 'Watchy Cinema enthusiast & watch party host.',
+                                                      isOnline: msg.isOnline
+                                                    });
+                                                  }}
+                                                  className="w-full px-3 py-1.5 text-left hover:bg-[#6C5CE7]/10 flex items-center space-x-2"
+                                                >
+                                                  <User className="w-3.5 h-3.5 text-[#00CEC9]" />
+                                                  <span>View Profile</span>
+                                                </button>
+                                                <button
+                                                  onClick={() => {
+                                                    setOpenMessageMenuId(null);
+                                                    handleMuteUser(msg.senderId, msg.senderName, msg.senderUsername);
+                                                  }}
+                                                  className="w-full px-3 py-1.5 text-left hover:bg-rose-500/10 text-rose-400 flex items-center space-x-2"
+                                                >
+                                                  <UserX className="w-3.5 h-3.5" />
+                                                  <span>Mute User</span>
+                                                </button>
+                                                <button
+                                                  onClick={() => {
+                                                    setOpenMessageMenuId(null);
+                                                    setActiveReportTarget({
+                                                      targetId: msg.id,
+                                                      authorName: msg.senderName,
+                                                      authorUsername: msg.senderUsername,
+                                                      contentSnippet: msg.content
+                                                    });
+                                                  }}
+                                                  className="w-full px-3 py-1.5 text-left hover:bg-rose-500/10 text-slate-300 hover:text-rose-400 flex items-center space-x-2"
+                                                >
+                                                  <Flag className="w-3.5 h-3.5" />
+                                                  <span>Report</span>
+                                                </button>
+                                              </div>
+                                            )}
+                                          </div>
+                                        )}
+                                      </div>
+                                    </div>
+
+                                    {/* 9 Allowed Emojis Reaction Bar (❤️ 👍 👎 😆 😭 🤡 💀 💋 🐧) */}
+                                    {activeReactionPickerMsgId === msg.id && (
+                                      <div className={`mt-1.5 p-1.5 rounded-full border shadow-lg flex items-center space-x-1 animate-in fade-in zoom-in duration-150 ${
+                                        themeMode === 'light' ? 'bg-white border-slate-200' : 'bg-[#1C1C30] border-[#2E2E48]'
+                                      }`}>
+                                        {ALLOWED_EMOJIS.map((emoji) => (
+                                          <button
+                                            key={emoji}
+                                            onClick={() => handleToggleReaction(msg.id, emoji)}
+                                            className={`w-7 h-7 rounded-full flex items-center justify-center text-sm transition active:scale-125 ${
+                                              msg.userReaction === emoji ? 'bg-[#6C5CE7]/30 ring-1 ring-[#6C5CE7]' : 'hover:bg-white/10'
+                                            }`}
+                                          >
+                                            {emoji}
+                                          </button>
+                                        ))}
+                                      </div>
+                                    )}
+
+                                    {/* Reaction Badges */}
+                                    {Object.keys(msg.reactions).length > 0 && (
+                                      <div className="flex flex-wrap items-center gap-1 mt-1.5">
+                                        {Object.entries(msg.reactions).map(([emoji, count]) => {
+                                          const userPicked = msg.userReaction === emoji;
+                                          return (
+                                            <button
+                                              key={emoji}
+                                              onClick={() => handleToggleReaction(msg.id, emoji)}
+                                              className={`px-2 py-0.5 rounded-full text-[10px] flex items-center space-x-1 border transition active:scale-90 ${
+                                                userPicked
+                                                  ? 'bg-[#6C5CE7]/20 border-[#6C5CE7] text-[#6C5CE7] dark:text-[#A29BFE]'
+                                                  : themeMode === 'light'
+                                                  ? 'bg-white border-slate-200 text-slate-600 hover:bg-slate-100'
+                                                  : 'bg-[#141422] border-[#222234] text-slate-400 hover:text-white'
+                                              }`}
+                                            >
+                                              <span>{emoji}</span>
+                                              <span className="font-semibold">{count}</span>
+                                            </button>
+                                          );
+                                        })}
+                                      </div>
+                                    )}
+                                  </div>
+                                </div>
                               </div>
-                            )}
-                          </div>
-                        </div>
+                            );
+                          })}
+                        <div ref={chatBottomRef} />
+                      </div>
 
-                        {/* Active mock cinema cards */}
-                        <div className="mt-6 space-y-3">
-                          <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400">Live Watch Parties</h3>
-                          <div
-                            className={`p-4 rounded-2xl border transition ${
-                              themeMode === 'light' ? 'bg-white border-slate-200' : 'bg-[#191922] border-[#2A2A38]'
+                      {/* Bottom Input Area */}
+                      <div className={`p-3 border-t shrink-0 ${
+                        themeMode === 'light' ? 'bg-white border-slate-200' : 'bg-[#141424] border-[#222238]'
+                      }`}>
+                        <div className="flex items-center space-x-2">
+                          <input
+                            type="text"
+                            value={chatInputText}
+                            onChange={(e) => setChatInputText(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') handleSendChatMessage();
+                            }}
+                            placeholder="Message Global Chat..."
+                            className={`flex-1 h-11 px-4 rounded-xl border text-xs font-medium outline-none transition focus:ring-2 focus:ring-[#6C5CE7]/50 ${
+                              themeMode === 'light'
+                                ? 'bg-slate-50 border-slate-200 text-slate-900 focus:bg-white placeholder:text-slate-400'
+                                : 'bg-[#18182A] border-[#282840] text-white focus:bg-[#1E1E34] placeholder:text-slate-500'
+                            }`}
+                          />
+                          <button
+                            onClick={handleSendChatMessage}
+                            disabled={!chatInputText.trim()}
+                            className={`w-11 h-11 rounded-xl flex items-center justify-center transition active:scale-95 ${
+                              chatInputText.trim()
+                                ? 'bg-[#6C5CE7] hover:bg-[#5849DF] text-white shadow-md shadow-[#6C5CE7]/30'
+                                : 'bg-slate-200 dark:bg-white/10 text-slate-400 dark:text-slate-600 cursor-not-allowed'
                             }`}
                           >
-                            <div className="flex justify-between items-start">
-                              <div>
-                                <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-red-500 text-white animate-pulse">
-                                  LIVE
-                                </span>
-                                <h4 className="text-sm font-bold mt-1">Interstellar: Space Exploration</h4>
-                                <p className="text-xs text-slate-400 mt-0.5">Hosted by {profileName.trim() || 'Alex Rivers'} • 14 viewers</p>
-                              </div>
-                            </div>
+                            <Send className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* ======================================================== */}
+                  {/* SCREEN 9: DEDICATED COMMENT THREAD SCREEN */}
+                  {/* ======================================================== */}
+                  {currentScreenId === 'global_chat_comments' && (
+                    <div className="flex-1 flex flex-col justify-between relative select-none h-full overflow-hidden">
+                      {/* Top App Bar */}
+                      <div className={`px-4 py-3 border-b flex items-center justify-between shrink-0 ${
+                        themeMode === 'light' ? 'bg-white border-slate-200' : 'bg-[#141424] border-[#222238]'
+                      }`}>
+                        <div className="flex items-center space-x-2.5">
+                          <button
+                            onClick={() => setCurrentScreenId('global_chat')}
+                            className={`w-8 h-8 rounded-full flex items-center justify-center transition ${
+                              themeMode === 'light' ? 'hover:bg-slate-100 text-slate-700' : 'hover:bg-white/10 text-slate-300'
+                            }`}
+                            title="Back to Global Chat"
+                          >
+                            <ArrowLeft className="w-4 h-4" />
+                          </button>
+                          <div>
+                            <h3 className="text-sm font-bold tracking-tight">Comments</h3>
+                            <p className={`text-[10px] ${themeMode === 'light' ? 'text-slate-500' : 'text-slate-400'}`}>
+                              Global Chat Thread
+                            </p>
                           </div>
                         </div>
                       </div>
 
-                      {/* Reset flow button */}
-                      <div className="pb-2">
+                      {/* Comments Scrollable Area with Parent Message Header */}
+                      <div className="flex-1 overflow-y-auto p-3.5 space-y-4 custom-scrollbar">
+                        {/* Parent Message Card */}
+                        {(() => {
+                          const parentMsg = chatMessages.find((m) => m.id === activeCommentMessageId) || chatMessages[0];
+                          if (!parentMsg) return null;
+                          return (
+                            <div className={`p-3.5 rounded-2xl border ${
+                              themeMode === 'light' ? 'bg-slate-50 border-slate-200' : 'bg-[#18182C] border-[#282844]'
+                            }`}>
+                              <div className="flex items-center space-x-2.5 mb-2">
+                                <img
+                                  src={parentMsg.senderAvatar}
+                                  alt={parentMsg.senderName}
+                                  className="w-9 h-9 rounded-full object-cover border border-white/20"
+                                />
+                                <div>
+                                  <div className="flex items-center space-x-1.5">
+                                    <span className="text-xs font-bold">{parentMsg.senderName}</span>
+                                    <span className="text-[10px] text-slate-400">@{parentMsg.senderUsername}</span>
+                                  </div>
+                                  <span className="text-[9px] text-slate-500">{parentMsg.timestamp}</span>
+                                </div>
+                              </div>
+                              <p className="text-xs leading-relaxed mb-2.5 text-slate-200">{parentMsg.content}</p>
+
+                              {/* Parent Reactions Summary */}
+                              {Object.keys(parentMsg.reactions).length > 0 && (
+                                <div className="flex flex-wrap gap-1">
+                                  {Object.entries(parentMsg.reactions).map(([emoji, count]) => (
+                                    <span
+                                      key={emoji}
+                                      className="px-2 py-0.5 rounded-full text-[10px] bg-black/20 border border-white/10 text-slate-300 flex items-center space-x-1"
+                                    >
+                                      <span>{emoji}</span>
+                                      <span className="font-semibold">{count}</span>
+                                    </span>
+                                  ))}
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })()}
+
+                        <div className="flex items-center space-x-2">
+                          <div className="h-px flex-1 bg-slate-200 dark:bg-white/10" />
+                          <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Replies</span>
+                          <div className="h-px flex-1 bg-slate-200 dark:bg-white/10" />
+                        </div>
+
+                        {/* Comment Items */}
+                        {(() => {
+                          const currentComments = activeCommentMessageId ? (commentsByMessageId[activeCommentMessageId] || []) : [];
+                          if (currentComments.length === 0) {
+                            return (
+                              <div className="py-8 text-center text-xs text-slate-400">
+                                No comments yet. Be the first to reply!
+                              </div>
+                            );
+                          }
+
+                          return currentComments
+                            .filter((c) => !mutedUsers.some((u) => u.userId === c.senderId))
+                            .map((comment) => {
+                              const isMe = comment.isSelf;
+
+                              return (
+                                <div
+                                  key={comment.id}
+                                  className={`flex flex-col ${isMe ? 'items-end' : 'items-start'} group relative`}
+                                >
+                                  <div className={`flex items-start space-x-2 max-w-[88%] ${isMe ? 'flex-row-reverse space-x-reverse' : ''}`}>
+                                    <button
+                                      onClick={() => {
+                                        if (!isMe) {
+                                          setSelectedProfileUser({
+                                            userId: comment.senderId,
+                                            displayName: comment.senderName,
+                                            username: comment.senderUsername,
+                                            bio: 'Watchy Cinema enthusiast & commenter.',
+                                            isOnline: comment.isOnline
+                                          });
+                                        }
+                                      }}
+                                      className="relative shrink-0 mt-0.5"
+                                    >
+                                      <img
+                                        src={comment.senderAvatar}
+                                        alt={comment.senderName}
+                                        className="w-7 h-7 rounded-full object-cover border border-white/20"
+                                      />
+                                    </button>
+
+                                    <div className="flex-1 min-w-0">
+                                      {!isMe && (
+                                        <div className="flex items-center space-x-1.5 mb-1 text-[10px]">
+                                          <span className="font-bold">{comment.senderName}</span>
+                                          <span className="text-slate-400">@{comment.senderUsername}</span>
+                                        </div>
+                                      )}
+
+                                      <div
+                                        className={`p-2.5 rounded-2xl text-xs leading-relaxed ${
+                                          isMe
+                                            ? 'bg-[#6C5CE7] text-white rounded-tr-xs'
+                                            : themeMode === 'light'
+                                            ? 'bg-slate-100 text-slate-800 border border-slate-200 rounded-tl-xs'
+                                            : 'bg-[#18182A] text-slate-200 border border-[#26263C] rounded-tl-xs'
+                                        }`}
+                                      >
+                                        {comment.content}
+                                      </div>
+
+                                      {/* Comment Action Bar */}
+                                      <div className="flex items-center justify-between gap-1 mt-1 px-1">
+                                        <span className="text-slate-400 text-[9px]">{comment.timestamp}</span>
+
+                                        <div className="flex items-center space-x-1">
+                                          <button
+                                            onClick={() =>
+                                              setActiveReactionPickerCommentId(
+                                                activeReactionPickerCommentId === comment.id ? null : comment.id
+                                              )
+                                            }
+                                            className={`w-5 h-5 rounded-full flex items-center justify-center text-[9px] ${
+                                              comment.userReaction ? 'text-[#6C5CE7]' : 'text-slate-400 hover:text-slate-200'
+                                            }`}
+                                          >
+                                            <Heart className={`w-3 h-3 ${comment.userReaction ? 'fill-[#6C5CE7]' : ''}`} />
+                                          </button>
+
+                                          {!isMe && (
+                                            <div className="relative">
+                                              <button
+                                                onClick={() =>
+                                                  setOpenCommentMenuId(
+                                                    openCommentMenuId === comment.id ? null : comment.id
+                                                  )
+                                                }
+                                                className="w-5 h-5 rounded-full flex items-center justify-center text-slate-400 hover:text-slate-200"
+                                              >
+                                                <MoreVertical className="w-3 h-3" />
+                                              </button>
+
+                                              {openCommentMenuId === comment.id && (
+                                                <div className={`absolute right-0 bottom-6 w-36 rounded-xl border shadow-xl z-50 py-1 text-xs ${
+                                                  themeMode === 'light' ? 'bg-white border-slate-200 text-slate-800' : 'bg-[#1C1C30] border-[#2E2E48] text-slate-200'
+                                                }`}>
+                                                  <button
+                                                    onClick={() => {
+                                                      setOpenCommentMenuId(null);
+                                                      setSelectedProfileUser({
+                                                        userId: comment.senderId,
+                                                        displayName: comment.senderName,
+                                                        username: comment.senderUsername,
+                                                        bio: 'Watchy Cinema enthusiast & commenter.',
+                                                        isOnline: comment.isOnline
+                                                      });
+                                                    }}
+                                                    className="w-full px-3 py-1.5 text-left hover:bg-[#6C5CE7]/10 flex items-center space-x-2"
+                                                  >
+                                                    <User className="w-3.5 h-3.5 text-[#00CEC9]" />
+                                                    <span>View Profile</span>
+                                                  </button>
+                                                  <button
+                                                    onClick={() => {
+                                                      setOpenCommentMenuId(null);
+                                                      handleMuteUser(comment.senderId, comment.senderName, comment.senderUsername);
+                                                    }}
+                                                    className="w-full px-3 py-1.5 text-left hover:bg-rose-500/10 text-rose-400 flex items-center space-x-2"
+                                                  >
+                                                    <UserX className="w-3.5 h-3.5" />
+                                                    <span>Mute User</span>
+                                                  </button>
+                                                  <button
+                                                    onClick={() => {
+                                                      setOpenCommentMenuId(null);
+                                                      setActiveReportTarget({
+                                                        targetId: comment.id,
+                                                        authorName: comment.senderName,
+                                                        authorUsername: comment.senderUsername,
+                                                        contentSnippet: comment.content
+                                                      });
+                                                    }}
+                                                    className="w-full px-3 py-1.5 text-left hover:bg-rose-500/10 text-slate-300 hover:text-rose-400 flex items-center space-x-2"
+                                                  >
+                                                    <Flag className="w-3.5 h-3.5" />
+                                                    <span>Report</span>
+                                                  </button>
+                                                </div>
+                                              )}
+                                            </div>
+                                          )}
+                                        </div>
+                                      </div>
+
+                                      {/* Comment Emoji Reaction Picker (9 Emojis) */}
+                                      {activeReactionPickerCommentId === comment.id && activeCommentMessageId && (
+                                        <div className={`mt-1.5 p-1 rounded-full border shadow-lg flex items-center space-x-1 ${
+                                          themeMode === 'light' ? 'bg-white border-slate-200' : 'bg-[#1C1C30] border-[#2E2E48]'
+                                        }`}>
+                                          {ALLOWED_EMOJIS.map((emoji) => (
+                                            <button
+                                              key={emoji}
+                                              onClick={() => handleToggleCommentReaction(activeCommentMessageId, comment.id, emoji)}
+                                              className={`w-6 h-6 rounded-full flex items-center justify-center text-xs ${
+                                                comment.userReaction === emoji ? 'bg-[#6C5CE7]/30' : 'hover:bg-white/10'
+                                              }`}
+                                            >
+                                              {emoji}
+                                            </button>
+                                          ))}
+                                        </div>
+                                      )}
+
+                                      {/* Comment Reaction Badges */}
+                                      {Object.keys(comment.reactions).length > 0 && activeCommentMessageId && (
+                                        <div className="flex flex-wrap items-center gap-1 mt-1">
+                                          {Object.entries(comment.reactions).map(([emoji, count]) => (
+                                            <button
+                                              key={emoji}
+                                              onClick={() => handleToggleCommentReaction(activeCommentMessageId, comment.id, emoji)}
+                                              className={`px-1.5 py-0.5 rounded-full text-[9px] flex items-center space-x-1 border ${
+                                                comment.userReaction === emoji
+                                                  ? 'bg-[#6C5CE7]/20 border-[#6C5CE7] text-[#6C5CE7]'
+                                                  : 'bg-black/10 border-white/10 text-slate-400'
+                                              }`}
+                                            >
+                                              <span>{emoji}</span>
+                                              <span>{count}</span>
+                                            </button>
+                                          ))}
+                                        </div>
+                                      )}
+                                    </div>
+                                  </div>
+                                </div>
+                              );
+                            });
+                        })()}
+                        <div ref={commentsBottomRef} />
+                      </div>
+
+                      {/* Comment Input Bar */}
+                      <div className={`p-3 border-t shrink-0 ${
+                        themeMode === 'light' ? 'bg-white border-slate-200' : 'bg-[#141424] border-[#222238]'
+                      }`}>
+                        <div className="flex items-center space-x-2">
+                          <input
+                            type="text"
+                            value={commentInputText}
+                            onChange={(e) => setCommentInputText(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') handleSendComment();
+                            }}
+                            placeholder="Write a reply..."
+                            className={`flex-1 h-10 px-3.5 rounded-xl border text-xs font-medium outline-none transition focus:ring-2 focus:ring-[#6C5CE7]/50 ${
+                              themeMode === 'light'
+                                ? 'bg-slate-50 border-slate-200 text-slate-900 focus:bg-white placeholder:text-slate-400'
+                                : 'bg-[#18182A] border-[#282840] text-white focus:bg-[#1E1E34] placeholder:text-slate-500'
+                            }`}
+                          />
+                          <button
+                            onClick={handleSendComment}
+                            disabled={!commentInputText.trim()}
+                            className={`w-10 h-10 rounded-xl flex items-center justify-center transition active:scale-95 ${
+                              commentInputText.trim()
+                                ? 'bg-[#6C5CE7] hover:bg-[#5849DF] text-white shadow-md'
+                                : 'bg-slate-200 dark:bg-white/10 text-slate-400 cursor-not-allowed'
+                            }`}
+                          >
+                            <Send className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* ======================================================== */}
+                  {/* SCREEN 11: WATCHY NOTIFICATION CENTER (Shared Center) */}
+                  {/* ======================================================== */}
+                  {currentScreenId === 'notifications' && (
+                    <div className="flex-1 flex flex-col justify-between relative select-none h-full overflow-hidden">
+                      {/* Top App Bar */}
+                      <div className={`px-4 py-3 border-b flex items-center justify-between shrink-0 ${
+                        themeMode === 'light' ? 'bg-white border-slate-200' : 'bg-[#141424] border-[#222238]'
+                      }`}>
+                        <div className="flex items-center space-x-2.5">
+                          <button
+                            onClick={() => setCurrentScreenId('home')}
+                            className={`w-8 h-8 rounded-full flex items-center justify-center transition ${
+                              themeMode === 'light' ? 'hover:bg-slate-100 text-slate-700' : 'hover:bg-white/10 text-slate-300'
+                            }`}
+                            title="Back to Home"
+                          >
+                            <ArrowLeft className="w-4 h-4" />
+                          </button>
+                          <div>
+                            <h3 className="text-sm font-bold tracking-tight">Notifications</h3>
+                            <p className={`text-[10px] ${themeMode === 'light' ? 'text-slate-500' : 'text-slate-400'}`}>
+                              Watchy Notification Center
+                            </p>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Empty Notification State */}
+                      <div className="flex-1 flex flex-col items-center justify-center p-6 text-center">
+                        <div className="w-16 h-16 rounded-full bg-[#6C5CE7]/10 flex items-center justify-center mb-4 text-[#6C5CE7]">
+                          <Bell className="w-8 h-8" />
+                        </div>
+                        <h4 className={`text-base font-bold mb-1.5 ${themeMode === 'light' ? 'text-slate-900' : 'text-white'}`}>
+                          You're All Caught Up
+                        </h4>
+                        <p className={`text-xs max-w-xs leading-relaxed ${themeMode === 'light' ? 'text-slate-500' : 'text-slate-400'}`}>
+                          Watch party invitations, mentions, and important updates will appear in your Watchy Notification Center.
+                        </p>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* ======================================================== */}
+                  {/* SCREEN 12: WATCHY APPLICATION SETTINGS */}
+                  {/* ======================================================== */}
+                  {currentScreenId === 'settings' && (
+                    <SettingsScreenPreview
+                      themeMode={themeMode}
+                      onNavigateBack={() => setCurrentScreenId('home')}
+                      onNavigateProfile={() => setCurrentScreenId('profile')}
+                      onLogout={() => {
+                        setCurrentScreenId('login');
+                        showNotification('Logged out successfully');
+                      }}
+                      onRequestPermission={(type) => setActivePermissionType(type)}
+                      grantedPermissions={grantedPermissions}
+                      onShowToast={showNotification}
+                    />
+                  )}
+
+                  {/* ======================================================== */}
+                  {/* SCREEN 13: USER PROFILE SCREEN */}
+                  {/* ======================================================== */}
+                  {currentScreenId === 'profile' && (
+                    <ProfileScreenPreview
+                      themeMode={themeMode}
+                      onNavigateBack={() => setCurrentScreenId('home')}
+                      onNavigateSettings={() => setCurrentScreenId('settings')}
+                      onRequestPermission={(type) => setActivePermissionType(type)}
+                      onShowToast={showNotification}
+                    />
+                  )}
+
+                  {/* CONTEXTUAL PERMISSION PROMPT DIALOG */}
+                  {activePermissionType && (
+                    <PermissionDialogPreview
+                      type={activePermissionType}
+                      themeMode={themeMode}
+                      onGrant={() => handleGrantPermission(activePermissionType)}
+                      onDismiss={() => setActivePermissionType(null)}
+                    />
+                  )}
+
+                  {/* Toast Notification */}
+                  {chatNotification && (
+                    <div className="absolute top-16 inset-x-6 z-40 flex justify-center pointer-events-none">
+                      <div className="px-3.5 py-1.5 rounded-full bg-slate-900/90 text-white text-xs font-semibold shadow-lg backdrop-blur-xs border border-white/10 flex items-center space-x-1.5 animate-in slide-in-from-top-2">
+                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
+                        <span>{chatNotification}</span>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* GLOBAL CHAT SETTINGS MODAL (ONLY for Global Chat) */}
+                  {isGlobalChatSettingsOpen && (
+                    <div className="absolute inset-0 bg-black/70 backdrop-blur-xs z-50 flex flex-col justify-end p-4">
+                      <div className={`rounded-3xl p-5 border shadow-2xl ${
+                        themeMode === 'light' ? 'bg-white border-slate-200 text-slate-900' : 'bg-[#161628] border-[#2C2C46] text-white'
+                      }`}>
+                        <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-white/10">
+                          <div>
+                            <h4 className="text-sm font-bold">Global Chat Settings</h4>
+                            <p className="text-[11px] text-slate-400">Preferences and muted users for Global Chat</p>
+                          </div>
+                          <button
+                            onClick={() => setIsGlobalChatSettingsOpen(false)}
+                            className="text-slate-400 hover:text-white"
+                          >
+                            <X className="w-4 h-4" />
+                          </button>
+                        </div>
+
+                        {/* Notifications Toggle for Global Chat specifically */}
+                        <div className="mt-4 p-3 rounded-2xl bg-black/5 dark:bg-white/5 flex items-center justify-between">
+                          <div>
+                            <div className="text-xs font-semibold">Global Chat Notifications</div>
+                            <div className="text-[10px] text-slate-400">Receive alerts specifically for Global Chat mentions and events</div>
+                          </div>
+                          <button
+                            onClick={() => {
+                              const next = !globalChatNotificationsEnabled;
+                              setGlobalChatNotificationsEnabled(next);
+                              showNotification(next ? 'Global Chat notifications turned ON' : 'Global Chat notifications turned OFF');
+                            }}
+                            className={`w-11 h-6 rounded-full transition-colors relative ${
+                              globalChatNotificationsEnabled ? 'bg-[#6C5CE7]' : 'bg-slate-600'
+                            }`}
+                          >
+                            <span className={`w-4 h-4 rounded-full bg-white absolute top-1 transition-transform ${
+                              globalChatNotificationsEnabled ? 'right-1' : 'left-1'
+                            }`} />
+                          </button>
+                        </div>
+
+                        {/* Muted Users in Global Chat */}
+                        <div className="mt-4">
+                          <div className="text-xs font-bold mb-2">Muted Users ({mutedUsers.length})</div>
+                          <div className="max-h-36 overflow-y-auto space-y-2">
+                            {mutedUsers.length === 0 ? (
+                              <p className="text-[11px] text-slate-400 py-3 text-center">No muted users in Global Chat.</p>
+                            ) : (
+                              mutedUsers.map((user) => (
+                                <div
+                                  key={user.userId}
+                                  className="flex items-center justify-between p-2 rounded-xl bg-black/5 dark:bg-white/5"
+                                >
+                                  <div>
+                                    <div className="text-xs font-semibold">{user.displayName}</div>
+                                    <div className="text-[10px] text-slate-400">@{user.username}</div>
+                                  </div>
+                                  <button
+                                    onClick={() => handleUnmuteUser(user.userId, user.username)}
+                                    className="px-2.5 py-1 rounded-lg border border-[#6C5CE7] text-[#6C5CE7] dark:text-[#A29BFE] text-[11px] font-semibold hover:bg-[#6C5CE7]/10"
+                                  >
+                                    Unmute
+                                  </button>
+                                </div>
+                              ))
+                            )}
+                          </div>
+                        </div>
+
                         <button
-                          type="button"
-                          onClick={() => {
-                            setCurrentScreenId('splash');
-                            setSplashAnimationStep(0);
-                            setTermsAccepted(false);
-                            setProfileName('');
-                            setProfileDob('');
-                            setProfileGender(null);
-                          }}
-                          className={`w-full h-12 rounded-2xl border text-xs font-semibold flex items-center justify-center space-x-2 transition ${
-                            themeMode === 'light'
-                              ? 'bg-slate-100 border-slate-200 text-slate-700 hover:bg-slate-200'
-                              : 'bg-[#141420] border-[#242436] text-slate-300 hover:bg-[#1D1D2E]'
-                          }`}
+                          onClick={() => setIsGlobalChatSettingsOpen(false)}
+                          className="mt-4 w-full h-11 rounded-xl bg-[#6C5CE7] text-white text-xs font-semibold"
                         >
-                          <RotateCcw className="w-4 h-4" />
-                          <span>Restart Auth Flow Simulator</span>
+                          Done
                         </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* USER PROFILE PREVIEW MODAL */}
+                  {selectedProfileUser && (
+                    <div className="absolute inset-0 bg-black/70 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+                      <div className={`w-full max-w-xs rounded-3xl p-5 border shadow-2xl text-center ${
+                        themeMode === 'light' ? 'bg-white border-slate-200 text-slate-900' : 'bg-[#161628] border-[#2C2C46] text-white'
+                      }`}>
+                        <div className="w-16 h-16 rounded-full bg-gradient-to-tr from-[#6C5CE7] to-[#00CEC9] p-0.5 mx-auto mb-2">
+                          <div className="w-full h-full rounded-full bg-[#18182C] flex items-center justify-center text-lg font-bold text-white">
+                            {selectedProfileUser.displayName.charAt(0)}
+                          </div>
+                        </div>
+                        <h4 className="text-sm font-bold">{selectedProfileUser.displayName}</h4>
+                        <p className="text-xs text-[#00CEC9]">@{selectedProfileUser.username}</p>
+                        <p className="text-xs text-slate-400 mt-2 leading-relaxed">{selectedProfileUser.bio}</p>
+
+                        <div className="mt-3 flex items-center justify-center space-x-2 text-[11px]">
+                          <span className={`w-2 h-2 rounded-full ${selectedProfileUser.isOnline ? 'bg-emerald-500' : 'bg-slate-500'}`} />
+                          <span className="text-slate-400">{selectedProfileUser.isOnline ? 'Online now' : 'Offline'}</span>
+                        </div>
+
+                        <div className="mt-4 flex items-center space-x-2">
+                          <button
+                            onClick={() => {
+                              handleMuteUser(
+                                selectedProfileUser.userId,
+                                selectedProfileUser.displayName,
+                                selectedProfileUser.username
+                              );
+                              setSelectedProfileUser(null);
+                            }}
+                            className="flex-1 h-9 rounded-xl border border-rose-500/40 text-rose-400 text-xs font-semibold hover:bg-rose-500/10"
+                          >
+                            Mute User
+                          </button>
+                          <button
+                            onClick={() => {
+                              const userToReport = selectedProfileUser;
+                              setSelectedProfileUser(null);
+                              setActiveReportTarget({
+                                targetId: userToReport.userId,
+                                authorName: userToReport.displayName,
+                                authorUsername: userToReport.username,
+                                contentSnippet: `User Profile @${userToReport.username}`
+                              });
+                            }}
+                            className="flex-1 h-9 rounded-xl border border-slate-200 dark:border-white/10 text-slate-300 text-xs font-semibold hover:bg-white/5"
+                          >
+                            Report
+                          </button>
+                        </div>
+
+                        <button
+                          onClick={() => setSelectedProfileUser(null)}
+                          className="mt-2 w-full h-9 rounded-xl text-xs text-slate-400 hover:text-white"
+                        >
+                          Close
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* REPORT CONFIRMATION MODAL */}
+                  {activeReportTarget && (
+                    <div className="absolute inset-0 bg-black/70 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+                      <div className={`w-full max-w-xs rounded-3xl p-5 border shadow-2xl ${
+                        themeMode === 'light' ? 'bg-white border-slate-200 text-slate-900' : 'bg-[#161628] border-[#2C2C46] text-white'
+                      }`}>
+                        <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-white/10">
+                          <div className="flex items-center space-x-2">
+                            <ShieldAlert className="w-4 h-4 text-amber-400" />
+                            <h4 className="text-xs font-bold">Report Content</h4>
+                          </div>
+                          <button
+                            onClick={() => setActiveReportTarget(null)}
+                            className="text-slate-400 hover:text-white"
+                          >
+                            <X className="w-4 h-4" />
+                          </button>
+                        </div>
+
+                        <p className="text-xs text-slate-400 mt-3">
+                          Are you sure you want to report content from <strong>@{activeReportTarget.authorUsername}</strong>?
+                        </p>
+
+                        <div className="mt-2 p-2 rounded-xl bg-black/10 dark:bg-white/5 text-xs text-slate-300 italic max-h-20 overflow-y-auto">
+                          "{activeReportTarget.contentSnippet}"
+                        </div>
+
+                        <div className="mt-4 flex items-center space-x-2">
+                          <button
+                            onClick={() => setActiveReportTarget(null)}
+                            className="flex-1 h-10 rounded-xl border border-slate-200 dark:border-white/10 text-xs font-semibold text-slate-400 hover:bg-black/5"
+                          >
+                            Cancel
+                          </button>
+                          <button
+                            onClick={handleSubmitReport}
+                            className="flex-1 h-10 rounded-xl bg-rose-500 hover:bg-rose-600 text-white text-xs font-semibold shadow-md shadow-rose-500/20"
+                          >
+                            Submit Report
+                          </button>
+                        </div>
                       </div>
                     </div>
                   )}
@@ -2590,10 +4176,10 @@ export default function App() {
                 </div>
 
                 <div className="bg-[#141424] border border-[#232338] p-4 rounded-xl">
-                  <div className="text-xs font-bold text-[#A29BFE] uppercase mb-1">5. Home Hub</div>
-                  <h3 className="text-sm font-semibold text-white mb-2">Social Cinema</h3>
+                  <div className="text-xs font-bold text-[#A29BFE] uppercase mb-1">5. Global Chat</div>
+                  <h3 className="text-sm font-semibold text-white mb-2">Cinema Lounge</h3>
                   <p className="text-xs text-slate-400">
-                    Existing users land directly after OTP. New users land after completing terms consent.
+                    Existing users land directly after OTP. New users land after completing profile and terms consent.
                   </p>
                 </div>
               </div>

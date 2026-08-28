@@ -1,6 +1,6 @@
 {
   "name": "Watchy - Android Jetpack Compose Foundation",
-  "description": "Clean Kotlin & Jetpack Compose Material 3 foundation, dark-first design system, architecture, and navigation for the Watchy watch-party application.",
+  "description": "Watchy watch party platform featuring the official Home discovery hub with live party feed, categorized search, watched history, top bar with Watchy branding, application settings, and contextual permissions.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

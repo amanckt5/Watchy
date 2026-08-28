@@ -18,6 +18,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.watchy.ui.components.WatchyWordmark
+import com.watchy.ui.components.WordmarkSize
 
 @Composable
 fun LoginScreen(
@@ -51,14 +53,8 @@ fun LoginScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text(
-                    text = "WATCHY",
-                    style = MaterialTheme.typography.displaySmall.copy(
-                        fontWeight = FontWeight.Black,
-                        letterSpacing = 6.sp,
-                        fontSize = 32.sp
-                    ),
-                    color = colorScheme.onBackground
+                WatchyWordmark(
+                    size = WordmarkSize.ExtraLarge
                 )
 
                 Spacer(modifier = Modifier.height(10.dp))
