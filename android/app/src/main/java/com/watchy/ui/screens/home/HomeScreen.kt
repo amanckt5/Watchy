@@ -803,17 +803,17 @@ fun WatchPartyFeedCard(
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .size(20.dp)
+                                    .size(28.dp)
                                     .clip(CircleShape)
                                     .background(WatchyPrimary.copy(alpha = 0.4f))
-                                    .border(1.dp, Color.White.copy(alpha = 0.5f), CircleShape),
+                                    .border(1.2.dp, Color.White.copy(alpha = 0.6f), CircleShape),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
                                     text = room.hostName.take(1).uppercase(),
                                     color = Color.White,
                                     fontWeight = FontWeight.Bold,
-                                    fontSize = 9.5.sp
+                                    fontSize = 12.5.sp
                                 )
                             }
 

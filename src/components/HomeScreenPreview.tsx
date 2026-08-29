@@ -519,7 +519,7 @@ export const HomeScreenPreview: React.FC<HomeScreenPreviewProps> = ({
                             src={party.hostAvatar}
                             alt={party.hostName}
                             referrerPolicy="no-referrer"
-                            className="w-5 h-5 rounded-full object-cover border border-white/50 shadow-xs"
+                            className="w-7 h-7 rounded-full object-cover border border-white/60 shadow-xs"
                           />
                         </div>
                         <span className="text-xs font-semibold text-white drop-shadow-sm truncate">
