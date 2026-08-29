@@ -1,5 +1,12 @@
 package com.watchy.ui.screens.home
 
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -75,6 +82,7 @@ fun HomeScreen(
     var confirmJoinRoom by remember { mutableStateOf<WatchPartyCardData?>(null) }
     var selectedRoomForParticipants by remember { mutableStateOf<WatchPartyCardData?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
+    val clipboardManager = LocalClipboardManager.current
 
     LaunchedEffect(uiState.toastMessage) {
         uiState.toastMessage?.let { message ->
@@ -251,7 +259,6 @@ fun HomeScreen(
                             )
                         }
                     } else {
-                        val clipboardManager = LocalClipboardManager.current
                         if (uiState.selectedCategory == CategoryFilter.ALL && uiState.searchQuery.isBlank()) {
                             // Render Category Section Markers when viewing ALL feed
                             if (uiState.invitedPartyRooms.isNotEmpty()) {
@@ -382,9 +389,8 @@ fun HomeScreen(
                 )
             }
         }
-    }
 
-// Join Room Confirmation Dialog (When clicking Card body/thumbnail)
+        // Join Room Confirmation Dialog (When clicking Card body/thumbnail)
 confirmJoinRoom?.let { room ->
     AlertDialog(
         onDismissRequest = { confirmJoinRoom = null },
