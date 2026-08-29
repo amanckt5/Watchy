@@ -34,10 +34,10 @@ export const WatchyBottomNav: React.FC<WatchyBottomNavProps> = ({
     <div className="absolute bottom-3 left-3 right-3 z-30 pointer-events-auto select-none">
       <nav
         aria-label="Main Application Navigation"
-        className={`h-[62px] px-3 rounded-[26px] border backdrop-blur-md flex items-center justify-between shadow-xl transition-all ${
+        className={`h-[62px] px-3 rounded-[28px] flex items-center justify-between transition-all ${
           themeMode === 'light'
-            ? 'bg-white/75 border-slate-300/60 text-slate-800 shadow-slate-900/10'
-            : 'bg-[#141422]/75 border-white/12 text-white shadow-black/40'
+            ? 'frosted-glass-nav-light text-slate-800'
+            : 'frosted-glass-nav-dark text-white'
         }`}
       >
         {/* 1. Home */}

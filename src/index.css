@@ -1,1 +1,39 @@
 @import "tailwindcss";
+
+/* Experimental Light Mode App Background Gradient (Champagne/Pastel Green -> Muted Lavender/Dusty Lilac) */
+.watchy-gradient-bg-light {
+  background: linear-gradient(180deg, #F0F2E4 0%, #EAECE1 35%, #E0DBEC 70%, #DCD7E8 100%);
+}
+
+/* Frosted Glass / Glassmorphism iOS-style Control Elements */
+.frosted-glass-light {
+  background-color: rgba(255, 255, 255, 0.52);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  box-shadow: 0 4px 16px 0 rgba(31, 38, 135, 0.04);
+}
+
+.frosted-glass-dark {
+  background-color: rgba(22, 20, 30, 0.65);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 4px 16px 0 rgba(0, 0, 0, 0.35);
+}
+
+.frosted-glass-nav-light {
+  background-color: rgba(255, 255, 255, 0.58);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid rgba(255, 255, 255, 0.55);
+  box-shadow: 0 8px 32px 0 rgba(31, 38, 135, 0.08);
+}
+
+.frosted-glass-nav-dark {
+  background-color: rgba(18, 18, 30, 0.72);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.45);
+}

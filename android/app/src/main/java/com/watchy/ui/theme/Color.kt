@@ -21,6 +21,8 @@ val WatchyDarkFooterText = Color(0xFF6B6B7F)
 
 // Light Theme Semantic Colors
 val WatchyLightBackground = Color(0xFFF8F9FD)
+val WatchyLightGradientTop = Color(0xFFF0F2E4)     // Warm champagne/pastel green
+val WatchyLightGradientBottom = Color(0xFFDCD7E8)  // Muted lavender/dusty lilac
 val WatchyLightSurface = Color(0xFFFFFFFF)
 val WatchyLightSurfaceVariant = Color(0xFFF1F5F9)
 val WatchyLightOutline = Color(0xFFE2E8F0)

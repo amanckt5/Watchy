@@ -44,19 +44,19 @@ fun WatchyBottomNavigationBar(
 ) {
     val isDark = isSystemInDarkTheme()
     val glassBgColor = if (isDark) {
-        Color(0xFF141422).copy(alpha = 0.75f)
+        Color(0xFF12121E).copy(alpha = 0.72f)
     } else {
-        Color(0xFFFFFFFF).copy(alpha = 0.75f)
+        Color(0xFFFFFFFF).copy(alpha = 0.58f)
     }
     val glassBorderColor = if (isDark) {
-        Color.White.copy(alpha = 0.14f)
+        Color.White.copy(alpha = 0.12f)
     } else {
-        Color(0xFFCBD5E1).copy(alpha = 0.65f)
+        Color.White.copy(alpha = 0.55f)
     }
     val glassShadowColor = if (isDark) {
-        Color.Black.copy(alpha = 0.40f)
+        Color.Black.copy(alpha = 0.45f)
     } else {
-        Color(0xFF0F172A).copy(alpha = 0.08f)
+        Color(0xFF1F2687).copy(alpha = 0.08f)
     }
 
     Box(
@@ -67,7 +67,7 @@ fun WatchyBottomNavigationBar(
         contentAlignment = Alignment.Center
     ) {
         Surface(
-            shape = RoundedCornerShape(26.dp),
+            shape = RoundedCornerShape(28.dp),
             color = glassBgColor,
             tonalElevation = 0.dp,
             shadowElevation = 0.dp,
@@ -80,7 +80,7 @@ fun WatchyBottomNavigationBar(
                 .height(64.dp)
                 .shadow(
                     elevation = 12.dp,
-                    shape = RoundedCornerShape(26.dp),
+                    shape = RoundedCornerShape(28.dp),
                     spotColor = glassShadowColor,
                     ambientColor = glassShadowColor
                 )

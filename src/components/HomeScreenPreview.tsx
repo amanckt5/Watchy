@@ -265,7 +265,7 @@ export const HomeScreenPreview: React.FC<HomeScreenPreviewProps> = ({
   return (
     <div
       className={`flex-1 flex flex-col relative select-none h-full overflow-hidden ${
-        themeMode === 'light' ? 'bg-[#FBFBFE] text-slate-900' : 'bg-[#0E0E12] text-white'
+        themeMode === 'light' ? 'watchy-gradient-bg-light text-slate-900' : 'bg-[#0E0E12] text-white'
       }`}
     >
       {/* Moving Ambient Atmospheric Background */}
@@ -293,8 +293,8 @@ export const HomeScreenPreview: React.FC<HomeScreenPreviewProps> = ({
 
       {/* 1. TOP BAR */}
       <header
-        className={`px-4 py-3 border-b flex items-center justify-between shrink-0 relative z-10 backdrop-blur-md ${
-          themeMode === 'light' ? 'bg-white/85 border-slate-200/80' : 'bg-[#151522]/85 border-[#222234]'
+        className={`px-4 py-2 border-b flex items-center justify-between shrink-0 relative z-10 backdrop-blur-md ${
+          themeMode === 'light' ? 'bg-[#F8F5F0]/90 border-slate-200/80' : 'bg-[#12100E]/90 border-[#222234]'
         }`}
       >
         {/* LEFT: Hamburger Drawer Trigger + "WATCHY" Bold Brand Wordmark */}
@@ -357,24 +357,24 @@ export const HomeScreenPreview: React.FC<HomeScreenPreviewProps> = ({
       </header>
 
       {/* 2. MAIN SCROLLABLE BODY */}
-      <div className="flex-1 overflow-y-auto custom-scrollbar px-4 pt-3 pb-28 space-y-4">
+      <div className="flex-1 overflow-y-auto custom-scrollbar px-4 pt-2.5 pb-28 space-y-3.5">
         {/* Search Bar + Dedicated History Button Row */}
         <div className="flex items-center space-x-2">
           {/* Search Bar */}
           <div
-            className={`flex-1 flex items-center px-3 h-11 rounded-2xl border transition-all ${
+            className={`flex-1 flex items-center px-3.5 h-11 rounded-[24px] transition-all ${
               themeMode === 'light'
-                ? 'bg-slate-100/80 border-slate-200 focus-within:border-[#6C5CE7] focus-within:bg-white'
-                : 'bg-[#181826] border-[#28283C] focus-within:border-[#6C5CE7] focus-within:bg-[#1E1E30]'
+                ? 'frosted-glass-light focus-within:bg-white/70 focus-within:border-[#6C5CE7] text-slate-800'
+                : 'frosted-glass-dark focus-within:bg-white/10 focus-within:border-[#6C5CE7] text-white'
             }`}
           >
-            <Search className="w-4 h-4 text-slate-400 shrink-0 mr-2" />
+            <Search className="w-4 h-4 text-slate-500 shrink-0 mr-2" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search parties, videos, users"
-              className="w-full bg-transparent text-xs font-medium outline-none placeholder:text-slate-400"
+              placeholder="Videos, @userid, Party code"
+              className="w-full bg-transparent text-[11.5px] sm:text-xs font-medium outline-none placeholder:text-slate-500"
             />
             {searchQuery && (
               <button
@@ -391,10 +391,10 @@ export const HomeScreenPreview: React.FC<HomeScreenPreviewProps> = ({
           <button
             type="button"
             onClick={handleHistoryClick}
-            className={`h-11 px-3.5 rounded-2xl border flex items-center space-x-1.5 text-xs font-semibold shrink-0 transition active:scale-95 cursor-pointer ${
+            className={`h-11 px-3.5 rounded-[24px] flex items-center space-x-1.5 text-xs font-semibold shrink-0 transition active:scale-95 cursor-pointer ${
               themeMode === 'light'
-                ? 'bg-slate-100 hover:bg-slate-200 border-slate-200 text-slate-700'
-                : 'bg-[#181826] hover:bg-[#222236] border-[#28283C] text-slate-200'
+                ? 'frosted-glass-light hover:bg-white/70 text-slate-800'
+                : 'frosted-glass-dark hover:bg-white/10 text-slate-200'
             }`}
             title="Watched History"
           >
@@ -412,12 +412,12 @@ export const HomeScreenPreview: React.FC<HomeScreenPreviewProps> = ({
                 key={cat.id}
                 type="button"
                 onClick={() => setSelectedCategory(cat.id)}
-                className={`px-4 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition active:scale-95 border cursor-pointer ${
+                className={`px-4 py-2 rounded-[22px] text-xs font-semibold whitespace-nowrap transition active:scale-95 cursor-pointer ${
                   isSelected
-                    ? 'bg-[#6C5CE7] text-white border-[#6C5CE7] shadow-sm shadow-[#6C5CE7]/30'
+                    ? 'bg-[#6C5CE7] text-white border border-[#6C5CE7] shadow-sm shadow-[#6C5CE7]/30'
                     : themeMode === 'light'
-                    ? 'bg-white hover:bg-slate-100 text-slate-600 border-slate-200'
-                    : 'bg-[#161626] hover:bg-[#202034] text-slate-300 border-[#26263C]'
+                    ? 'frosted-glass-light hover:bg-white/75 text-slate-700'
+                    : 'frosted-glass-dark hover:bg-white/12 text-slate-300'
                 }`}
               >
                 {cat.label}

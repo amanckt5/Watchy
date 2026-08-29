@@ -78,6 +78,9 @@ fun HomeScreen(
     onJoinParty: (String) -> Unit = {}
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    val isDark = isSystemInDarkTheme()
+    val frostedGlassBg = if (isDark) Color(0xA616141E) else Color(0x8CFFFFFF)
+    val frostedGlassBorder = if (isDark) Color.White.copy(alpha = 0.12f) else Color.White.copy(alpha = 0.45f)
     val categoryScrollState = rememberScrollState()
     var confirmJoinRoom by remember { mutableStateOf<WatchPartyCardData?>(null) }
     var selectedRoomForParticipants by remember { mutableStateOf<WatchPartyCardData?>(null) }
@@ -107,7 +110,7 @@ fun HomeScreen(
             ) {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(top = 4.dp, bottom = 96.dp)
+                    contentPadding = PaddingValues(top = 0.dp, bottom = 96.dp)
                 ) {
                     // 1. Top Action & Branding Bar (Scrolls away)
                     item {
@@ -124,7 +127,7 @@ fun HomeScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 6.dp),
+                                .padding(horizontal = 16.dp, top = 8.dp, bottom = 6.dp),
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -134,8 +137,8 @@ fun HomeScreen(
                                 onValueChange = { viewModel.onSearchQueryChanged(it) },
                                 placeholder = {
                                     Text(
-                                        text = "Search parties, videos, users",
-                                        style = MaterialTheme.typography.bodyMedium,
+                                        text = "Videos, @userid, Party code",
+                                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.5.sp),
                                         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
@@ -162,12 +165,12 @@ fun HomeScreen(
                                 modifier = Modifier
                                     .weight(1f)
                                     .height(52.dp),
-                                shape = RoundedCornerShape(16.dp),
+                                shape = RoundedCornerShape(24.dp),
                                 colors = OutlinedTextFieldDefaults.colors(
                                     focusedBorderColor = WatchyPrimary,
-                                    unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f),
-                                    focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-                                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.25f)
+                                    unfocusedBorderColor = frostedGlassBorder,
+                                    focusedContainerColor = frostedGlassBg,
+                                    unfocusedContainerColor = frostedGlassBg
                                 ),
                                 singleLine = true
                             )
@@ -175,11 +178,11 @@ fun HomeScreen(
                             // Dedicated History Button beside Search
                             Surface(
                                 onClick = onNavigateToHistory,
-                                shape = RoundedCornerShape(16.dp),
-                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                                shape = RoundedCornerShape(24.dp),
+                                color = frostedGlassBg,
                                 border = androidx.compose.foundation.BorderStroke(
                                     1.dp,
-                                    MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)
+                                    frostedGlassBorder
                                 ),
                                 modifier = Modifier.height(52.dp)
                             ) {
@@ -209,8 +212,8 @@ fun HomeScreen(
                     stickyHeader {
                         Surface(
                             modifier = Modifier.fillMaxWidth(),
-                            color = MaterialTheme.colorScheme.background.copy(alpha = 0.95f),
-                            tonalElevation = 3.dp
+                            color = Color.Transparent,
+                            tonalElevation = 0.dp
                         ) {
                             Row(
                                 modifier = Modifier
@@ -231,17 +234,17 @@ fun HomeScreen(
                                                 fontSize = 13.sp
                                             )
                                         },
-                                        shape = RoundedCornerShape(20.dp),
+                                        shape = RoundedCornerShape(22.dp),
                                         colors = FilterChipDefaults.filterChipColors(
                                             selectedContainerColor = WatchyPrimary,
                                             selectedLabelColor = Color.White,
-                                            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                                            containerColor = frostedGlassBg,
                                             labelColor = MaterialTheme.colorScheme.onSurfaceVariant
                                         ),
                                         border = FilterChipDefaults.filterChipBorder(
                                             enabled = true,
                                             selected = isSelected,
-                                            borderColor = if (isSelected) WatchyPrimary else MaterialTheme.colorScheme.outline.copy(alpha = 0.2f),
+                                            borderColor = if (isSelected) WatchyPrimary else frostedGlassBorder,
                                             borderWidth = 1.dp
                                         )
                                     )
@@ -558,7 +561,7 @@ fun HomeTopBar(
             modifier = Modifier
                 .fillMaxWidth()
                 .statusBarsPadding()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+                .padding(horizontal = 12.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {

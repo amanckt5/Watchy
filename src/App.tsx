@@ -2112,7 +2112,7 @@ export default function App() {
                 {/* Inner Device Screen */}
                 <div
                   className={`rounded-[42px] overflow-hidden min-h-[680px] flex flex-col relative border transition-colors duration-300 ${
-                    themeMode === 'light' ? 'bg-[#F8F9FD] border-slate-200 text-[#0F172A]' : 'bg-[#0E0E12] border-[#1C1C2E] text-white'
+                    themeMode === 'light' ? 'watchy-gradient-bg-light border-slate-200 text-[#0F172A]' : 'bg-[#0E0E12] border-[#1C1C2E] text-white'
                   }`}
                 >
                   {/* Android Status Bar */}
