@@ -303,139 +303,158 @@ fun HomeScreen(
                 }
             }
         }
-    }
 
-    // Join Room Confirmation Dialog (When clicking Card body/thumbnail)
-    confirmJoinRoom?.let { room ->
-        AlertDialog(
-            onDismissRequest = { confirmJoinRoom = null },
-            title = {
-                Text(
-                    text = "Join Watch Party?",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
+        // Floating Glass Bottom Navigation Bar hovering directly over content
+        WatchyBottomNavigationBar(
+            currentRoute = Screen.Home.route,
+            onNavigateToRoute = { route ->
+                when (route) {
+                    Screen.Home.route -> { /* Already on Home */ }
+                    Screen.GlobalChat.route -> onNavigateToGlobalChat()
+                    Screen.Chat.route -> onNavigateToChat()
+                    Screen.Recents.route -> onNavigateToRecents()
+                }
             },
-            text = {
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Text(
-                        text = "Do you want to join \"${room.videoTitle}\" hosted by ${room.hostName}?",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+            onCreateParty = {
+                viewModel.setCreatePartySheetOpen(true)
+            },
+            modifier = Modifier.align(Alignment.BottomCenter)
+        )
+    }
+}
 
-                    // Current Watchers Preview Container
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                        modifier = Modifier.fillMaxWidth()
+// Join Room Confirmation Dialog (When clicking Card body/thumbnail)
+confirmJoinRoom?.let { room ->
+    AlertDialog(
+        onDismissRequest = { confirmJoinRoom = null },
+        title = {
+            Text(
+                text = "Join Watch Party?",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+        },
+        text = {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    text = "Do you want to join \"${room.videoTitle}\" hosted by ${room.hostName}?",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                // Current Watchers Preview Container
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Group,
-                                contentDescription = null,
-                                tint = WatchyPrimary,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Text(
-                                text = "${room.currentParticipants} viewers currently in room",
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Medium,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                        }
+                        Icon(
+                            imageVector = Icons.Default.Group,
+                            contentDescription = null,
+                            tint = WatchyPrimary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = "${room.currentParticipants} viewers currently in room",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
                     }
                 }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        val roomToJoin = room
-                        confirmJoinRoom = null
-                        viewModel.requestPermission(WatchyPermissionType.MICROPHONE)
-                        onJoinParty(roomToJoin.roomCode)
-                    },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = WatchyPrimary,
-                        contentColor = Color.White
-                    ),
-                    shape = RoundedCornerShape(10.dp)
-                ) {
-                    Text(text = "Join Room", fontWeight = FontWeight.Bold)
-                }
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = { confirmJoinRoom = null }
-                ) {
-                    Text(text = "Cancel")
-                }
-            },
-            containerColor = MaterialTheme.colorScheme.surface,
-            shape = RoundedCornerShape(16.dp)
-        )
-    }
-
-    // Hamburger Menu Drawer / Bottom Sheet
-    if (uiState.isHamburgerOpen) {
-        HamburgerMenuBottomSheet(
-            onDismiss = { viewModel.setHamburgerOpen(false) },
-            onNavigateHome = { viewModel.setHamburgerOpen(false) },
-            onNavigateGlobalChat = {
-                viewModel.setHamburgerOpen(false)
-                onNavigateToGlobalChat()
-            },
-            onNavigateNotifications = {
-                viewModel.setHamburgerOpen(false)
-                onNavigateToNotifications()
-            },
-            onNavigateSettings = {
-                viewModel.setHamburgerOpen(false)
-                onNavigateToSettings()
-            },
-            onNavigateProfile = {
-                viewModel.setHamburgerOpen(false)
-                onNavigateToProfile()
-            },
-            onOpenPremium = {
-                viewModel.setHamburgerOpen(false)
-                viewModel.setPremiumSheetOpen(true)
             }
-        )
-    }
-
-    // Premium Feature Modal / Sheet (UI Only)
-    if (uiState.isPremiumSheetOpen) {
-        PremiumPreviewDialog(
-            onDismiss = { viewModel.setPremiumSheetOpen(false) }
-        )
-    }
-
-    // Create Party Bottom Sheet
-    if (uiState.isCreatePartySheetOpen) {
-        CreatePartyModalSheet(
-            onDismiss = { viewModel.setCreatePartySheetOpen(false) },
-            onPartyCreated = { title, isFriendsOnly ->
-                viewModel.setCreatePartySheetOpen(false)
-                onJoinParty("992810")
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    val roomToJoin = room
+                    confirmJoinRoom = null
+                    viewModel.requestPermission(WatchyPermissionType.MICROPHONE)
+                    onJoinParty(roomToJoin.roomCode)
+                },
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = WatchyPrimary,
+                    contentColor = Color.White
+                ),
+                shape = RoundedCornerShape(10.dp)
+            ) {
+                Text(text = "Join Room", fontWeight = FontWeight.Bold)
             }
-        )
-    }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = { confirmJoinRoom = null }
+            ) {
+                Text(text = "Cancel")
+            }
+        },
+        containerColor = MaterialTheme.colorScheme.surface,
+        shape = RoundedCornerShape(16.dp)
+    )
+}
 
-    // Contextual Permission Request Dialogs
-    uiState.activePermissionRequest?.let { permissionType ->
-        WatchyPermissionDialog(
-            permissionType = permissionType,
-            onGrant = { viewModel.grantCurrentPermission() },
-            onDismiss = { viewModel.dismissPermissionDialog() }
-        )
+// Hamburger Menu Drawer / Bottom Sheet
+if (uiState.isHamburgerOpen) {
+    HamburgerMenuBottomSheet(
+        onDismiss = { viewModel.setHamburgerOpen(false) },
+        onNavigateHome = { viewModel.setHamburgerOpen(false) },
+        onNavigateGlobalChat = {
+            viewModel.setHamburgerOpen(false)
+            onNavigateToGlobalChat()
+        },
+        onNavigateNotifications = {
+            viewModel.setHamburgerOpen(false)
+            onNavigateToNotifications()
+        },
+        onNavigateSettings = {
+            viewModel.setHamburgerOpen(false)
+            onNavigateToSettings()
+        },
+        onNavigateProfile = {
+            viewModel.setHamburgerOpen(false)
+            onNavigateToProfile()
+        },
+        onOpenPremium = {
+            viewModel.setHamburgerOpen(false)
+            viewModel.setPremiumSheetOpen(true)
+        }
+    )
+}
+
+// Premium Feature Modal / Sheet (UI Only)
+if (uiState.isPremiumSheetOpen) {
+    PremiumPreviewDialog(
+        onDismiss = { viewModel.setPremiumSheetOpen(false) }
+    )
+}
+
+// Create Party Bottom Sheet
+if (uiState.isCreatePartySheetOpen) {
+    CreatePartyModalSheet(
+        onDismiss = { viewModel.setCreatePartySheetOpen(false) },
+        onPartyCreated = { title, isFriendsOnly ->
+            viewModel.setCreatePartySheetOpen(false)
+            onJoinParty("992810")
+        }
+    )
+}
+
+// Contextual Permission Request Dialogs
+uiState.activePermissionRequest?.let { permissionType ->
+    WatchyPermissionDialog(
+        permissionType = permissionType,
+        onGrant = { viewModel.grantCurrentPermission() },
+        onDismiss = { viewModel.dismissPermissionDialog() }
+    )
+}
     }
 }
 
@@ -815,23 +834,6 @@ fun WatchPartyFeedCard(
                         }
                     }
                 }
-
-                // 3. Floating Glass Bottom Navigation Bar hovering directly over content
-                WatchyBottomNavigationBar(
-                    currentRoute = Screen.Home.route,
-                    onNavigateToRoute = { route ->
-                        when (route) {
-                            Screen.Home.route -> { /* Already on Home */ }
-                            Screen.GlobalChat.route -> onNavigateToGlobalChat()
-                            Screen.Chat.route -> onNavigateToChat()
-                            Screen.Recents.route -> onNavigateToRecents()
-                        }
-                    },
-                    onCreateParty = {
-                        viewModel.setCreatePartySheetOpen(true)
-                    },
-                    modifier = Modifier.align(Alignment.BottomCenter)
-                )
             }
         }
     }
