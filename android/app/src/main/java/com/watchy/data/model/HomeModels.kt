@@ -34,7 +34,10 @@ data class WatchPartyCardData(
     val mediaSubtitle: String? = null,
     val bannerGradientColors: List<Long> = listOf(0xFF1E1E2E, 0xFF11111B),
     val backdropImageUrl: String? = null,
-    @DrawableRes val thumbnailResId: Int? = null
+    @DrawableRes val thumbnailResId: Int? = null,
+    val isInvited: Boolean = false,
+    val hasFriendInside: Boolean = false,
+    val isTrending: Boolean = false
 )
 
 data class WatchedHistoryItem(

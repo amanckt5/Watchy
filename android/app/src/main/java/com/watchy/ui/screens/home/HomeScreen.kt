@@ -1,13 +1,6 @@
 package com.watchy.ui.screens.home
 
-import androidx.compose.animation.*
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -58,12 +51,12 @@ import com.watchy.viewmodel.HomeViewModel
  * - Right top actions: Home Settings (⚙️), Global Notifications (🔔), Profile Avatar
  * - Search bar: "Search parties, videos, users"
  * - History button: Dedicated entry point directly beside search bar
- * - Category selector: Strictly Invited | Friends | Trending | All
- * - Category description heading dynamically updating with selection
+ * - Category selector: Strictly Invited | Friends | Trending | All (Sticky on scroll)
+ * - Category section markers in vertically scrolling feed
  * - Vertically scrollable live party rooms feed with restrained, cinematic visual language
  * - Modular floating translucent bottom navigation: [ Home ] [ Global Chat ] [ + ] [ Chat ] [ Recents ]
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun HomeScreen(
     viewModel: HomeViewModel,
@@ -80,6 +73,7 @@ fun HomeScreen(
     val uiState by viewModel.uiState.collectAsState()
     val categoryScrollState = rememberScrollState()
     var confirmJoinRoom by remember { mutableStateOf<WatchPartyCardData?>(null) }
+    var selectedRoomForParticipants by remember { mutableStateOf<WatchPartyCardData?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
 
     LaunchedEffect(uiState.toastMessage) {
@@ -96,232 +90,299 @@ fun HomeScreen(
         // 2. Main Scaffold container (transparent so ambient background shines through)
         Scaffold(
             snackbarHost = { SnackbarHost(snackbarHostState) },
-            topBar = {
-                HomeTopBar(
-                    onOpenHamburger = { viewModel.setHamburgerOpen(true) },
-                    onNavigateToSettings = onNavigateToSettings,
-                    onNavigateToNotifications = onNavigateToNotifications,
-                    onNavigateToProfile = onNavigateToProfile
-                )
-            },
             containerColor = Color.Transparent
         ) { paddingValues ->
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(top = paddingValues.calculateTopPadding())
+                    .padding(paddingValues)
             ) {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(top = 4.dp, bottom = 96.dp)
                 ) {
-            // 1. Search Bar + History Button Row
-            item {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    // Search Bar
-                    OutlinedTextField(
-                        value = uiState.searchQuery,
-                        onValueChange = { viewModel.onSearchQueryChanged(it) },
-                        placeholder = {
-                            Text(
-                                text = "Search parties, videos, users",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = Icons.Default.Search,
-                                contentDescription = "Search",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        },
-                        trailingIcon = {
-                            if (uiState.searchQuery.isNotEmpty()) {
-                                IconButton(onClick = { viewModel.onSearchQueryChanged("") }) {
+                    // 1. Top Action & Branding Bar (Scrolls away)
+                    item {
+                        HomeTopBar(
+                            onOpenHamburger = { viewModel.setHamburgerOpen(true) },
+                            onNavigateToSettings = onNavigateToSettings,
+                            onNavigateToNotifications = onNavigateToNotifications,
+                            onNavigateToProfile = onNavigateToProfile
+                        )
+                    }
+
+                    // 2. Search Bar + History Button Row (Scrolls away)
+                    item {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            // Search Bar
+                            OutlinedTextField(
+                                value = uiState.searchQuery,
+                                onValueChange = { viewModel.onSearchQueryChanged(it) },
+                                placeholder = {
+                                    Text(
+                                        text = "Search parties, videos, users",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                },
+                                leadingIcon = {
                                     Icon(
-                                        imageVector = Icons.Default.Close,
-                                        contentDescription = "Clear",
+                                        imageVector = Icons.Default.Search,
+                                        contentDescription = "Search",
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                },
+                                trailingIcon = {
+                                    if (uiState.searchQuery.isNotEmpty()) {
+                                        IconButton(onClick = { viewModel.onSearchQueryChanged("") }) {
+                                            Icon(
+                                                imageVector = Icons.Default.Close,
+                                                contentDescription = "Clear",
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                    }
+                                },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(52.dp),
+                                shape = RoundedCornerShape(16.dp),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedBorderColor = WatchyPrimary,
+                                    unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f),
+                                    focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.25f)
+                                ),
+                                singleLine = true
+                            )
+
+                            // Dedicated History Button beside Search
+                            Surface(
+                                onClick = onNavigateToHistory,
+                                shape = RoundedCornerShape(16.dp),
+                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                                border = androidx.compose.foundation.BorderStroke(
+                                    1.dp,
+                                    MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)
+                                ),
+                                modifier = Modifier.height(52.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 14.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.History,
+                                        contentDescription = "Watched History",
+                                        tint = WatchyPrimary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Text(
+                                        text = "History",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurface
                                     )
                                 }
                             }
-                        },
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(52.dp),
-                        shape = RoundedCornerShape(16.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = WatchyPrimary,
-                            unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f),
-                            focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.25f)
-                        ),
-                        singleLine = true
-                    )
+                        }
+                    }
 
-                    // Dedicated History Button beside Search
-                    Surface(
-                        onClick = onNavigateToHistory,
-                        shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                        border = androidx.compose.foundation.BorderStroke(
-                            1.dp,
-                            MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)
-                        ),
-                        modifier = Modifier.height(52.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    // 3. STICKY Category Selector Header (Strictly: Invited | Friends | Trending | All)
+                    stickyHeader {
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            color = MaterialTheme.colorScheme.background.copy(alpha = 0.95f),
+                            tonalElevation = 3.dp
                         ) {
-                            Icon(
-                                imageVector = Icons.Default.History,
-                                contentDescription = "Watched History",
-                                tint = WatchyPrimary,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Text(
-                                text = "History",
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 6.dp)
+                                    .horizontalScroll(categoryScrollState),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                CategoryFilter.values().forEach { category ->
+                                    val isSelected = uiState.selectedCategory == category
+                                    FilterChip(
+                                        selected = isSelected,
+                                        onClick = { viewModel.onCategorySelected(category) },
+                                        label = {
+                                            Text(
+                                                text = category.displayName,
+                                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                                fontSize = 13.sp
+                                            )
+                                        },
+                                        shape = RoundedCornerShape(20.dp),
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            selectedContainerColor = WatchyPrimary,
+                                            selectedLabelColor = Color.White,
+                                            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                                            labelColor = MaterialTheme.colorScheme.onSurfaceVariant
+                                        ),
+                                        border = FilterChipDefaults.filterChipBorder(
+                                            enabled = true,
+                                            selected = isSelected,
+                                            borderColor = if (isSelected) WatchyPrimary else MaterialTheme.colorScheme.outline.copy(alpha = 0.2f),
+                                            borderWidth = 1.dp
+                                        )
+                                    )
+                                }
+                            }
                         }
                     }
-                }
-            }
 
-            // 2. Category Selector (Strictly: Invited | Friends | Trending | All)
-            item {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 4.dp)
-                        .horizontalScroll(categoryScrollState),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    CategoryFilter.values().forEach { category ->
-                        val isSelected = uiState.selectedCategory == category
-                        FilterChip(
-                            selected = isSelected,
-                            onClick = { viewModel.onCategorySelected(category) },
-                            label = {
-                                Text(
-                                    text = category.displayName,
-                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                    fontSize = 13.sp
+                    // 4. Live Party Rooms Feed with Category Section Markers
+                    if (uiState.filteredPartyRooms.isEmpty()) {
+                        item {
+                            EmptyPartyRoomsPlaceholder(
+                                searchQuery = uiState.searchQuery,
+                                onCreateParty = { viewModel.setCreatePartySheetOpen(true) }
+                            )
+                        }
+                    } else {
+                        val clipboardManager = LocalClipboardManager.current
+                        if (uiState.selectedCategory == CategoryFilter.ALL && uiState.searchQuery.isBlank()) {
+                            // Render Category Section Markers when viewing ALL feed
+                            if (uiState.invitedPartyRooms.isNotEmpty()) {
+                                item(key = "sec_invited_hdr") {
+                                    CategorySectionMarker(
+                                        title = "Invited",
+                                        count = uiState.invitedPartyRooms.size,
+                                        description = "Parties you've been invited to"
+                                    )
+                                }
+                                items(uiState.invitedPartyRooms, key = { "inv_${it.id}" }) { room ->
+                                    WatchPartyFeedCard(
+                                        room = room,
+                                        onThumbnailClick = { confirmJoinRoom = room },
+                                        onHostClick = onNavigateToProfile,
+                                        onCopyRoomCode = {
+                                            clipboardManager.setText(AnnotatedString("WATCHY-${room.roomCode}"))
+                                            viewModel.triggerToast("Room code copied: WATCHY-${room.roomCode}")
+                                        },
+                                        onViewerCountClick = { selectedRoomForParticipants = room }
+                                    )
+                                }
+                            }
+
+                            if (uiState.friendsPartyRooms.isNotEmpty()) {
+                                item(key = "sec_friends_hdr") {
+                                    CategorySectionMarker(
+                                        title = "Friends",
+                                        count = uiState.friendsPartyRooms.size,
+                                        description = "Parties your friends are watching"
+                                    )
+                                }
+                                items(uiState.friendsPartyRooms, key = { "fr_${it.id}" }) { room ->
+                                    WatchPartyFeedCard(
+                                        room = room,
+                                        onThumbnailClick = { confirmJoinRoom = room },
+                                        onHostClick = onNavigateToProfile,
+                                        onCopyRoomCode = {
+                                            clipboardManager.setText(AnnotatedString("WATCHY-${room.roomCode}"))
+                                            viewModel.triggerToast("Room code copied: WATCHY-${room.roomCode}")
+                                        },
+                                        onViewerCountClick = { selectedRoomForParticipants = room }
+                                    )
+                                }
+                            }
+
+                            if (uiState.trendingPartyRooms.isNotEmpty()) {
+                                item(key = "sec_trending_hdr") {
+                                    CategorySectionMarker(
+                                        title = "Trending",
+                                        count = uiState.trendingPartyRooms.size,
+                                        description = "Trending watch parties"
+                                    )
+                                }
+                                items(uiState.trendingPartyRooms, key = { "tr_${it.id}" }) { room ->
+                                    WatchPartyFeedCard(
+                                        room = room,
+                                        onThumbnailClick = { confirmJoinRoom = room },
+                                        onHostClick = onNavigateToProfile,
+                                        onCopyRoomCode = {
+                                            clipboardManager.setText(AnnotatedString("WATCHY-${room.roomCode}"))
+                                            viewModel.triggerToast("Room code copied: WATCHY-${room.roomCode}")
+                                        },
+                                        onViewerCountClick = { selectedRoomForParticipants = room }
+                                    )
+                                }
+                            }
+
+                            item(key = "sec_all_hdr") {
+                                CategorySectionMarker(
+                                    title = "All Watch Parties",
+                                    count = uiState.filteredPartyRooms.size,
+                                    description = "All discoverable watch parties"
                                 )
-                            },
-                            shape = RoundedCornerShape(20.dp),
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = WatchyPrimary,
-                                selectedLabelColor = Color.White,
-                                containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-                                labelColor = MaterialTheme.colorScheme.onSurfaceVariant
-                            ),
-                            border = FilterChipDefaults.filterChipBorder(
-                                enabled = true,
-                                selected = isSelected,
-                                borderColor = if (isSelected) WatchyPrimary else MaterialTheme.colorScheme.outline.copy(alpha = 0.2f),
-                                borderWidth = 1.dp
-                            )
-                        )
-                    }
-                }
-            }
-
-            // 3. Category Description Heading (Dynamically changes with selected category)
-            item {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(8.dp)
-                                .clip(CircleShape)
-                                .background(WatchyOnline)
-                        )
-                        Text(
-                            text = uiState.selectedCategory.headingDescription,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                    }
-
-                    Text(
-                        text = "${uiState.filteredPartyRooms.size} Live",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-
-            // 4. Live Party Rooms Feed
-            if (uiState.filteredPartyRooms.isEmpty()) {
-                item {
-                    EmptyPartyRoomsPlaceholder(
-                        searchQuery = uiState.searchQuery,
-                        onCreateParty = { viewModel.setCreatePartySheetOpen(true) }
-                    )
-                }
-            } else {
-                items(uiState.filteredPartyRooms, key = { it.id }) { room ->
-                    val clipboardManager = LocalClipboardManager.current
-                    WatchPartyFeedCard(
-                        room = room,
-                        onCardClick = {
-                            confirmJoinRoom = room
-                        },
-                        onCopyRoomCode = {
-                            clipboardManager.setText(AnnotatedString("WATCHY-${room.roomCode}"))
-                            viewModel.triggerToast("Room code copied: WATCHY-${room.roomCode}")
-                        },
-                        onViewerCountClick = {
-                            confirmJoinRoom = room
+                            }
+                            items(uiState.filteredPartyRooms, key = { "all_${it.id}" }) { room ->
+                                WatchPartyFeedCard(
+                                    room = room,
+                                    onThumbnailClick = { confirmJoinRoom = room },
+                                    onHostClick = onNavigateToProfile,
+                                    onCopyRoomCode = {
+                                        clipboardManager.setText(AnnotatedString("WATCHY-${room.roomCode}"))
+                                        viewModel.triggerToast("Room code copied: WATCHY-${room.roomCode}")
+                                    },
+                                    onViewerCountClick = { selectedRoomForParticipants = room }
+                                )
+                            }
+                        } else {
+                            // Specific Category Filtered or Search Query active
+                            item(key = "sec_filtered_hdr") {
+                                CategorySectionMarker(
+                                    title = if (uiState.searchQuery.isNotBlank()) "Search Results" else uiState.selectedCategory.displayName,
+                                    count = uiState.filteredPartyRooms.size,
+                                    description = if (uiState.searchQuery.isNotBlank()) "Matching \"${uiState.searchQuery}\"" else uiState.selectedCategory.headingDescription
+                                )
+                            }
+                            items(uiState.filteredPartyRooms, key = { it.id }) { room ->
+                                WatchPartyFeedCard(
+                                    room = room,
+                                    onThumbnailClick = { confirmJoinRoom = room },
+                                    onHostClick = onNavigateToProfile,
+                                    onCopyRoomCode = {
+                                        clipboardManager.setText(AnnotatedString("WATCHY-${room.roomCode}"))
+                                        viewModel.triggerToast("Room code copied: WATCHY-${room.roomCode}")
+                                    },
+                                    onViewerCountClick = { selectedRoomForParticipants = room }
+                                )
+                            }
                         }
-                    )
+                    }
                 }
+
+                // Floating Glass Bottom Navigation Bar hovering directly over content
+                WatchyBottomNavigationBar(
+                    currentRoute = Screen.Home.route,
+                    onNavigateToRoute = { route ->
+                        when (route) {
+                            Screen.Home.route -> { /* Already on Home */ }
+                            Screen.GlobalChat.route -> onNavigateToGlobalChat()
+                            Screen.Chat.route -> onNavigateToChat()
+                            Screen.Recents.route -> onNavigateToRecents()
+                        }
+                    },
+                    onCreateParty = {
+                        viewModel.setCreatePartySheetOpen(true)
+                    },
+                    modifier = Modifier.align(Alignment.BottomCenter)
+                )
             }
         }
-
-        // Floating Glass Bottom Navigation Bar hovering directly over content
-        WatchyBottomNavigationBar(
-            currentRoute = Screen.Home.route,
-            onNavigateToRoute = { route ->
-                when (route) {
-                    Screen.Home.route -> { /* Already on Home */ }
-                    Screen.GlobalChat.route -> onNavigateToGlobalChat()
-                    Screen.Chat.route -> onNavigateToChat()
-                    Screen.Recents.route -> onNavigateToRecents()
-                }
-            },
-            onCreateParty = {
-                viewModel.setCreatePartySheetOpen(true)
-            },
-            modifier = Modifier.align(Alignment.BottomCenter)
-        )
     }
-}
 
 // Join Room Confirmation Dialog (When clicking Card body/thumbnail)
 confirmJoinRoom?.let { room ->
@@ -386,7 +447,7 @@ confirmJoinRoom?.let { room ->
                 ),
                 shape = RoundedCornerShape(10.dp)
             ) {
-                Text(text = "Join Room", fontWeight = FontWeight.Bold)
+                Text(text = "Join", fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = {
@@ -398,6 +459,18 @@ confirmJoinRoom?.let { room ->
         },
         containerColor = MaterialTheme.colorScheme.surface,
         shape = RoundedCornerShape(16.dp)
+    )
+}
+
+// Room Participants Bottom Sheet (When clicking Viewer Count badge)
+selectedRoomForParticipants?.let { room ->
+    RoomParticipantsBottomSheet(
+        room = room,
+        onDismiss = { selectedRoomForParticipants = null },
+        onParticipantClick = {
+            selectedRoomForParticipants = null
+            onNavigateToProfile()
+        }
     )
 }
 
@@ -568,21 +641,21 @@ fun HomeTopBar(
 }
 
 /**
- * Redesigned Watch Party Feed Card:
+ * Watch Party Feed Card:
  * - Compact, sleek, thumbnail-focused card
  * - Upper-Left (on thumbnail): Video Title (clean, single-line readable typography)
- * - Upper-Right (on thumbnail): Current Viewers (👥 count)
- * - Lower-Left (below thumbnail): Host Avatar + Host Display Name, Room Privacy, Source Provider
- * - Lower-Right: Compact Join Button
- * - Tap Card: Triggers Join confirmation
- * - Tap Join Button: Initiates join flow
+ * - Upper-Right (on thumbnail): Current Viewers (👥 count) - Opens participant list
+ * - Lower-Left (on thumbnail): Host Avatar + Host Display Name (Navigates to Host Profile), Room Privacy, Source Provider
+ * - Lower-Right (on thumbnail): Room Code (Copies code to clipboard)
+ * - Tap Card Thumbnail/Background: Triggers Join confirmation
  */
 @Composable
 fun WatchPartyFeedCard(
     room: WatchPartyCardData,
-    onCardClick: () -> Unit,
+    onThumbnailClick: () -> Unit,
+    onHostClick: () -> Unit,
     onCopyRoomCode: () -> Unit,
-    onViewerCountClick: () -> Unit = {}
+    onViewerCountClick: () -> Unit
 ) {
     Card(
         modifier = Modifier
@@ -590,7 +663,7 @@ fun WatchPartyFeedCard(
             .padding(horizontal = 16.dp, vertical = 5.dp)
             .height(140.dp)
             .clip(RoundedCornerShape(16.dp))
-            .clickable(onClick = onCardClick),
+            .clickable(onClick = onThumbnailClick),
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = androidx.compose.foundation.BorderStroke(
@@ -672,12 +745,14 @@ fun WatchPartyFeedCard(
 
                     Spacer(modifier = Modifier.width(8.dp))
 
-                    // Upper-Right: Viewer Count (👥 count only)
+                    // Upper-Right: Viewer Count (👥 count only) - Dedicated Click Target
                     Surface(
                         shape = RoundedCornerShape(6.dp),
                         color = Color.Black.copy(alpha = 0.30f),
                         border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.10f)),
-                        modifier = Modifier.clickable(onClick = onViewerCountClick)
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .clickable(onClick = onViewerCountClick)
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -711,10 +786,14 @@ fun WatchPartyFeedCard(
                         modifier = Modifier.weight(1f, fill = false),
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        // Host Avatar + Display Name
+                        // Host Avatar + Display Name (Dedicated Click Target - Navigates to Host Profile)
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .clickable(onClick = onHostClick)
+                                .padding(vertical = 2.dp, horizontal = 2.dp)
                         ) {
                             Box(
                                 modifier = Modifier
@@ -807,12 +886,14 @@ fun WatchPartyFeedCard(
 
                     Spacer(modifier = Modifier.width(8.dp))
 
-                    // Lower-Right: Room Code (Copies on Tap instead of Join Button)
+                    // Lower-Right: Room Code (Dedicated Click Target - Copies Code to Clipboard)
                     Surface(
                         shape = RoundedCornerShape(8.dp),
                         color = Color.Black.copy(alpha = 0.35f),
                         border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.18f)),
-                        modifier = Modifier.clickable(onClick = onCopyRoomCode)
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable(onClick = onCopyRoomCode)
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -835,6 +916,264 @@ fun WatchPartyFeedCard(
                     }
                 }
             }
+        }
+    }
+}
+
+/**
+ * Data item for Room Participant representation
+ */
+data class RoomParticipantItem(
+    val id: String,
+    val displayName: String,
+    val username: String,
+    val userCode: String,
+    val isHost: Boolean = false,
+    val isOnline: Boolean = true
+)
+
+/**
+ * Helper to generate mock participants for room viewer list
+ */
+private fun getMockParticipantsForRoom(room: WatchPartyCardData): List<RoomParticipantItem> {
+    val host = RoomParticipantItem(
+        id = "host_${room.id}",
+        displayName = room.hostName,
+        username = "@${room.hostName.lowercase().replace(" ", "_")}",
+        userCode = "ID: #${room.roomCode.take(4)}01",
+        isHost = true,
+        isOnline = room.isHostOnline
+    )
+
+    val additionalMembers = listOf(
+        RoomParticipantItem(
+            id = "user_kenji_${room.id}",
+            displayName = "Kenji Sato",
+            username = "@kenji_s",
+            userCode = "ID: #92011",
+            isHost = false,
+            isOnline = true
+        ),
+        RoomParticipantItem(
+            id = "user_elena_${room.id}",
+            displayName = "Elena Rostova",
+            username = "@elena_chill",
+            userCode = "ID: #44892",
+            isHost = false,
+            isOnline = true
+        ),
+        RoomParticipantItem(
+            id = "user_marcus_${room.id}",
+            displayName = "Marcus Vance",
+            username = "@marcus_v",
+            userCode = "ID: #77319",
+            isHost = false,
+            isOnline = false
+        ),
+        RoomParticipantItem(
+            id = "user_chloe_${room.id}",
+            displayName = "Chloe Bennett",
+            username = "@chloe_b",
+            userCode = "ID: #55120",
+            isHost = false,
+            isOnline = true
+        )
+    )
+
+    return listOf(host) + additionalMembers.take(room.currentParticipants.coerceAtLeast(1) - 1)
+}
+
+/**
+ * Room Participants Bottom Sheet (Opens on clicking viewer count)
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun RoomParticipantsBottomSheet(
+    room: WatchPartyCardData,
+    onDismiss: () -> Unit,
+    onParticipantClick: (String) -> Unit
+) {
+    val participants = remember(room.id) {
+        getMockParticipantsForRoom(room)
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surface,
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 8.dp)
+                .padding(bottom = 32.dp)
+        ) {
+            // Header: Title + Close Button
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column {
+                    Text(
+                        text = "Room Viewers (${room.currentParticipants})",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = room.videoTitle,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                IconButton(onClick = onDismiss) {
+                    Icon(
+                        imageVector = Icons.Default.Close,
+                        contentDescription = "Close",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            // Participant List
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 380.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                items(participants, key = { it.id }) { participant ->
+                    ParticipantRowItem(
+                        participant = participant,
+                        onClick = {
+                            onDismiss()
+                            onParticipantClick(participant.id)
+                        }
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Single Participant Row Item
+ */
+@Composable
+fun ParticipantRowItem(
+    participant: RoomParticipantItem,
+    onClick: () -> Unit
+) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
+        border = androidx.compose.foundation.BorderStroke(
+            1.dp,
+            MaterialTheme.colorScheme.outline.copy(alpha = 0.12f)
+        ),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                // Avatar with online badge
+                Box(
+                    modifier = Modifier.size(40.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background(
+                                if (participant.isHost) WatchyPrimary.copy(alpha = 0.25f)
+                                else MaterialTheme.colorScheme.primaryContainer
+                            )
+                            .border(
+                                1.5.dp,
+                                if (participant.isHost) WatchyPrimary else MaterialTheme.colorScheme.outline.copy(alpha = 0.3f),
+                                CircleShape
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = participant.displayName.take(1).uppercase(),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = if (participant.isHost) WatchyPrimary else MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                    }
+
+                    if (participant.isOnline) {
+                        Box(
+                            modifier = Modifier
+                                .size(10.dp)
+                                .clip(CircleShape)
+                                .background(WatchyOnline)
+                                .border(1.5.dp, MaterialTheme.colorScheme.surface, CircleShape)
+                                .align(Alignment.BottomEnd)
+                        )
+                    }
+                }
+
+                // Name + Handle/User ID
+                Column {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = participant.displayName,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        if (participant.isHost) {
+                            Surface(
+                                shape = RoundedCornerShape(4.dp),
+                                color = WatchyPrimary.copy(alpha = 0.15f)
+                            ) {
+                                Text(
+                                    text = "HOST",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = WatchyPrimary,
+                                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
+                                    fontSize = 10.sp
+                                )
+                            }
+                        }
+                    }
+
+                    Text(
+                        text = "${participant.username} • ${participant.userCode}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            // Arrow to profile
+            Icon(
+                imageVector = Icons.Default.ChevronRight,
+                contentDescription = "View Profile",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                modifier = Modifier.size(18.dp)
+            )
         }
     }
 }
@@ -1287,5 +1626,56 @@ fun HomeAmbientBackground(
                 )
             )
         }
+    }
+}
+
+@Composable
+private fun CategorySectionMarker(
+    title: String,
+    count: Int,
+    description: String? = null
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.weight(1f, fill = false)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(8.dp)
+                    .clip(CircleShape)
+                    .background(WatchyOnline)
+            )
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            if (description != null) {
+                Text(
+                    text = "• $description",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+
+        Text(
+            text = "$count Live",
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 8.dp)
+        )
     }
 }

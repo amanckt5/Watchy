@@ -33,27 +33,38 @@ data class HomeUiState(
     // Banner / Status
     val toastMessage: String? = null
 ) {
+    val invitedPartyRooms: List<WatchPartyCardData>
+        get() = partyRooms.filter { room ->
+            room.isInvited && matchesSearch(room)
+        }
+
+    val friendsPartyRooms: List<WatchPartyCardData>
+        get() = partyRooms.filter { room ->
+            room.hasFriendInside && !room.isInvited && matchesSearch(room)
+        }
+
+    val trendingPartyRooms: List<WatchPartyCardData>
+        get() = partyRooms.filter { room ->
+            (room.isTrending || room.currentParticipants >= 20) && matchesSearch(room)
+        }
+
     val filteredPartyRooms: List<WatchPartyCardData>
         get() {
-            return partyRooms.filter { room ->
-                val matchesCategory = when (selectedCategory) {
-                    CategoryFilter.ALL -> true
-                    CategoryFilter.TRENDING -> room.currentParticipants >= 20
-                    CategoryFilter.FRIENDS -> room.privacy == RoomPrivacy.FRIENDS_ONLY
-                    CategoryFilter.INVITED -> room.id == "room_sample_3"
-                }
-
-                val matchesSearch = if (searchQuery.isBlank()) {
-                    true
-                } else {
-                    room.title.contains(searchQuery, ignoreCase = true) ||
-                    room.hostName.contains(searchQuery, ignoreCase = true) ||
-                    room.category.contains(searchQuery, ignoreCase = true)
-                }
-
-                matchesCategory && matchesSearch
+            return when (selectedCategory) {
+                CategoryFilter.ALL -> partyRooms.filter { matchesSearch(it) }
+                CategoryFilter.INVITED -> invitedPartyRooms
+                CategoryFilter.FRIENDS -> friendsPartyRooms
+                CategoryFilter.TRENDING -> trendingPartyRooms
             }
         }
+
+    private fun matchesSearch(room: WatchPartyCardData): Boolean {
+        if (searchQuery.isBlank()) return true
+        return room.title.contains(searchQuery, ignoreCase = true) ||
+                room.videoTitle.contains(searchQuery, ignoreCase = true) ||
+                room.hostName.contains(searchQuery, ignoreCase = true) ||
+                room.category.contains(searchQuery, ignoreCase = true)
+    }
 }
 
 class HomeViewModel : ViewModel() {
@@ -193,7 +204,10 @@ class HomeViewModel : ViewModel() {
                 source = "YouTube",
                 category = "Trending",
                 isLive = true,
-                thumbnailResId = R.drawable.thumb_interstellar
+                thumbnailResId = R.drawable.thumb_interstellar,
+                isInvited = false,
+                hasFriendInside = true,
+                isTrending = true
             ),
             WatchPartyCardData(
                 id = "room_stranger_things",
@@ -209,7 +223,10 @@ class HomeViewModel : ViewModel() {
                 source = "Netflix",
                 category = "Friends",
                 isLive = true,
-                thumbnailResId = R.drawable.thumb_stranger_things
+                thumbnailResId = R.drawable.thumb_stranger_things,
+                isInvited = true,
+                hasFriendInside = true,
+                isTrending = false
             ),
             WatchPartyCardData(
                 id = "room_cyberpunk",
@@ -225,7 +242,10 @@ class HomeViewModel : ViewModel() {
                 source = "Netflix",
                 category = "Trending",
                 isLive = true,
-                thumbnailResId = R.drawable.thumb_cyberpunk
+                thumbnailResId = R.drawable.thumb_cyberpunk,
+                isInvited = false,
+                hasFriendInside = true,
+                isTrending = true
             ),
             WatchPartyCardData(
                 id = "room_lofi",
@@ -241,7 +261,10 @@ class HomeViewModel : ViewModel() {
                 source = "YouTube",
                 category = "Invited",
                 isLive = true,
-                thumbnailResId = R.drawable.thumb_lofi
+                thumbnailResId = R.drawable.thumb_lofi,
+                isInvited = true,
+                hasFriendInside = true,
+                isTrending = false
             ),
             WatchPartyCardData(
                 id = "room_dune",
@@ -257,7 +280,10 @@ class HomeViewModel : ViewModel() {
                 source = "Web",
                 category = "Friends",
                 isLive = true,
-                thumbnailResId = R.drawable.thumb_dune
+                thumbnailResId = R.drawable.thumb_dune,
+                isInvited = false,
+                hasFriendInside = true,
+                isTrending = true
             )
         )
     }
