@@ -2117,7 +2117,7 @@ export default function App() {
                 >
                   {/* Android Status Bar */}
                   <div
-                    className={`h-10 px-6 pt-2 flex items-center justify-between text-xs select-none z-30 transition-colors duration-300 ${
+                    className={`h-7 px-6 pt-1 flex items-center justify-between text-xs select-none z-30 transition-colors duration-300 ${
                       themeMode === 'light' ? 'text-slate-700' : 'text-slate-400'
                     }`}
                   >

@@ -31,7 +31,7 @@ export const WatchyBottomNav: React.FC<WatchyBottomNavProps> = ({
   onCreateParty
 }) => {
   return (
-    <div className="absolute bottom-3 left-3 right-3 z-30 pointer-events-auto select-none">
+    <div className="absolute bottom-3 left-3 right-3 z-30 pointer-events-auto select-none pb-[env(safe-area-inset-bottom,0px)]">
       <nav
         aria-label="Main Application Navigation"
         className={`h-[62px] px-3 rounded-[28px] flex items-center justify-between transition-all ${

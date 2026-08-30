@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Menu,
   Settings,
@@ -83,6 +83,55 @@ export const HomeScreenPreview: React.FC<HomeScreenPreviewProps> = ({
   const [newPartyTitle, setNewPartyTitle] = useState('');
   const [isFriendsOnlyParty, setIsFriendsOnlyParty] = useState(false);
   const [confirmJoinParty, setConfirmJoinParty] = useState<WatchPartyData | null>(null);
+  const [showExitToast, setShowExitToast] = useState(false);
+
+  // Keyboard / Back-Gesture Exit Confirmation Handling for Root Home Screen
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout>;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        // Priority 1: Close active overlays / search first
+        if (confirmJoinParty) {
+          setConfirmJoinParty(null);
+          return;
+        }
+        if (isDrawerOpen) {
+          setIsDrawerOpen(false);
+          return;
+        }
+        if (isPremiumModalOpen) {
+          setIsPremiumModalOpen(false);
+          return;
+        }
+        if (isCreatePartyModalOpen) {
+          setIsCreatePartyModalOpen(false);
+          return;
+        }
+        if (searchQuery) {
+          setSearchQuery('');
+          return;
+        }
+
+        // Priority 2: At clean root Home screen - require double back/ESC within 2s to exit
+        if (showExitToast) {
+          onShowToast('Exiting application...');
+          setShowExitToast(false);
+        } else {
+          setShowExitToast(true);
+          clearTimeout(timer);
+          timer = setTimeout(() => {
+            setShowExitToast(false);
+          }, 2000);
+        }
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      clearTimeout(timer);
+    };
+  }, [confirmJoinParty, isDrawerOpen, isPremiumModalOpen, isCreatePartyModalOpen, searchQuery, showExitToast, onShowToast]);
 
   // Strictly 4 categories with specific dynamic heading descriptions
   const categories: Array<{ id: 'Invited' | 'Friends' | 'Trending' | 'All'; label: string; description: string }> = [
@@ -264,7 +313,7 @@ export const HomeScreenPreview: React.FC<HomeScreenPreviewProps> = ({
 
   return (
     <div
-      className={`flex-1 flex flex-col relative select-none h-full overflow-hidden ${
+      className={`flex-1 flex flex-col relative select-none h-full min-h-[100dvh] overflow-hidden ${
         themeMode === 'light' ? 'watchy-gradient-bg-light text-slate-900' : 'bg-[#0E0E12] text-white'
       }`}
     >
@@ -293,8 +342,10 @@ export const HomeScreenPreview: React.FC<HomeScreenPreviewProps> = ({
 
       {/* 1. TOP BAR */}
       <header
-        className={`px-4 py-2 border-b flex items-center justify-between shrink-0 relative z-10 backdrop-blur-md ${
-          themeMode === 'light' ? 'bg-[#F8F5F0]/90 border-slate-200/80' : 'bg-[#12100E]/90 border-[#222234]'
+        className={`px-4 py-1.5 border-b flex items-center justify-between shrink-0 relative z-10 transition-colors ${
+          themeMode === 'light'
+            ? 'bg-white/45 backdrop-blur-md border-white/50 text-slate-900'
+            : 'bg-[#12101A]/60 backdrop-blur-md border-white/10 text-white'
         }`}
       >
         {/* LEFT: Hamburger Drawer Trigger + "WATCHY" Bold Brand Wordmark */}
@@ -566,6 +617,20 @@ export const HomeScreenPreview: React.FC<HomeScreenPreviewProps> = ({
           </div>
         )}
       </div>
+
+      {/* Floating Double-Tap Back Exit Confirmation Pill Badge */}
+      {showExitToast && (
+        <div className="absolute bottom-24 left-1/2 -translate-x-1/2 z-50 pointer-events-none transition-all duration-300 animate-in fade-in slide-in-from-bottom-2">
+          <div className={`px-4 py-2 rounded-full shadow-2xl flex items-center space-x-2 border text-xs font-semibold select-none ${
+            themeMode === 'light'
+              ? 'bg-slate-900/95 text-white border-slate-700/80 shadow-black/30'
+              : 'bg-[#181824]/95 text-white border-white/15 shadow-black/50'
+          }`}>
+            <span className="w-2 h-2 rounded-full bg-[#6C5CE7] animate-pulse" />
+            <span>Press back again to exit</span>
+          </div>
+        </div>
+      )}
 
       {/* 3. FLOATING TRANSLUCENT GLASS BOTTOM NAVIGATION BAR */}
       <WatchyBottomNav

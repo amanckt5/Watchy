@@ -1,11 +1,19 @@
 package com.watchy.ui.screens.home
 
+import android.app.Activity
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
@@ -34,6 +42,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -42,6 +51,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.zIndex
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import com.watchy.data.model.*
 import com.watchy.navigation.Screen
 import com.watchy.ui.components.WatchyBottomNavigationBar
@@ -86,6 +99,47 @@ fun HomeScreen(
     var selectedRoomForParticipants by remember { mutableStateOf<WatchPartyCardData?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
     val clipboardManager = LocalClipboardManager.current
+    val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
+
+    var showExitToast by remember { mutableStateOf(false) }
+    var backPressJob by remember { mutableStateOf<Job?>(null) }
+
+    // Priority 1: If any modal/drawer/overlay is open, back press closes that overlay
+    val hasOpenOverlay = confirmJoinRoom != null ||
+            selectedRoomForParticipants != null ||
+            uiState.isHamburgerOpen ||
+            uiState.isPremiumSheetOpen ||
+            uiState.isCreatePartySheetOpen ||
+            uiState.activePermissionRequest != null
+
+    BackHandler(enabled = hasOpenOverlay) {
+        when {
+            confirmJoinRoom != null -> confirmJoinRoom = null
+            selectedRoomForParticipants != null -> selectedRoomForParticipants = null
+            uiState.isHamburgerOpen -> viewModel.setHamburgerOpen(false)
+            uiState.isPremiumSheetOpen -> viewModel.setPremiumSheetOpen(false)
+            uiState.isCreatePartySheetOpen -> viewModel.setCreatePartySheetOpen(false)
+            uiState.activePermissionRequest != null -> viewModel.dismissPermissionDialog()
+        }
+    }
+
+    // Priority 2: When at root Home screen with no overlays open, require double back press to exit
+    BackHandler(enabled = !hasOpenOverlay) {
+        if (showExitToast) {
+            backPressJob?.cancel()
+            showExitToast = false
+            val activity = context as? Activity
+            activity?.finish()
+        } else {
+            showExitToast = true
+            backPressJob?.cancel()
+            backPressJob = coroutineScope.launch {
+                delay(2000L)
+                showExitToast = false
+            }
+        }
+    }
 
     LaunchedEffect(uiState.toastMessage) {
         uiState.toastMessage?.let { message ->
@@ -101,7 +155,8 @@ fun HomeScreen(
         // 2. Main Scaffold container (transparent so ambient background shines through)
         Scaffold(
             snackbarHost = { SnackbarHost(snackbarHostState) },
-            containerColor = Color.Transparent
+            containerColor = Color.Transparent,
+            contentWindowInsets = WindowInsets(0, 0, 0, 0)
         ) { paddingValues ->
             Box(
                 modifier = Modifier
@@ -374,6 +429,47 @@ fun HomeScreen(
                     }
                 }
 
+                // Double-Tap Back to Exit High-Contrast Floating Pill Badge
+                AnimatedVisibility(
+                    visible = showExitToast,
+                    enter = fadeIn() + slideInVertically(initialOffsetY = { it / 2 }),
+                    exit = fadeOut() + slideOutVertically(targetOffsetY = { it / 2 }),
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = 88.dp)
+                        .zIndex(100f)
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(20.dp),
+                        color = if (isDark) Color(0xFF1E1C28) else Color(0xFF181820),
+                        contentColor = Color.White,
+                        shadowElevation = 8.dp,
+                        tonalElevation = 6.dp,
+                        border = BorderStroke(1.dp, if (isDark) Color(0xFF333045) else Color(0xFF2C2C3A))
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Info,
+                                contentDescription = null,
+                                tint = WatchyPrimary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = "Press back again to exit",
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 13.sp,
+                                    color = Color.White
+                                )
+                            )
+                        }
+                    }
+                }
+
                 // Floating Glass Bottom Navigation Bar hovering directly over content
                 WatchyBottomNavigationBar(
                     currentRoute = Screen.Home.route,
@@ -553,15 +649,15 @@ fun HomeTopBar(
     onNavigateToProfile: () -> Unit
 ) {
     Surface(
-        color = MaterialTheme.colorScheme.surface,
-        tonalElevation = 2.dp,
+        color = Color.Transparent,
+        tonalElevation = 0.dp,
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .statusBarsPadding()
-                .padding(horizontal = 12.dp, vertical = 4.dp),
+                .padding(horizontal = 12.dp, top = 4.dp, bottom = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
