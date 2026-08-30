@@ -657,7 +657,7 @@ fun HomeTopBar(
             modifier = Modifier
                 .fillMaxWidth()
                 .statusBarsPadding()
-                .padding(horizontal = 12.dp, top = 4.dp, bottom = 2.dp),
+                .padding(start = 12.dp, top = 4.dp, end = 12.dp, bottom = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
