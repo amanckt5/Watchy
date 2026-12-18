@@ -172,7 +172,7 @@ fun WelcomeConsentScreen(
                     append("By continuing, you agree to Wachy's ")
                     pushLink(
                         LinkAnnotation.Clickable(
-                            tag = "TERMS",
+                            url = "terms",
                             linkInteractionListener = {
                                 activeLegalDialog = "terms"
                             }
@@ -190,7 +190,7 @@ fun WelcomeConsentScreen(
                     append(" and acknowledge our ")
                     pushLink(
                         LinkAnnotation.Clickable(
-                            tag = "PRIVACY",
+                            url = "privacy",
                             linkInteractionListener = {
                                 activeLegalDialog = "privacy"
                             }
