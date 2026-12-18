@@ -6,7 +6,7 @@ import {
   ChevronDown,
   ChevronUp,
   Copy,
-  Film,
+  Headphones,
   Info,
   Maximize2,
   MessageCircle,
@@ -18,7 +18,7 @@ import {
   PhoneOff,
   Play,
   Send,
-  Shield,
+  Settings,
   Star,
   Users,
   Volume2,
@@ -40,6 +40,12 @@ const AVATAR_GRADIENTS = [
   'from-[#2E9F7B] to-[#1D6E55]',
   'from-[#8C6BB1] to-[#5E4085]'
 ];
+
+const INACTIVE_VOICE_STATE: RoomParticipantVoiceState = {
+  isMicMuted: false,
+  isSpeaking: false,
+  audioLevel: 0
+};
 
 function avatarGradientForUser(userId: string): string {
   let hash = 0;
@@ -63,6 +69,7 @@ export interface WachyParticipantAvatarProps {
   isRoomAudioMuted: boolean;
   sizePx?: number;
   themeMode: 'dark' | 'light';
+  showVoiceIndicators?: boolean;
   /** Future-ready slot outside speaking ring boundary so decorative frames never obscure mic state */
   decorationFrameSlot?: React.ReactNode;
 }
@@ -74,38 +81,41 @@ export const WachyParticipantAvatar: React.FC<WachyParticipantAvatarProps> = ({
   isRoomAudioMuted,
   sizePx = 56,
   themeMode,
+  showVoiceIndicators = true,
   decorationFrameSlot
 }) => {
   const [imgFailed, setImgFailed] = useState(false);
   const isActivelySpeaking =
-    voiceState.isSpeaking && !voiceState.isMicMuted && !isRoomAudioMuted;
+    showVoiceIndicators && voiceState.isSpeaking && !voiceState.isMicMuted && !isRoomAudioMuted;
   const intensity = Math.min(1, Math.max(0.25, voiceState.audioLevel || 0.6));
   const ringScale = (1.06 + intensity * 0.06).toFixed(3);
   const ringColor = isCurrentUser ? '#00CEC9' : '#6C5CE7';
-  const outerSize = sizePx + 12;
+  const outerSize = showVoiceIndicators ? sizePx + 12 : sizePx + 4;
 
   return (
     <div
       className="relative inline-flex items-center justify-center shrink-0 select-none"
       style={{ width: outerSize, height: outerSize }}
     >
-      {/* Layer 1: Minimal circular speaking activity ring (instant attack, zero spikes/bars) */}
-      <div
-        aria-hidden="true"
-        className={`absolute inset-0 rounded-full pointer-events-none ${
-          isActivelySpeaking ? 'wachy-speaking-ring-active' : 'transition-colors duration-75'
-        }`}
-        style={{
-          borderWidth: isActivelySpeaking ? '2.5px' : '1px',
-          borderStyle: 'solid',
-          borderColor: isActivelySpeaking
-            ? ringColor
-            : themeMode === 'light'
-            ? 'rgba(15, 23, 42, 0.14)'
-            : 'rgba(255, 255, 255, 0.14)',
-          ['--wachy-ring-scale' as string]: ringScale
-        }}
-      />
+      {/* Layer 1: Minimal circular speaking activity ring (Hangout voice only) */}
+      {showVoiceIndicators && (
+        <div
+          aria-hidden="true"
+          className={`absolute inset-0 rounded-full pointer-events-none ${
+            isActivelySpeaking ? 'wachy-speaking-ring-active' : 'transition-colors duration-75'
+          }`}
+          style={{
+            borderWidth: isActivelySpeaking ? '2.5px' : '1px',
+            borderStyle: 'solid',
+            borderColor: isActivelySpeaking
+              ? ringColor
+              : themeMode === 'light'
+              ? 'rgba(15, 23, 42, 0.14)'
+              : 'rgba(255, 255, 255, 0.14)',
+            ['--wachy-ring-scale' as string]: ringScale
+          }}
+        />
+      )}
 
       {/* Layer 2: Future-ready decorative frame slot (null by default) */}
       {decorationFrameSlot && (
@@ -152,8 +162,8 @@ export const WachyParticipantAvatar: React.FC<WachyParticipantAvatarProps> = ({
         </div>
       )}
 
-      {/* Subtle Mic Muted Indicator */}
-      {voiceState.isMicMuted && (
+      {/* Subtle Mic Muted Indicator (Hangout voice only) */}
+      {showVoiceIndicators && voiceState.isMicMuted && (
         <div
           title="Muted"
           className={`absolute bottom-0.5 right-0.5 rounded-full flex items-center justify-center border ${
@@ -176,7 +186,7 @@ interface WachyRoomTopHeaderProps {
   canManageRoom: boolean;
   pendingRequestsCount: number;
   onCopyCode: () => void;
-  onOpenManageRoom: () => void;
+  onOpenRoomSettings: () => void;
   onOpenRoomInfo: () => void;
   onOpenParticipantsSheet: () => void;
   onRequestLeave: () => void;
@@ -188,7 +198,7 @@ export const WachyRoomTopHeader: React.FC<WachyRoomTopHeaderProps> = ({
   canManageRoom,
   pendingRequestsCount,
   onCopyCode,
-  onOpenManageRoom,
+  onOpenRoomSettings,
   onOpenRoomInfo,
   onOpenParticipantsSheet,
   onRequestLeave
@@ -237,25 +247,6 @@ export const WachyRoomTopHeader: React.FC<WachyRoomTopHeaderProps> = ({
       </div>
 
       <div className="flex items-center shrink-0">
-        {canManageRoom && (
-          <button
-            type="button"
-            onClick={onOpenManageRoom}
-            className={`relative min-w-[40px] min-h-[40px] rounded-xl flex items-center justify-center cursor-pointer transition ${
-              themeMode === 'light' ? 'hover:bg-slate-100' : 'hover:bg-white/10'
-            }`}
-            title="Manage Room"
-            aria-label="Manage Room"
-          >
-            <Shield className="w-4 h-4 text-[#6C5CE7]" />
-            {pendingRequestsCount > 0 && (
-              <span className="absolute top-1 right-1 w-4 h-4 rounded-full bg-rose-500 text-white text-[9px] font-bold flex items-center justify-center">
-                {pendingRequestsCount}
-              </span>
-            )}
-          </button>
-        )}
-
         <button
           type="button"
           onClick={onOpenRoomInfo}
@@ -282,6 +273,23 @@ export const WachyRoomTopHeader: React.FC<WachyRoomTopHeaderProps> = ({
             {room.participants.length}
           </span>
         </button>
+
+        <button
+          type="button"
+          onClick={onOpenRoomSettings}
+          className={`relative min-w-[40px] min-h-[40px] rounded-xl flex items-center justify-center cursor-pointer transition ${
+            themeMode === 'light' ? 'hover:bg-slate-100 text-slate-700' : 'hover:bg-white/10 text-slate-200'
+          }`}
+          title="Room Settings"
+          aria-label="Room Settings"
+        >
+          <Settings className="w-4 h-4 text-[#6C5CE7]" />
+          {canManageRoom && pendingRequestsCount > 0 && (
+            <span className="absolute top-1 right-1 w-4 h-4 rounded-full bg-rose-500 text-white text-[9px] font-bold flex items-center justify-center">
+              {pendingRequestsCount}
+            </span>
+          )}
+        </button>
       </div>
     </header>
   );
@@ -290,56 +298,104 @@ export const WachyRoomTopHeader: React.FC<WachyRoomTopHeaderProps> = ({
 interface HangoutRoomViewProps {
   themeMode: 'dark' | 'light';
   room: WachyRoom;
+  currentUserId: string;
+  voiceStatesByUserId: Record<string, RoomParticipantVoiceState>;
+  isVoiceAudioMuted: boolean;
   chatMessages: RoomChatMessage[];
-  canManageVideo: boolean;
-  onSelectVideoSource: () => void;
+  onWaveParticipant: (participant: RoomParticipant) => void;
   onOpenParticipantsSheet: () => void;
 }
 
 export const HangoutRoomView: React.FC<HangoutRoomViewProps> = ({
   themeMode,
   room,
+  currentUserId,
+  voiceStatesByUserId,
+  isVoiceAudioMuted,
   chatMessages,
-  canManageVideo,
-  onSelectVideoSource,
+  onWaveParticipant,
   onOpenParticipantsSheet
 }) => {
+  const isVoiceEnabled = room.isVoiceEnabled !== false;
+  const orderedParticipants = [...room.participants].sort((a, b) => {
+    if (a.userId === currentUserId) return -1;
+    if (b.userId === currentUserId) return 1;
+    if (a.isOwner !== b.isOwner) return a.isOwner ? -1 : 1;
+    return 0;
+  });
+  const visibleStageMembers = orderedParticipants.slice(0, 16);
+
   return (
     <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
-      {/* Compact Hangout Header Bar (Users list stays in top-bar People sheet) */}
+      {/* Primary Hangout Voice & Lounge Stage (Zero Video UI) */}
       <div
-        className={`px-4 py-2.5 border-b flex items-center justify-between gap-2 shrink-0 ${
+        className={`px-3.5 py-3 border-b shrink-0 space-y-2.5 ${
           themeMode === 'light'
-            ? 'bg-slate-50/80 border-slate-200'
+            ? 'bg-slate-50/90 border-slate-200'
             : 'bg-[#151423] border-white/10'
         }`}
       >
-        <button
-          type="button"
-          onClick={onOpenParticipantsSheet}
-          className="min-w-0 text-left cursor-pointer"
-        >
-          <div className="text-xs font-bold leading-tight">Hangout Chat</div>
-          <div className="text-[11px] text-slate-400 truncate">
-            {room.participants.length <= 1
-              ? 'Waiting for friends · Tap top-right icon to view members'
-              : `${room.participants.length} people hanging out · Tap People icon to view`}
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center space-x-2 min-w-0">
+            <div className="w-7 h-7 rounded-lg bg-[#6C5CE7]/15 text-[#6C5CE7] flex items-center justify-center shrink-0">
+              <Headphones className="w-4 h-4" />
+            </div>
+            <div className="min-w-0">
+              <div className="text-xs font-bold leading-tight">Voice Lounge</div>
+              <div className="text-[11px] text-slate-400 truncate">
+                {!isVoiceEnabled
+                  ? 'Voice disabled by host · Text hangout'
+                  : room.participants.length <= 1
+                  ? 'Waiting for friends · Tap below to chat'
+                  : `${room.participants.length} hanging out · Tap someone to wave`}
+              </div>
+            </div>
           </div>
-        </button>
 
-        {canManageVideo && (
           <button
             type="button"
-            onClick={onSelectVideoSource}
-            className="px-3 py-1.5 rounded-xl bg-[#6C5CE7] hover:bg-[#5849DF] text-white text-xs font-bold inline-flex items-center space-x-1.5 whitespace-nowrap shrink-0 cursor-pointer transition active:scale-95"
+            onClick={onOpenParticipantsSheet}
+            className={`px-2.5 py-1 rounded-lg border text-[11px] font-semibold shrink-0 cursor-pointer transition ${
+              themeMode === 'light'
+                ? 'bg-white border-slate-200 text-slate-700 hover:bg-slate-100'
+                : 'bg-white/5 border-white/15 text-slate-200 hover:bg-white/10'
+            }`}
           >
-            <Film className="w-3.5 h-3.5" />
-            <span>Watch Video</span>
+            All ({room.participants.length})
           </button>
-        )}
+        </div>
+
+        <div className="flex items-center space-x-3 overflow-x-auto no-scrollbar pb-0.5">
+          {visibleStageMembers.map((member) => {
+            const isSelf = member.userId === currentUserId;
+            const vState = voiceStatesByUserId[member.userId] || INACTIVE_VOICE_STATE;
+            return (
+              <button
+                key={`hangout_stage_${member.userId}`}
+                type="button"
+                onClick={() => (!isSelf ? onWaveParticipant(member) : onOpenParticipantsSheet())}
+                className="flex flex-col items-center shrink-0 w-14 cursor-pointer group"
+                title={!isSelf ? `Tap to wave to ${member.displayName}` : 'You'}
+              >
+                <WachyParticipantAvatar
+                  participant={member}
+                  voiceState={vState}
+                  isCurrentUser={isSelf}
+                  isRoomAudioMuted={isVoiceAudioMuted}
+                  sizePx={46}
+                  themeMode={themeMode}
+                  showVoiceIndicators={isVoiceEnabled}
+                />
+                <span className="text-[10px] font-semibold truncate w-full text-center mt-1">
+                  {isSelf ? 'You' : member.displayName.split(' ')[0]}
+                </span>
+              </button>
+            );
+          })}
+        </div>
       </div>
 
-      {/* Main Room Chat Feed */}
+      {/* Main Group Chat Feed */}
       <div className="flex-1 overflow-y-auto custom-scrollbar px-4 py-3 space-y-2.5">
         {chatMessages.length === 0 ? (
           <div className="h-full flex items-center justify-center py-12">
@@ -366,8 +422,7 @@ interface WatchPartyRoomViewProps {
   themeMode: 'dark' | 'light';
   room: WachyRoom;
   currentUserId: string;
-  voiceStatesByUserId: Record<string, RoomParticipantVoiceState>;
-  isRoomAudioMuted: boolean;
+  isVideoSoundMuted: boolean;
   isMockPlaying: boolean;
   mockProgressFraction: number;
   isVideoFullscreen: boolean;
@@ -378,9 +433,12 @@ interface WatchPartyRoomViewProps {
   onChatDraftChange: (v: string) => void;
   onSendChat: () => void;
   canManageVideo: boolean;
+  canControlPlayback: boolean;
+  canSendChat: boolean;
+  onPlaybackRestricted: () => void;
   onToggleMockPlayPause: () => void;
   onSeekMockProgress: (value: number) => void;
-  onToggleRoomAudio: () => void;
+  onToggleVideoSound: () => void;
   onSetVideoFullscreen: (next: boolean) => void;
   onToggleNoDisturbance: () => void;
   onToggleChatPanel: () => void;
@@ -393,8 +451,7 @@ export const WatchPartyRoomView: React.FC<WatchPartyRoomViewProps> = ({
   themeMode,
   room,
   currentUserId,
-  voiceStatesByUserId,
-  isRoomAudioMuted,
+  isVideoSoundMuted,
   isMockPlaying,
   mockProgressFraction,
   isVideoFullscreen,
@@ -405,9 +462,12 @@ export const WatchPartyRoomView: React.FC<WatchPartyRoomViewProps> = ({
   onChatDraftChange,
   onSendChat,
   canManageVideo,
+  canControlPlayback,
+  canSendChat,
+  onPlaybackRestricted,
   onToggleMockPlayPause,
   onSeekMockProgress,
-  onToggleRoomAudio,
+  onToggleVideoSound,
   onSetVideoFullscreen,
   onToggleNoDisturbance,
   onToggleChatPanel,
@@ -518,7 +578,7 @@ export const WatchPartyRoomView: React.FC<WatchPartyRoomViewProps> = ({
           </div>
         </div>
 
-        {/* Non-Intrusive Fullscreen Overlay Chat (No solid cards; hidden by No Disturbance) */}
+        {/* Non-Intrusive Fullscreen Overlay Chat (Hidden by No Disturbance) */}
         {isVideoFullscreen && !isNoDisturbance && recentOverlayMessages.length > 0 && (
           <div
             className={`absolute left-3.5 z-25 max-w-[66%] space-y-1 pointer-events-none transition-all ${
@@ -598,7 +658,7 @@ export const WatchPartyRoomView: React.FC<WatchPartyRoomViewProps> = ({
                       <span>No Disturbance</span>
                     </button>
 
-                    {!isNoDisturbance && (
+                    {!isNoDisturbance && canSendChat && (
                       <button
                         type="button"
                         onClick={() => setIsQuickReplyOpen((v) => !v)}
@@ -630,17 +690,29 @@ export const WatchPartyRoomView: React.FC<WatchPartyRoomViewProps> = ({
             <div className="flex justify-center">
               <button
                 type="button"
-                onClick={onToggleMockPlayPause}
-                className="w-12 h-12 rounded-full bg-[#6C5CE7]/90 hover:bg-[#5849DF] text-white flex items-center justify-center shadow-lg cursor-pointer transition active:scale-95"
-                title={isMockPlaying ? 'Pause' : 'Play'}
+                onClick={() =>
+                  canControlPlayback ? onToggleMockPlayPause() : onPlaybackRestricted()
+                }
+                className={`w-12 h-12 rounded-full text-white flex items-center justify-center shadow-lg cursor-pointer transition active:scale-95 ${
+                  canControlPlayback
+                    ? 'bg-[#6C5CE7]/90 hover:bg-[#5849DF]'
+                    : 'bg-white/20 hover:bg-white/30'
+                }`}
+                title={
+                  canControlPlayback
+                    ? isMockPlaying
+                      ? 'Pause'
+                      : 'Play'
+                    : 'Host controls playback'
+                }
               >
                 {isMockPlaying ? <Pause className="w-5 h-5" /> : <Play className="w-5 h-5 ml-0.5" />}
               </button>
             </div>
 
-            {/* Bottom Seek Bar + Quick Reply in Fullscreen + Audio */}
+            {/* Bottom Seek Bar + Quick Reply in Fullscreen + Video Sound */}
             <div className="space-y-1.5">
-              {isVideoFullscreen && isQuickReplyOpen && !isNoDisturbance && (
+              {isVideoFullscreen && isQuickReplyOpen && !isNoDisturbance && canSendChat && (
                 <div className="max-w-[75%] flex items-center space-x-1.5 bg-black/60 border border-white/15 rounded-full px-3 py-1">
                   <input
                     type="text"
@@ -676,19 +748,27 @@ export const WatchPartyRoomView: React.FC<WatchPartyRoomViewProps> = ({
                 min={0}
                 max={1000}
                 value={Math.round(mockProgressFraction * 1000)}
-                onChange={(e) => onSeekMockProgress(Number(e.target.value) / 1000)}
+                onChange={(e) => {
+                  if (!canControlPlayback) {
+                    onPlaybackRestricted();
+                    return;
+                  }
+                  onSeekMockProgress(Number(e.target.value) / 1000);
+                }}
                 aria-label="Mock playback progress"
                 className="w-full h-1.5 accent-[#6C5CE7] cursor-pointer"
               />
               <div className="flex items-center justify-between text-[10px] font-mono text-white/85">
-                <span>{elapsedLabel} / 2:49:00 · Live Sync</span>
+                <span>
+                  {elapsedLabel} / 2:49:00 · Live Sync{!canControlPlayback ? ' (Host)' : ''}
+                </span>
                 <button
                   type="button"
-                  onClick={onToggleRoomAudio}
+                  onClick={onToggleVideoSound}
                   className="p-1 rounded hover:bg-white/15 cursor-pointer"
-                  title={isRoomAudioMuted ? 'Unmute Audio' : 'Mute Audio'}
+                  title={isVideoSoundMuted ? 'Unmute Video' : 'Mute Video'}
                 >
-                  {isRoomAudioMuted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
+                  {isVideoSoundMuted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
                 </button>
               </div>
             </div>
@@ -698,7 +778,7 @@ export const WatchPartyRoomView: React.FC<WatchPartyRoomViewProps> = ({
 
       {!isVideoFullscreen && (
         <>
-          {/* 2. Compact Participant Strip with Minimal Circular Speaking Rings */}
+          {/* 2. Clean Compact Participant Strip (Zero mic/speaking rings in Watch Party) */}
           <div
             className={`px-3 py-2 border-b flex items-center space-x-2.5 overflow-x-auto no-scrollbar shrink-0 ${
               themeMode === 'light' ? 'bg-white border-slate-200' : 'bg-[#12101A] border-white/10'
@@ -706,11 +786,6 @@ export const WatchPartyRoomView: React.FC<WatchPartyRoomViewProps> = ({
           >
             {orderedParticipants.slice(0, 12).map((member) => {
               const isSelf = member.userId === currentUserId;
-              const vState = voiceStatesByUserId[member.userId] || {
-                isMicMuted: true,
-                isSpeaking: false,
-                audioLevel: 0
-              };
               return (
                 <button
                   key={`strip_${member.userId}`}
@@ -721,11 +796,12 @@ export const WatchPartyRoomView: React.FC<WatchPartyRoomViewProps> = ({
                 >
                   <WachyParticipantAvatar
                     participant={member}
-                    voiceState={vState}
+                    voiceState={INACTIVE_VOICE_STATE}
                     isCurrentUser={isSelf}
-                    isRoomAudioMuted={isRoomAudioMuted}
+                    isRoomAudioMuted={false}
                     sizePx={40}
                     themeMode={themeMode}
+                    showVoiceIndicators={false}
                   />
                   <span className="text-[10px] font-medium truncate w-full text-center mt-0.5">
                     {isSelf ? 'You' : member.displayName.split(' ')[0]}
@@ -748,7 +824,7 @@ export const WatchPartyRoomView: React.FC<WatchPartyRoomViewProps> = ({
             </button>
           </div>
 
-          {/* 3. Secondary Collapsible / Expandable Communal Room Chat Panel */}
+          {/* 3. Secondary Collapsible / Expandable Group Text Chat Panel */}
           <button
             type="button"
             onClick={onToggleChatPanel}
@@ -881,15 +957,19 @@ export const CommunalRoomChatLine: React.FC<CommunalRoomChatLineProps> = ({
 
 interface WachyRoomBottomBarProps {
   themeMode: 'dark' | 'light';
+  isHangout: boolean;
+  isVoiceEnabled: boolean;
+  canUseMic: boolean;
+  canSendChat: boolean;
   chatDraft: string;
   onChatDraftChange: (v: string) => void;
   onSendChat: () => void;
   showComposer: boolean;
   isMicMuted: boolean;
-  isRoomAudioMuted: boolean;
+  isVoiceAudioMuted: boolean;
   isChatVisible: boolean;
   onToggleMic: () => void;
-  onToggleRoomAudio: () => void;
+  onToggleVoiceAudio: () => void;
   onToggleChat: () => void;
   onOpenRoomInfo: () => void;
   onRequestLeave: () => void;
@@ -897,15 +977,19 @@ interface WachyRoomBottomBarProps {
 
 export const WachyRoomBottomBar: React.FC<WachyRoomBottomBarProps> = ({
   themeMode,
+  isHangout,
+  isVoiceEnabled,
+  canUseMic,
+  canSendChat,
   chatDraft,
   onChatDraftChange,
   onSendChat,
   showComposer,
   isMicMuted,
-  isRoomAudioMuted,
+  isVoiceAudioMuted,
   isChatVisible,
   onToggleMic,
-  onToggleRoomAudio,
+  onToggleVoiceAudio,
   onToggleChat,
   onOpenRoomInfo,
   onRequestLeave
@@ -921,14 +1005,17 @@ export const WachyRoomBottomBar: React.FC<WachyRoomBottomBarProps> = ({
           <input
             type="text"
             value={chatDraft}
+            disabled={!canSendChat}
             onChange={(e) => onChatDraftChange(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === 'Enter' && chatDraft.trim()) {
+              if (e.key === 'Enter' && canSendChat && chatDraft.trim()) {
                 onSendChat();
               }
             }}
-            placeholder="Message everyone in room..."
+            placeholder={canSendChat ? 'Message everyone in room...' : 'Group chat is turned off by host'}
             className={`flex-1 h-10 px-3.5 rounded-full border text-xs outline-none ${
+              !canSendChat ? 'opacity-60 cursor-not-allowed' : ''
+            } ${
               themeMode === 'light'
                 ? 'bg-slate-50 border-slate-200 focus:border-[#6C5CE7]'
                 : 'bg-[#1A1A28] border-[#2A2A40] focus:border-[#6C5CE7]'
@@ -936,10 +1023,10 @@ export const WachyRoomBottomBar: React.FC<WachyRoomBottomBarProps> = ({
           />
           <button
             type="button"
-            disabled={!chatDraft.trim()}
+            disabled={!canSendChat || !chatDraft.trim()}
             onClick={onSendChat}
             className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 transition ${
-              chatDraft.trim()
+              canSendChat && chatDraft.trim()
                 ? 'bg-[#6C5CE7] text-white cursor-pointer'
                 : 'bg-slate-500/20 text-slate-400 cursor-not-allowed'
             }`}
@@ -950,33 +1037,52 @@ export const WachyRoomBottomBar: React.FC<WachyRoomBottomBarProps> = ({
         </div>
       )}
 
-      {/* Room Control Dock */}
+      {/* Room Control Dock: Mic & Voice Audio appear ONLY in Hangout Rooms */}
       <div className="px-2 py-1.5 flex items-center justify-around">
-        <button
-          type="button"
-          onClick={onToggleMic}
-          className={`min-w-[48px] min-h-[44px] px-1.5 rounded-xl flex flex-col items-center justify-center cursor-pointer transition ${
-            isMicMuted ? 'text-rose-500' : 'text-emerald-500'
-          }`}
-        >
-          {isMicMuted ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
-          <span className="text-[10px] font-semibold mt-0.5 whitespace-nowrap">
-            {isMicMuted ? 'Mic Off' : 'Mic On'}
-          </span>
-        </button>
+        {isHangout && (
+          <>
+            <button
+              type="button"
+              onClick={onToggleMic}
+              className={`min-w-[48px] min-h-[44px] px-1.5 rounded-xl flex flex-col items-center justify-center cursor-pointer transition ${
+                !canUseMic
+                  ? 'text-slate-400'
+                  : isMicMuted
+                  ? 'text-rose-500'
+                  : 'text-emerald-500'
+              }`}
+            >
+              {isMicMuted || !canUseMic ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
+              <span className="text-[10px] font-semibold mt-0.5 whitespace-nowrap">
+                {!canUseMic ? 'Mic Locked' : isMicMuted ? 'Mic Off' : 'Mic On'}
+              </span>
+            </button>
 
-        <button
-          type="button"
-          onClick={onToggleRoomAudio}
-          className={`min-w-[48px] min-h-[44px] px-1.5 rounded-xl flex flex-col items-center justify-center cursor-pointer transition ${
-            isRoomAudioMuted ? 'text-slate-400' : themeMode === 'light' ? 'text-slate-700' : 'text-slate-200'
-          }`}
-        >
-          {isRoomAudioMuted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
-          <span className="text-[10px] font-medium mt-0.5 whitespace-nowrap">
-            {isRoomAudioMuted ? 'Audio Off' : 'Audio'}
-          </span>
-        </button>
+            <button
+              type="button"
+              onClick={onToggleVoiceAudio}
+              disabled={!isVoiceEnabled}
+              className={`min-w-[48px] min-h-[44px] px-1.5 rounded-xl flex flex-col items-center justify-center transition ${
+                !isVoiceEnabled
+                  ? 'text-slate-500 opacity-55 cursor-not-allowed'
+                  : isVoiceAudioMuted
+                  ? 'text-slate-400 cursor-pointer'
+                  : themeMode === 'light'
+                  ? 'text-slate-700 cursor-pointer'
+                  : 'text-slate-200 cursor-pointer'
+              }`}
+            >
+              {isVoiceAudioMuted || !isVoiceEnabled ? (
+                <VolumeX className="w-4 h-4" />
+              ) : (
+                <Volume2 className="w-4 h-4" />
+              )}
+              <span className="text-[10px] font-medium mt-0.5 whitespace-nowrap">
+                {!isVoiceEnabled ? 'Voice Off' : isVoiceAudioMuted ? 'Audio Off' : 'Audio'}
+              </span>
+            </button>
+          </>
+        )}
 
         <button
           type="button"
@@ -1018,7 +1124,7 @@ interface RoomParticipantsModalProps {
   room: WachyRoom;
   currentUserId: string;
   voiceStatesByUserId: Record<string, RoomParticipantVoiceState>;
-  isRoomAudioMuted: boolean;
+  isVoiceAudioMuted: boolean;
   onWaveParticipant: (participant: RoomParticipant) => void;
   onClose: () => void;
 }
@@ -1028,10 +1134,12 @@ export const RoomParticipantsModal: React.FC<RoomParticipantsModalProps> = ({
   room,
   currentUserId,
   voiceStatesByUserId,
-  isRoomAudioMuted,
+  isVoiceAudioMuted,
   onWaveParticipant,
   onClose
 }) => {
+  const showVoice = room.roomType === 'HANGOUT' && room.isVoiceEnabled !== false;
+
   return (
     <div className="absolute inset-0 bg-black/75 backdrop-blur-xs z-50 flex items-end justify-center">
       <div
@@ -1061,12 +1169,11 @@ export const RoomParticipantsModal: React.FC<RoomParticipantsModalProps> = ({
           {room.participants.map((member) => {
             const isSelf = member.userId === currentUserId;
             const isAdmin = room.admins.some((a) => a.userId === member.userId);
-            const vState = voiceStatesByUserId[member.userId] || {
-              isMicMuted: true,
-              isSpeaking: false,
-              audioLevel: 0
-            };
-            const isSpeakingNow = vState.isSpeaking && !vState.isMicMuted && !isRoomAudioMuted;
+            const vState = showVoice
+              ? voiceStatesByUserId[member.userId] || INACTIVE_VOICE_STATE
+              : INACTIVE_VOICE_STATE;
+            const isSpeakingNow =
+              showVoice && vState.isSpeaking && !vState.isMicMuted && !isVoiceAudioMuted;
 
             return (
               <div
@@ -1080,9 +1187,10 @@ export const RoomParticipantsModal: React.FC<RoomParticipantsModalProps> = ({
                     participant={member}
                     voiceState={vState}
                     isCurrentUser={isSelf}
-                    isRoomAudioMuted={isRoomAudioMuted}
+                    isRoomAudioMuted={isVoiceAudioMuted}
                     sizePx={38}
                     themeMode={themeMode}
+                    showVoiceIndicators={showVoice}
                   />
                   <div className="min-w-0">
                     <div className="text-xs font-semibold truncate">
@@ -1091,7 +1199,7 @@ export const RoomParticipantsModal: React.FC<RoomParticipantsModalProps> = ({
                     <div className="text-[10px] text-slate-400 truncate">
                       @{member.username}
                       {member.isOwner ? ' · Host' : isAdmin ? ' · Admin' : ''}
-                      {isSpeakingNow ? ' · Speaking' : vState.isMicMuted ? ' · Muted' : ''}
+                      {showVoice ? (isSpeakingNow ? ' · Speaking' : vState.isMicMuted ? ' · Muted' : '') : ''}
                     </div>
                   </div>
                 </div>
@@ -1172,7 +1280,7 @@ export const RoomInfoModal: React.FC<RoomInfoModalProps> = ({
             <span className="text-slate-400">People Inside</span>
             <span className="font-semibold">{room.participants.length}</span>
           </div>
-          {room.videoSource && (
+          {room.roomType === 'WATCH_PARTY' && room.videoSource && (
             <div className="flex justify-between gap-2">
               <span className="text-slate-400 shrink-0">Video Source</span>
               <span className="font-semibold truncate text-right">

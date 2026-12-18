@@ -119,7 +119,7 @@ data class RoomParticipant(
 )
 
 /**
- * UI-preview mock voice state for a participant inside an active room.
+ * UI-preview mock voice state for a participant inside an active Hangout room.
  * Speaking ring animations activate ONLY when [isSpeaking] is true and [isMicMuted] is false.
  */
 data class RoomParticipantVoiceState(
@@ -155,6 +155,11 @@ data class WachyRoom(
     val hasFriendInside: Boolean = false,
     val isTrending: Boolean = false,
     val category: String = "All",
+    val allowHostOnlyPlayback: Boolean = true,
+    val allowVideoQueue: Boolean = true,
+    val allowGroupChat: Boolean = true,
+    val allowParticipantMic: Boolean = true,
+    val isVoiceEnabled: Boolean = true,
     val createdAtMs: Long = System.currentTimeMillis()
 ) {
     fun isOwner(userId: String): Boolean = ownerId == userId
@@ -166,7 +171,20 @@ data class WachyRoom(
         isOwner(userId) || admins.any { it.userId == userId && it.permissions.canInviteUsers }
 
     fun canManageVideo(userId: String): Boolean =
-        isOwner(userId) || admins.any { it.userId == userId && it.permissions.canManageVideo }
+        roomType == RoomType.WATCH_PARTY &&
+            (isOwner(userId) || admins.any { it.userId == userId && it.permissions.canManageVideo })
+
+    fun canControlPlayback(userId: String): Boolean =
+        roomType == RoomType.WATCH_PARTY &&
+            (!allowHostOnlyPlayback || canManageVideo(userId))
+
+    fun canUseMicrophone(userId: String): Boolean =
+        roomType == RoomType.HANGOUT &&
+            isVoiceEnabled &&
+            (isOwner(userId) || allowParticipantMic)
+
+    fun canSendGroupChat(userId: String): Boolean =
+        allowGroupChat || isOwner(userId) || admins.any { it.userId == userId }
 }
 
 sealed class VideoLinkValidationResult {

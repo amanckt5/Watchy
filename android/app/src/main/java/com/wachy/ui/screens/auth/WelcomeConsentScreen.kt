@@ -170,37 +170,41 @@ fun WelcomeConsentScreen(
                 // Interactive Legal Consent Text using modern LinkAnnotation
                 val consentString = buildAnnotatedString {
                     append("By continuing, you agree to Wachy's ")
-                    append(
-                        AnnotatedString(
-                            text = "Terms of Service",
-                            spanStyle = SpanStyle(
-                                color = colorScheme.primary,
-                                fontWeight = FontWeight.SemiBold
-                            ),
-                            link = LinkAnnotation.Clickable(
-                                tag = "TERMS",
-                                linkInteractionListener = {
-                                    activeLegalDialog = "terms"
-                                }
-                            )
+                    pushLink(
+                        LinkAnnotation.Clickable(
+                            tag = "TERMS",
+                            linkInteractionListener = {
+                                activeLegalDialog = "terms"
+                            }
                         )
                     )
+                    withStyle(
+                        SpanStyle(
+                            color = colorScheme.primary,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    ) {
+                        append("Terms of Service")
+                    }
+                    pop()
                     append(" and acknowledge our ")
-                    append(
-                        AnnotatedString(
-                            text = "Privacy Policy",
-                            spanStyle = SpanStyle(
-                                color = colorScheme.primary,
-                                fontWeight = FontWeight.SemiBold
-                            ),
-                            link = LinkAnnotation.Clickable(
-                                tag = "PRIVACY",
-                                linkInteractionListener = {
-                                    activeLegalDialog = "privacy"
-                                }
-                            )
+                    pushLink(
+                        LinkAnnotation.Clickable(
+                            tag = "PRIVACY",
+                            linkInteractionListener = {
+                                activeLegalDialog = "privacy"
+                            }
                         )
                     )
+                    withStyle(
+                        SpanStyle(
+                            color = colorScheme.primary,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    ) {
+                        append("Privacy Policy")
+                    }
+                    pop()
                     append(".")
                 }
 

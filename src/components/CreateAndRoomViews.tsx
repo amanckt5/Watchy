@@ -20,7 +20,9 @@ import {
   Trash2,
   UserPlus,
   ChevronDown,
-  ChevronUp
+  ChevronUp,
+  Settings,
+  ArrowLeftRight
 } from 'lucide-react';
 import {
   PrivateJoinRequest,
@@ -35,8 +37,11 @@ import {
 } from '../types/room';
 import {
   canUserApproveRequests,
+  canUserControlPlayback,
   canUserInvite,
   canUserManageVideo,
+  canUserSendGroupChat,
+  canUserUseMicrophone,
   DIRECTORY_PEERS,
   FUTURE_VIDEO_SOURCES,
   isRoomOwner,
@@ -234,7 +239,7 @@ export const CreateRoomScreen: React.FC<CreateRoomScreenProps> = ({
             <div className="space-y-0.5">
               <div className="text-xs font-bold">Hangout Mode Ready</div>
               <p className="text-[11px] text-slate-400 leading-snug">
-                No video link needed. Start talking and chatting right away, or pick a video inside anytime.
+                No video link needed. Start talking and chatting right away, or switch to Watch Party anytime in Room Settings.
               </p>
             </div>
           </div>
@@ -553,6 +558,29 @@ interface RoomScreenProps {
   onShowToast: (msg: string) => void;
   onSendChatMessage: (roomId: string, text: string) => void;
   onTransitionVideoSource: (roomId: string, rawUrl: string) => { ok: true } | { ok: false; error: string };
+  onConvertRoomType: (
+    roomId: string,
+    targetRoomType: RoomType,
+    rawVideoUrl?: string
+  ) => { ok: true } | { ok: false; error: string };
+  onUpdateRoomPrivacy: (
+    roomId: string,
+    privacy: RoomPrivacyOption,
+    numericPassword?: string
+  ) => { ok: true } | { ok: false; error: string };
+  onUpdateRoomSettings: (
+    roomId: string,
+    patch: Partial<
+      Pick<
+        WachyRoom,
+        | 'allowHostOnlyPlayback'
+        | 'allowVideoQueue'
+        | 'allowGroupChat'
+        | 'allowParticipantMic'
+        | 'isVoiceEnabled'
+      >
+    >
+  ) => void;
   onApproveRequest: (requestId: string) => void;
   onRejectRequest: (requestId: string) => void;
   onSimulateJoinRequest: (roomId: string) => void;
@@ -577,6 +605,9 @@ export const RoomScreen: React.FC<RoomScreenProps> = ({
   onShowToast,
   onSendChatMessage,
   onTransitionVideoSource,
+  onConvertRoomType,
+  onUpdateRoomPrivacy,
+  onUpdateRoomSettings,
   onApproveRequest,
   onRejectRequest,
   onSimulateJoinRequest,
@@ -587,15 +618,16 @@ export const RoomScreen: React.FC<RoomScreenProps> = ({
   onLeaveRoom,
   onInteractWithParticipant
 }) => {
-  // Silent Join: Mic ALWAYS muted on entry; permission requested JIT on Unmute click only
+  // Hangout-only voice states (reset & released immediately in Watch Party)
   const [isMicMuted, setIsMicMuted] = useState(true);
   const [pendingUnmute, setPendingUnmute] = useState(false);
-  const [isRoomAudioMuted, setIsRoomAudioMuted] = useState(false);
-
-  // Always-on low-latency voice activity & cinema playback states
+  const [isVoiceAudioMuted, setIsVoiceAudioMuted] = useState(false);
   const [voiceTick, setVoiceTick] = useState(0);
-  const [isMockPlaying, setIsMockPlaying] = useState(true);
+
+  // Watch-Party-only cinema states (stopped & released immediately in Hangout)
+  const [isMockPlaying, setIsMockPlaying] = useState(false);
   const [mockProgressFraction, setMockProgressFraction] = useState(0.18);
+  const [isVideoSoundMuted, setIsVideoSoundMuted] = useState(false);
   const [isVideoFullscreen, setIsVideoFullscreen] = useState(false);
   const [isNoDisturbance, setIsNoDisturbance] = useState(false);
   const [isChatPanelOpen, setIsChatPanelOpen] = useState(true);
@@ -603,30 +635,57 @@ export const RoomScreen: React.FC<RoomScreenProps> = ({
   const [chatDraft, setChatDraft] = useState('');
   const [isVideoPickerOpen, setIsVideoPickerOpen] = useState(false);
   const [videoPickerUrl, setVideoPickerUrl] = useState('');
-  const [isManageModalOpen, setIsManageModalOpen] = useState(false);
+  const [isSettingsModalOpen, setIsSettingsModalOpen] = useState(false);
   const [isParticipantsModalOpen, setIsParticipantsModalOpen] = useState(false);
   const [isRoomInfoModalOpen, setIsRoomInfoModalOpen] = useState(false);
+  const [isChangeTypeModalOpen, setIsChangeTypeModalOpen] = useState(false);
+  const [convertVideoUrl, setConvertVideoUrl] = useState('');
+  const [convertError, setConvertError] = useState<string | null>(null);
+  const [isConvertingType, setIsConvertingType] = useState(false);
+  const [isPrivacyPinModalOpen, setIsPrivacyPinModalOpen] = useState(false);
+  const [privacyPinDraft, setPrivacyPinDraft] = useState('');
+  const [privacyPinError, setPrivacyPinError] = useState<string | null>(null);
   const [isLeaveConfirmOpen, setIsLeaveConfirmOpen] = useState(false);
   const [isDestroyConfirmOpen, setIsDestroyConfirmOpen] = useState(false);
 
-  useEffect(() => {
-    setIsMicMuted(true);
-    setPendingUnmute(false);
-    setIsRoomAudioMuted(false);
-    setIsVideoFullscreen(false);
-    setIsNoDisturbance(false);
-    setIsChatPanelOpen(true);
-    setIsMockPlaying(true);
-    setMockProgressFraction(0.18);
-  }, [room?.internalId]);
+  const activeRoomType = room?.roomType;
 
+  // Release incompatible resources whenever roomType transitions or room changes
   useEffect(() => {
+    if (activeRoomType === 'WATCH_PARTY') {
+      setIsMicMuted(true);
+      setPendingUnmute(false);
+      setIsVoiceAudioMuted(false);
+      setVoiceTick(0);
+      setIsMockPlaying(true);
+      setIsChatPanelOpen(true);
+    } else if (activeRoomType === 'HANGOUT') {
+      setIsMockPlaying(false);
+      setMockProgressFraction(0);
+      setIsVideoSoundMuted(false);
+      setIsVideoFullscreen(false);
+      setIsNoDisturbance(false);
+      setIsVideoPickerOpen(false);
+    } else {
+      setIsMicMuted(true);
+      setPendingUnmute(false);
+      setIsMockPlaying(false);
+      setIsVideoFullscreen(false);
+    }
+  }, [room?.internalId, activeRoomType]);
+
+  // Scope voice indicator ticker exclusively to active Hangout Rooms with voice enabled
+  const isHangoutVoiceActive =
+    room?.roomType === 'HANGOUT' && room.isVoiceEnabled !== false;
+  useEffect(() => {
+    if (!isHangoutVoiceActive) return;
     const id = window.setInterval(() => {
       setVoiceTick((t) => (t + 1) % 1000);
     }, 420);
     return () => window.clearInterval(id);
-  }, [room?.internalId]);
+  }, [room?.internalId, isHangoutVoiceActive]);
 
+  // Scope video timeline ticker exclusively to active Watch Party Rooms while playing
   useEffect(() => {
     if (!room || room.roomType !== 'WATCH_PARTY' || !isMockPlaying) return;
     const id = window.setInterval(() => {
@@ -635,35 +694,54 @@ export const RoomScreen: React.FC<RoomScreenProps> = ({
     return () => window.clearInterval(id);
   }, [room?.internalId, room?.roomType, isMockPlaying]);
 
+  const canUseMic = room ? canUserUseMicrophone(room, currentUserId) : false;
+
+  // Enforce mic lock when host restricts mics or disables Hangout voice
+  useEffect(() => {
+    if (!canUseMic && !isMicMuted) {
+      setIsMicMuted(true);
+    }
+  }, [canUseMic, isMicMuted]);
+
   useEffect(() => {
     if (pendingUnmute) {
-      if (grantedPermissions.has('microphone')) {
+      if (!canUseMic) {
+        setIsMicMuted(true);
+        onShowToast('Microphone is disabled for participants by the host.');
+      } else if (grantedPermissions.has('microphone')) {
         setVoiceTick(0);
         setIsMicMuted(false);
         onShowToast('Microphone unmuted - Voice active');
       } else {
         setIsMicMuted(true);
-        onShowToast('Microphone permission is required to speak in party rooms.');
+        onShowToast('Microphone permission is required to speak in Hangout rooms.');
       }
       setPendingUnmute(false);
     }
-  }, [grantedPermissions, pendingUnmute, onShowToast]);
+  }, [grantedPermissions, pendingUnmute, canUseMic, onShowToast]);
 
   const videoPickerValidation = useMemo(
     () => validateVideoLink(videoPickerUrl),
     [videoPickerUrl]
   );
 
+  const convertVideoValidation = useMemo(
+    () => validateVideoLink(convertVideoUrl),
+    [convertVideoUrl]
+  );
+
   const voiceStatesByUserId = useMemo(() => {
-    if (!room) return {} as Record<string, RoomParticipantVoiceState>;
+    if (!room || room.roomType !== 'HANGOUT' || room.isVoiceEnabled === false) {
+      return {} as Record<string, RoomParticipantVoiceState>;
+    }
     const otherPeers = room.participants.filter((p) => p.userId !== currentUserId);
     const phraseTick = Math.floor(voiceTick / 3);
     const map: Record<string, RoomParticipantVoiceState> = {};
     room.participants.forEach((member) => {
       if (member.userId === currentUserId) {
-        const selfSpeaking = !isMicMuted && voiceTick % 4 !== 3;
+        const selfSpeaking = !isMicMuted && canUseMic && voiceTick % 4 !== 3;
         map[member.userId] = {
-          isMicMuted,
+          isMicMuted: isMicMuted || !canUseMic,
           isSpeaking: selfSpeaking,
           audioLevel: selfSpeaking ? 0.78 : 0
         };
@@ -672,7 +750,8 @@ export const RoomScreen: React.FC<RoomScreenProps> = ({
           0,
           otherPeers.findIndex((p) => p.userId === member.userId)
         );
-        const isPeerMuted = peerIdx % 4 === 3;
+        const memberCanMic = member.isOwner || room.allowParticipantMic !== false;
+        const isPeerMuted = !memberCanMic || peerIdx % 4 === 3;
         const slotA = otherPeers.length > 0 ? phraseTick % otherPeers.length : -1;
         const slotB = otherPeers.length > 2 ? (phraseTick + 2) % otherPeers.length : -1;
         const isPeerSpeaking = !isPeerMuted && (peerIdx === slotA || peerIdx === slotB);
@@ -684,7 +763,7 @@ export const RoomScreen: React.FC<RoomScreenProps> = ({
       }
     });
     return map;
-  }, [room, currentUserId, isMicMuted, voiceTick]);
+  }, [room, currentUserId, isMicMuted, canUseMic, voiceTick]);
 
   if (!room || room.status !== 'ACTIVE') {
     return (
@@ -713,8 +792,10 @@ export const RoomScreen: React.FC<RoomScreenProps> = ({
   const canApprove = canUserApproveRequests(room, currentUserId);
   const canInvite = canUserInvite(room, currentUserId);
   const canManageVideo = canUserManageVideo(room, currentUserId);
+  const canControlPlayback = canUserControlPlayback(room, currentUserId);
+  const canSendChat = canUserSendGroupChat(room, currentUserId);
   const canOpenManage = owner || canApprove || canInvite;
-  const isHangout = room.roomType === 'HANGOUT' || !room.videoSource;
+  const isHangout = room.roomType === 'HANGOUT';
   const effectiveFullscreen = !isHangout && isVideoFullscreen;
 
   const pendingRequestsForRoom = joinRequests.filter(
@@ -725,6 +806,15 @@ export const RoomScreen: React.FC<RoomScreenProps> = ({
   );
 
   const handleToggleMic = () => {
+    if (!isHangout) return;
+    if (!canUseMic) {
+      onShowToast(
+        room.isVoiceEnabled === false
+          ? 'Voice audio is turned off by the host.'
+          : 'Participant microphones are disabled by the host.'
+      );
+      return;
+    }
     if (isMicMuted) {
       if (!grantedPermissions.has('microphone')) {
         setPendingUnmute(true);
@@ -754,6 +844,10 @@ export const RoomScreen: React.FC<RoomScreenProps> = ({
   };
 
   const handleSendRoomChat = () => {
+    if (!canSendChat) {
+      onShowToast('Group chat is turned off by the host.');
+      return;
+    }
     if (chatDraft.trim()) {
       onSendChatMessage(room.internalId, chatDraft);
       setChatDraft('');
@@ -761,6 +855,14 @@ export const RoomScreen: React.FC<RoomScreenProps> = ({
         setIsChatPanelOpen(true);
       }
     }
+  };
+
+  const openChangeRoomTypeModal = () => {
+    if (!owner || isConvertingType) return;
+    setConvertVideoUrl('');
+    setConvertError(null);
+    setIsSettingsModalOpen(false);
+    setIsChangeTypeModalOpen(true);
   };
 
   return (
@@ -780,23 +882,23 @@ export const RoomScreen: React.FC<RoomScreenProps> = ({
           canManageRoom={canOpenManage}
           pendingRequestsCount={pendingRequestsForRoom.length}
           onCopyCode={handleCopyCode}
-          onOpenManageRoom={() => setIsManageModalOpen(true)}
+          onOpenRoomSettings={() => setIsSettingsModalOpen(true)}
           onOpenRoomInfo={() => setIsRoomInfoModalOpen(true)}
           onOpenParticipantsSheet={() => setIsParticipantsModalOpen(true)}
           onRequestLeave={() => setIsLeaveConfirmOpen(true)}
         />
       )}
 
+      {/* Strictly mount ONLY the active room type UI */}
       {isHangout ? (
         <HangoutRoomView
           themeMode={themeMode}
           room={room}
+          currentUserId={currentUserId}
+          voiceStatesByUserId={voiceStatesByUserId}
+          isVoiceAudioMuted={isVoiceAudioMuted}
           chatMessages={chatMessages}
-          canManageVideo={canManageVideo}
-          onSelectVideoSource={() => {
-            setVideoPickerUrl('');
-            setIsVideoPickerOpen(true);
-          }}
+          onWaveParticipant={handleWaveParticipant}
           onOpenParticipantsSheet={() => setIsParticipantsModalOpen(true)}
         />
       ) : (
@@ -804,8 +906,7 @@ export const RoomScreen: React.FC<RoomScreenProps> = ({
           themeMode={themeMode}
           room={room}
           currentUserId={currentUserId}
-          voiceStatesByUserId={voiceStatesByUserId}
-          isRoomAudioMuted={isRoomAudioMuted}
+          isVideoSoundMuted={isVideoSoundMuted}
           isMockPlaying={isMockPlaying}
           mockProgressFraction={mockProgressFraction}
           isVideoFullscreen={effectiveFullscreen}
@@ -816,12 +917,17 @@ export const RoomScreen: React.FC<RoomScreenProps> = ({
           onChatDraftChange={setChatDraft}
           onSendChat={handleSendRoomChat}
           canManageVideo={canManageVideo}
+          canControlPlayback={canControlPlayback}
+          canSendChat={canSendChat}
+          onPlaybackRestricted={() =>
+            onShowToast('Only the host or video admins can control playback.')
+          }
           onToggleMockPlayPause={() => setIsMockPlaying((p) => !p)}
           onSeekMockProgress={(val) => setMockProgressFraction(Math.min(1, Math.max(0, val)))}
-          onToggleRoomAudio={() => {
-            setIsRoomAudioMuted((prev) => {
+          onToggleVideoSound={() => {
+            setIsVideoSoundMuted((prev) => {
               const next = !prev;
-              onShowToast(next ? 'Room audio muted' : 'Room audio active');
+              onShowToast(next ? 'Video sound muted' : 'Video sound active');
               return next;
             });
           }}
@@ -840,18 +946,23 @@ export const RoomScreen: React.FC<RoomScreenProps> = ({
       {!effectiveFullscreen && (
         <WachyRoomBottomBar
           themeMode={themeMode}
+          isHangout={isHangout}
+          isVoiceEnabled={room.isVoiceEnabled !== false}
+          canUseMic={canUseMic}
+          canSendChat={canSendChat}
           chatDraft={chatDraft}
           onChatDraftChange={setChatDraft}
           onSendChat={handleSendRoomChat}
           showComposer={isHangout || isChatPanelOpen}
           isMicMuted={isMicMuted}
-          isRoomAudioMuted={isRoomAudioMuted}
+          isVoiceAudioMuted={isVoiceAudioMuted}
           isChatVisible={isHangout || isChatPanelOpen}
           onToggleMic={handleToggleMic}
-          onToggleRoomAudio={() => {
-            setIsRoomAudioMuted((prev) => {
+          onToggleVoiceAudio={() => {
+            if (!isHangout || room.isVoiceEnabled === false) return;
+            setIsVoiceAudioMuted((prev) => {
               const next = !prev;
-              onShowToast(next ? 'Room audio muted' : 'Room audio active');
+              onShowToast(next ? 'Voice audio muted' : 'Voice audio active');
               return next;
             });
           }}
@@ -859,7 +970,7 @@ export const RoomScreen: React.FC<RoomScreenProps> = ({
             if (!isHangout) {
               setIsChatPanelOpen((prev) => !prev);
             } else {
-              onShowToast('Room chat is active above');
+              onShowToast('Group chat is active above');
             }
           }}
           onOpenRoomInfo={() => setIsRoomInfoModalOpen(true)}
@@ -873,7 +984,7 @@ export const RoomScreen: React.FC<RoomScreenProps> = ({
           room={room}
           currentUserId={currentUserId}
           voiceStatesByUserId={voiceStatesByUserId}
-          isRoomAudioMuted={isRoomAudioMuted}
+          isVoiceAudioMuted={isVoiceAudioMuted}
           onWaveParticipant={handleWaveParticipant}
           onClose={() => setIsParticipantsModalOpen(false)}
         />
@@ -901,8 +1012,8 @@ export const RoomScreen: React.FC<RoomScreenProps> = ({
         />
       )}
 
-      {/* Select / Transition Video Source Modal */}
-      {isVideoPickerOpen && (
+      {/* Watch-Party-Only Video Source Picker */}
+      {isVideoPickerOpen && !isHangout && canManageVideo && (
         <div className="absolute inset-0 bg-black/75 backdrop-blur-xs z-50 flex items-center justify-center p-4">
           <div
             className={`w-full max-w-xs rounded-3xl p-5 border shadow-2xl space-y-3 ${
@@ -912,7 +1023,7 @@ export const RoomScreen: React.FC<RoomScreenProps> = ({
             }`}
           >
             <div className="flex items-center justify-between">
-              <h4 className="text-sm font-bold">Select Video Source</h4>
+              <h4 className="text-sm font-bold">Change Watch Party Video</h4>
               <button
                 type="button"
                 onClick={() => setIsVideoPickerOpen(false)}
@@ -922,7 +1033,7 @@ export const RoomScreen: React.FC<RoomScreenProps> = ({
               </button>
             </div>
             <p className="text-[11px] text-slate-400">
-              Paste a playable link to transition this room into a Watch Party without changing its room code or participants.
+              Update the video link for everyone in this Watch Party.
             </p>
             <input
               type="text"
@@ -964,33 +1075,37 @@ export const RoomScreen: React.FC<RoomScreenProps> = ({
                     : 'bg-slate-500/20 text-slate-400 cursor-not-allowed'
                 }`}
               >
-                Start Watch Party
+                Update Video
               </button>
             </div>
           </div>
         </div>
       )}
 
-      {/* Manage Access, Requests, Invitations & Admin Permissions Modal */}
-      {isManageModalOpen && canOpenManage && (
+      {/* Room-Specific In-Room Settings Modal */}
+      {isSettingsModalOpen && (
         <div className="absolute inset-0 bg-black/75 backdrop-blur-xs z-50 flex items-end justify-center">
           <div
-            className={`w-full rounded-t-3xl p-5 max-h-[82%] flex flex-col border-t shadow-2xl ${
+            className={`w-full rounded-t-3xl p-5 max-h-[85%] flex flex-col border-t shadow-2xl ${
               themeMode === 'light'
                 ? 'bg-white border-slate-200 text-slate-900'
                 : 'bg-[#151528] border-[#2A2A44] text-white'
             }`}
           >
             <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-white/10 mb-3 shrink-0">
-              <div>
-                <h4 className="text-sm font-bold">Room Access & Controls</h4>
-                <p className="text-[10px] text-slate-400">
-                  Code {room.roomCode} • {room.privacy === 'PRIVATE' ? 'Private' : 'Public'}
-                </p>
+              <div className="flex items-center space-x-2">
+                <Settings className="w-4 h-4 text-[#6C5CE7]" />
+                <div>
+                  <h4 className="text-sm font-bold">Room Settings</h4>
+                  <p className="text-[10px] text-slate-400">
+                    {isHangout ? 'Hangout Room' : 'Watch Party'} · Code {room.roomCode} ·{' '}
+                    {room.privacy === 'PRIVATE' ? 'Private' : 'Public'}
+                  </p>
+                </div>
               </div>
               <button
                 type="button"
-                onClick={() => setIsManageModalOpen(false)}
+                onClick={() => setIsSettingsModalOpen(false)}
                 className="text-slate-400 hover:text-white cursor-pointer"
               >
                 <X className="w-4 h-4" />
@@ -998,9 +1113,263 @@ export const RoomScreen: React.FC<RoomScreenProps> = ({
             </div>
 
             <div className="flex-1 overflow-y-auto custom-scrollbar space-y-4 pr-1">
+              {/* Owner-Only Room Type Conversion */}
+              {owner && (
+                <div
+                  className={`p-3 rounded-2xl border space-y-2 ${
+                    themeMode === 'light'
+                      ? 'bg-[#6C5CE7]/6 border-[#6C5CE7]/25'
+                      : 'bg-[#6C5CE7]/12 border-[#6C5CE7]/30'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <div className="text-xs font-bold">Room Experience (Owner Only)</div>
+                      <p className="text-[10px] text-slate-400">
+                        {isHangout
+                          ? 'Currently Hangout · Voice & chat active'
+                          : 'Currently Watch Party · Video & chat active'}
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={isConvertingType}
+                    onClick={openChangeRoomTypeModal}
+                    className="w-full h-9 rounded-xl bg-[#6C5CE7] hover:bg-[#5849DF] disabled:opacity-60 text-white text-xs font-bold flex items-center justify-center space-x-1.5 cursor-pointer transition"
+                  >
+                    <ArrowLeftRight className="w-3.5 h-3.5" />
+                    <span>
+                      {isHangout
+                        ? 'Change Room Type -> Watch Party'
+                        : 'Change Room Type -> Hangout Room'}
+                    </span>
+                  </button>
+                </div>
+              )}
+
+              {/* Owner-Only Privacy Control */}
+              {owner && (
+                <div
+                  className={`p-3 rounded-2xl border space-y-2 ${
+                    themeMode === 'light' ? 'bg-slate-50 border-slate-200' : 'bg-white/5 border-white/10'
+                  }`}
+                >
+                  <div className="text-xs font-bold">Room Privacy</div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => onUpdateRoomPrivacy(room.internalId, 'PUBLIC')}
+                      className={`h-9 rounded-xl border text-xs font-bold flex items-center justify-center space-x-1.5 cursor-pointer ${
+                        room.privacy === 'PUBLIC'
+                          ? 'border-[#6C5CE7] bg-[#6C5CE7]/15 text-[#6C5CE7] dark:text-[#A29BFE]'
+                          : themeMode === 'light'
+                          ? 'border-slate-200 text-slate-600'
+                          : 'border-white/10 text-slate-300'
+                      }`}
+                    >
+                      <Globe className="w-3.5 h-3.5" />
+                      <span>Public</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPrivacyPinDraft(room.numericPassword || '');
+                        setPrivacyPinError(null);
+                        setIsPrivacyPinModalOpen(true);
+                      }}
+                      className={`h-9 rounded-xl border text-xs font-bold flex items-center justify-center space-x-1.5 cursor-pointer ${
+                        room.privacy === 'PRIVATE'
+                          ? 'border-[#6C5CE7] bg-[#6C5CE7]/15 text-[#6C5CE7] dark:text-[#A29BFE]'
+                          : themeMode === 'light'
+                          ? 'border-slate-200 text-slate-600'
+                          : 'border-white/10 text-slate-300'
+                      }`}
+                    >
+                      <Lock className="w-3.5 h-3.5" />
+                      <span>Private</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* Mode-Filtered Room Controls (Interactive for Owner, Summary for Non-Owners) */}
+              <div
+                className={`p-3 rounded-2xl border space-y-2.5 ${
+                  themeMode === 'light' ? 'bg-slate-50 border-slate-200' : 'bg-white/5 border-white/10'
+                }`}
+              >
+                <div className="text-xs font-bold">
+                  {isHangout ? 'Hangout Audio & Chat Controls' : 'Watch Party Playback & Chat Controls'}
+                </div>
+
+                {!isHangout ? (
+                  <>
+                    {owner ? (
+                      <>
+                        <label className="flex items-center justify-between text-xs cursor-pointer">
+                          <div>
+                            <div className="font-semibold">Host-Only Playback</div>
+                            <div className="text-[10px] text-slate-400">
+                              Restrict play/pause and seek to host & video admins
+                            </div>
+                          </div>
+                          <input
+                            type="checkbox"
+                            checked={room.allowHostOnlyPlayback !== false}
+                            onChange={(e) =>
+                              onUpdateRoomSettings(room.internalId, {
+                                allowHostOnlyPlayback: e.target.checked
+                              })
+                            }
+                            className="accent-[#6C5CE7]"
+                          />
+                        </label>
+
+                        <label className="flex items-center justify-between text-xs cursor-pointer">
+                          <div>
+                            <div className="font-semibold">Video Queue Controls</div>
+                            <div className="text-[10px] text-slate-400">
+                              Allow video queue management inside Watch Party
+                            </div>
+                          </div>
+                          <input
+                            type="checkbox"
+                            checked={room.allowVideoQueue !== false}
+                            onChange={(e) =>
+                              onUpdateRoomSettings(room.internalId, {
+                                allowVideoQueue: e.target.checked
+                              })
+                            }
+                            className="accent-[#6C5CE7]"
+                          />
+                        </label>
+                      </>
+                    ) : (
+                      <div className="space-y-1.5 text-[11px]">
+                        <div className="flex justify-between">
+                          <span className="text-slate-400">Who Can Play Videos</span>
+                          <span className="font-semibold">
+                            {room.allowHostOnlyPlayback !== false ? 'Host & Video Admins' : 'Everyone'}
+                          </span>
+                        </div>
+                        <div className="flex justify-between">
+                          <span className="text-slate-400">Video Queue</span>
+                          <span className="font-semibold">
+                            {room.allowVideoQueue !== false ? 'Open' : 'Host Only'}
+                          </span>
+                        </div>
+                      </div>
+                    )}
+
+                    {canManageVideo && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsSettingsModalOpen(false);
+                          setVideoPickerUrl(room.videoSource?.rawUrl || '');
+                          setIsVideoPickerOpen(true);
+                        }}
+                        className={`w-full h-9 rounded-xl border text-xs font-bold flex items-center justify-center space-x-1.5 cursor-pointer ${
+                          themeMode === 'light'
+                            ? 'border-slate-200 hover:bg-slate-100'
+                            : 'border-white/15 hover:bg-white/10'
+                        }`}
+                      >
+                        <ArrowLeftRight className="w-3.5 h-3.5" />
+                        <span>Change Video Source</span>
+                      </button>
+                    )}
+                  </>
+                ) : owner ? (
+                  <>
+                    <label className="flex items-center justify-between text-xs cursor-pointer">
+                      <div>
+                        <div className="font-semibold">Participant Microphones</div>
+                        <div className="text-[10px] text-slate-400">
+                          Allow members in Hangout to unmute and speak
+                        </div>
+                      </div>
+                      <input
+                        type="checkbox"
+                        checked={room.allowParticipantMic !== false}
+                        onChange={(e) =>
+                          onUpdateRoomSettings(room.internalId, {
+                            allowParticipantMic: e.target.checked
+                          })
+                        }
+                        className="accent-[#6C5CE7]"
+                      />
+                    </label>
+
+                    <label className="flex items-center justify-between text-xs cursor-pointer">
+                      <div>
+                        <div className="font-semibold">Room Voice Audio</div>
+                        <div className="text-[10px] text-slate-400">
+                          Enable Hangout voice lounge & speaking indicators
+                        </div>
+                      </div>
+                      <input
+                        type="checkbox"
+                        checked={room.isVoiceEnabled !== false}
+                        onChange={(e) =>
+                          onUpdateRoomSettings(room.internalId, {
+                            isVoiceEnabled: e.target.checked
+                          })
+                        }
+                        className="accent-[#6C5CE7]"
+                      />
+                    </label>
+                  </>
+                ) : (
+                  <div className="space-y-1.5 text-[11px]">
+                    <div className="flex justify-between">
+                      <span className="text-slate-400">Microphone Access</span>
+                      <span className="font-semibold">
+                        {room.allowParticipantMic !== false ? 'Everyone Can Speak' : 'Host Only'}
+                      </span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-slate-400">Voice Audio</span>
+                      <span className="font-semibold">
+                        {room.isVoiceEnabled !== false ? 'Active' : 'Paused by Host'}
+                      </span>
+                    </div>
+                  </div>
+                )}
+
+                {owner ? (
+                  <label className="flex items-center justify-between text-xs cursor-pointer">
+                    <div>
+                      <div className="font-semibold">Group Text Chat</div>
+                      <div className="text-[10px] text-slate-400">
+                        Allow participants to send messages in room chat
+                      </div>
+                    </div>
+                    <input
+                      type="checkbox"
+                      checked={room.allowGroupChat !== false}
+                      onChange={(e) =>
+                        onUpdateRoomSettings(room.internalId, {
+                          allowGroupChat: e.target.checked
+                        })
+                      }
+                      className="accent-[#6C5CE7]"
+                    />
+                  </label>
+                ) : (
+                  <div className="flex justify-between text-[11px]">
+                    <span className="text-slate-400">Group Text Chat</span>
+                    <span className="font-semibold">
+                      {room.allowGroupChat !== false ? 'Enabled' : 'Host & Admins Only'}
+                    </span>
+                  </div>
+                )}
+              </div>
+
               {/* Pending Join Requests */}
               {canApprove && (
-                <div className="space-y-2">
+                <div className="space-y-2 pt-2 border-t border-slate-200 dark:border-white/10">
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-bold">
                       Pending Join Requests ({pendingRequestsForRoom.length})
@@ -1094,7 +1463,7 @@ export const RoomScreen: React.FC<RoomScreenProps> = ({
                 </div>
               )}
 
-              {/* Granular Admin Permissions (Owner Only) */}
+              {/* Granular Admin Permissions (Owner Only — Manage Video shown ONLY in Watch Party) */}
               {owner && (
                 <div className="space-y-2 pt-2 border-t border-slate-200 dark:border-white/10">
                   <div className="text-xs font-bold">Admin Permissions (Owner Only)</div>
@@ -1105,6 +1474,16 @@ export const RoomScreen: React.FC<RoomScreenProps> = ({
                       canInviteUsers: false,
                       canManageVideo: false
                     };
+                    const permEntries: Array<[keyof RoomPermissionSet, string]> = !isHangout
+                      ? [
+                          ['canApproveJoinRequests', 'Approve Join Requests'],
+                          ['canInviteUsers', 'Invite Users'],
+                          ['canManageVideo', 'Manage Video & Playback']
+                        ]
+                      : [
+                          ['canApproveJoinRequests', 'Approve Join Requests'],
+                          ['canInviteUsers', 'Invite Users']
+                        ];
                     return (
                       <div
                         key={`adm_${peer.userId}`}
@@ -1115,13 +1494,7 @@ export const RoomScreen: React.FC<RoomScreenProps> = ({
                         <div className="text-xs font-semibold">
                           {peer.displayName} (@{peer.username})
                         </div>
-                        {(
-                          [
-                            ['canApproveJoinRequests', 'Approve Join Requests'],
-                            ['canInviteUsers', 'Invite Users'],
-                            ['canManageVideo', 'Manage Video Source']
-                          ] as Array<[keyof RoomPermissionSet, string]>
-                        ).map(([key, label]) => (
+                        {permEntries.map(([key, label]) => (
                           <label
                             key={key}
                             className="flex items-center justify-between text-[11px] cursor-pointer"
@@ -1143,11 +1516,42 @@ export const RoomScreen: React.FC<RoomScreenProps> = ({
                       </div>
                     );
                   })}
+                </div>
+              )}
 
+              {/* Participants Shortcut & Room Lifecycle Actions */}
+              <div className="space-y-2 pt-2 border-t border-slate-200 dark:border-white/10">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsSettingsModalOpen(false);
+                    setIsParticipantsModalOpen(true);
+                  }}
+                  className={`w-full h-10 rounded-xl border text-xs font-bold cursor-pointer ${
+                    themeMode === 'light'
+                      ? 'border-slate-200 hover:bg-slate-100'
+                      : 'border-white/15 hover:bg-white/10'
+                  }`}
+                >
+                  View Participants ({room.participants.length})
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsSettingsModalOpen(false);
+                    setIsLeaveConfirmOpen(true);
+                  }}
+                  className="w-full h-10 rounded-xl border border-rose-500/40 text-rose-500 text-xs font-bold cursor-pointer"
+                >
+                  Leave Room
+                </button>
+
+                {owner && (
                   <button
                     type="button"
                     onClick={() => {
-                      setIsManageModalOpen(false);
+                      setIsSettingsModalOpen(false);
                       setIsDestroyConfirmOpen(true);
                     }}
                     className="w-full h-10 rounded-xl bg-rose-500 hover:bg-rose-600 text-white text-xs font-bold flex items-center justify-center space-x-1.5 cursor-pointer"
@@ -1155,8 +1559,162 @@ export const RoomScreen: React.FC<RoomScreenProps> = ({
                     <Trash2 className="w-3.5 h-3.5" />
                     <span>Destroy Room</span>
                   </button>
-                </div>
-              )}
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Owner-Only Change Room Type Confirmation Modal */}
+      {isChangeTypeModalOpen && owner && (
+        <div className="absolute inset-0 bg-black/75 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+          <div
+            className={`w-full max-w-xs rounded-3xl p-5 border shadow-2xl space-y-3 ${
+              themeMode === 'light'
+                ? 'bg-white border-slate-200 text-slate-900'
+                : 'bg-[#151528] border-[#2A2A44] text-white'
+            }`}
+          >
+            <h4 className="text-sm font-bold">
+              {isHangout ? 'Switch to Watch Party?' : 'Switch to Hangout Room?'}
+            </h4>
+            <p className="text-xs text-slate-400 leading-relaxed">
+              {isHangout
+                ? 'Microphone and voice audio will stop immediately, and everyone will enter the Watch Party cinema view. Participants, privacy, and chat stay intact.'
+                : 'Video playback and queue controls will stop and release the video source, activating Hangout voice & mic controls. Participants, privacy, and chat stay intact.'}
+            </p>
+
+            {isHangout && (
+              <div className="space-y-1.5">
+                <label className="text-[11px] font-semibold block">
+                  Required Video Link for Watch Party
+                </label>
+                <input
+                  type="text"
+                  value={convertVideoUrl}
+                  onChange={(e) => {
+                    setConvertVideoUrl(e.target.value);
+                    setConvertError(null);
+                  }}
+                  placeholder="Paste a playable YouTube/Vimeo/MP4 link"
+                  className={`w-full h-10 px-3 rounded-xl border text-xs outline-none ${
+                    themeMode === 'light'
+                      ? 'bg-slate-50 border-slate-200'
+                      : 'bg-[#1E1E34] border-[#2E2E4E]'
+                  }`}
+                />
+                {convertVideoValidation.kind === 'invalid' && (
+                  <p className="text-[11px] text-rose-500">
+                    {convertVideoValidation.errorMessage}
+                  </p>
+                )}
+                {convertVideoValidation.kind === 'valid' && (
+                  <p className="text-[11px] text-emerald-500 font-semibold">
+                    {convertVideoValidation.metadata.platform}: {convertVideoValidation.metadata.title}
+                  </p>
+                )}
+              </div>
+            )}
+
+            {convertError && <p className="text-[11px] text-rose-500">{convertError}</p>}
+
+            <div className="flex space-x-2 pt-1">
+              <button
+                type="button"
+                disabled={isConvertingType}
+                onClick={() => setIsChangeTypeModalOpen(false)}
+                className="flex-1 h-10 rounded-xl text-xs font-semibold text-slate-400 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={
+                  isConvertingType || (isHangout && convertVideoValidation.kind !== 'valid')
+                }
+                onClick={() => {
+                  if (isConvertingType) return;
+                  setIsConvertingType(true);
+                  const target: RoomType = isHangout ? 'WATCH_PARTY' : 'HANGOUT';
+                  const res = onConvertRoomType(
+                    room.internalId,
+                    target,
+                    isHangout ? convertVideoUrl : ''
+                  );
+                  setIsConvertingType(false);
+                  if (res.ok) {
+                    setIsChangeTypeModalOpen(false);
+                  } else {
+                    setConvertError(res.error);
+                  }
+                }}
+                className={`flex-1 h-10 rounded-xl text-xs font-bold ${
+                  !isConvertingType && (!isHangout || convertVideoValidation.kind === 'valid')
+                    ? 'bg-[#6C5CE7] text-white cursor-pointer'
+                    : 'bg-slate-500/20 text-slate-400 cursor-not-allowed'
+                }`}
+              >
+                {isHangout ? 'Switch to Watch' : 'Switch to Hangout'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Owner-Only Private Room PIN Modal */}
+      {isPrivacyPinModalOpen && owner && (
+        <div className="absolute inset-0 bg-black/75 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+          <div
+            className={`w-full max-w-xs rounded-3xl p-5 border shadow-2xl space-y-3 ${
+              themeMode === 'light'
+                ? 'bg-white border-slate-200 text-slate-900'
+                : 'bg-[#151528] border-[#2A2A44] text-white'
+            }`}
+          >
+            <h4 className="text-sm font-bold">Set Private Room PIN</h4>
+            <p className="text-xs text-slate-400">
+              Enter a 4–8 digit numeric password for this Private room.
+            </p>
+            <input
+              type="text"
+              inputMode="numeric"
+              pattern="[0-9]*"
+              value={privacyPinDraft}
+              onChange={(e) => {
+                setPrivacyPinDraft(e.target.value.replace(/\D/g, '').slice(0, 8));
+                setPrivacyPinError(null);
+              }}
+              placeholder="e.g. 4820"
+              className={`w-full h-10 px-3 rounded-xl border text-xs font-mono outline-none ${
+                themeMode === 'light'
+                  ? 'bg-slate-50 border-slate-200'
+                  : 'bg-[#1E1E34] border-[#2E2E4E]'
+              }`}
+            />
+            {privacyPinError && <p className="text-[11px] text-rose-500">{privacyPinError}</p>}
+            <div className="flex space-x-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setIsPrivacyPinModalOpen(false)}
+                className="flex-1 h-10 rounded-xl text-xs font-semibold text-slate-400 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const res = onUpdateRoomPrivacy(room.internalId, 'PRIVATE', privacyPinDraft);
+                  if (res.ok) {
+                    setIsPrivacyPinModalOpen(false);
+                  } else {
+                    setPrivacyPinError(res.error);
+                  }
+                }}
+                className="flex-1 h-10 rounded-xl bg-[#6C5CE7] text-white text-xs font-bold cursor-pointer"
+              >
+                Save Private PIN
+              </button>
             </div>
           </div>
         </div>

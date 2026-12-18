@@ -67,6 +67,7 @@ data class HomeUiState(
     val showOnlineStatus: Boolean = true,
 
     // Banner / Status
+    val isConvertingRoomType: Boolean = false,
     val toastMessage: String? = null
 ) {
     /**
@@ -164,6 +165,8 @@ class HomeViewModel(
     companion object {
         private const val KEY_SHOW_ONLINE_STATUS = "show_online_status"
         private const val MAX_ROOM_CHAT_MESSAGES = 100
+        private const val MAX_ROOM_PARTICIPANTS = 50
+        private const val MAX_OWNER_NOTIFICATIONS = 50
     }
 
     val peerDirectory: List<PreviewPeerOption> = listOf(
@@ -178,6 +181,7 @@ class HomeViewModel(
     private var roomIdCounter = 100
     private var requestCounter = 10
     private var inviteCounter = 10
+    private val conversionLock = Any()
 
     private val _uiState = MutableStateFlow(buildInitialUiState())
     val uiState: StateFlow<HomeUiState> = _uiState.asStateFlow()
@@ -414,9 +418,9 @@ class HomeViewModel(
             senderId = "system",
             senderName = "Wachy",
             content = if (roomType == RoomType.WATCH_PARTY) {
-                "Watch Party ready (${newRoom.roomCode}). Mic starts muted."
+                "Watch Party ready (${newRoom.roomCode}). Enjoy watching together!"
             } else {
-                "Hangout Room ready (${newRoom.roomCode}). Tap Select Video Source anytime to watch together."
+                "Hangout Room ready (${newRoom.roomCode}). Mic starts muted."
             },
             timestampLabel = currentTimeLabel()
         )
@@ -541,9 +545,9 @@ class HomeViewModel(
             val updatedRequests = current.joinRequests + newRequest
             current.copy(
                 joinRequests = updatedRequests,
-                ownerNotifications = listOf(
+                ownerNotifications = (listOf(
                     "Join request from @${state.currentUserUsername} for ${room.roomCode}"
-                ) + current.ownerNotifications,
+                ) + current.ownerNotifications).take(MAX_OWNER_NOTIFICATIONS),
                 toastMessage = "Password verified. Join request sent to room owner."
             )
         }
@@ -567,7 +571,7 @@ class HomeViewModel(
             val alreadyParticipant = room.participants.any { it.userId == req.requesterId }
             val updatedRooms = current.rooms.map { r ->
                 if (r.internalId != room.internalId) r
-                else if (r.participants.any { it.userId == req.requesterId }) r
+                else if (r.participants.any { it.userId == req.requesterId } || r.participants.size >= MAX_ROOM_PARTICIPANTS) r
                 else r.copy(
                     participants = r.participants + RoomParticipant(
                         userId = req.requesterId,
@@ -819,13 +823,21 @@ class HomeViewModel(
                     joinRequests = current.joinRequests,
                     currentUserId = current.currentUserId
                 ),
-                toastMessage = "Entered ${room.title} (Mic Muted)"
+                toastMessage = if (room.roomType == RoomType.HANGOUT) {
+                    "Entered ${room.title} (Mic Muted)"
+                } else {
+                    "Entered ${room.title}"
+                }
             )
         }
         return _uiState.value.getRoomById(roomId)
     }
 
-    fun transitionHangoutToWatchParty(
+    /**
+     * Updates the video link inside an active Watch Party room.
+     * Hangout rooms NEVER allow adding or playing videos directly; owner must convert via Room Settings.
+     */
+    fun updateWatchPartyVideoSource(
         roomId: String,
         rawVideoUrl: String,
         actorUserId: String = _uiState.value.currentUserId
@@ -833,8 +845,13 @@ class HomeViewModel(
         val state = _uiState.value
         val room = state.getRoomById(roomId)
             ?: return Result.failure(IllegalStateException("Room is no longer active."))
+        if (room.roomType != RoomType.WATCH_PARTY) {
+            return Result.failure(
+                IllegalStateException("Videos cannot be played inside a Hangout Room. Owner can switch room type in Settings.")
+            )
+        }
         if (!room.canManageVideo(actorUserId)) {
-            return Result.failure(IllegalStateException("Only the owner or an authorized admin can select a video."))
+            return Result.failure(IllegalStateException("Only the owner or an authorized admin can change the video."))
         }
         val validation = VideoLinkValidator.validate(rawVideoUrl)
         if (validation !is VideoLinkValidationResult.Valid) {
@@ -843,22 +860,9 @@ class HomeViewModel(
             return Result.failure(IllegalArgumentException(msg))
         }
 
-        // Transition SAME room instance: preserves internalId, roomCode, participants, privacy, password, admins, ownerId
-        val updatedRoom = room.copy(
-            roomType = RoomType.WATCH_PARTY,
-            videoSource = validation.metadata
-        )
-
+        val updatedRoom = room.copy(videoSource = validation.metadata)
         _uiState.update { current ->
             val updatedRooms = current.rooms.map { if (it.internalId == roomId) updatedRoom else it }
-            val existingChat = current.roomChatMessagesByRoomId[roomId].orEmpty()
-            val systemNote = RoomChatMessage(
-                id = "rc_${System.currentTimeMillis()}",
-                senderId = "system",
-                senderName = "Wachy",
-                content = "Room switched to Watch Party: ${validation.metadata.title} (${validation.metadata.platform.displayName})",
-                timestampLabel = currentTimeLabel()
-            )
             current.copy(
                 rooms = updatedRooms,
                 partyRooms = projectFeedCards(
@@ -867,13 +871,206 @@ class HomeViewModel(
                     joinRequests = current.joinRequests,
                     currentUserId = current.currentUserId
                 ),
-                roomChatMessagesByRoomId = current.roomChatMessagesByRoomId + (
-                    roomId to (existingChat + systemNote).takeLast(MAX_ROOM_CHAT_MESSAGES)
+                roomChatMessagesByRoomId = appendSystemMessage(
+                    existingMap = current.roomChatMessagesByRoomId,
+                    roomId = roomId,
+                    content = "Video updated to ${validation.metadata.title} (${validation.metadata.platform.displayName})"
                 ),
-                toastMessage = "Switched to Watch Party (${updatedRoom.roomCode})"
+                toastMessage = "Video updated (${updatedRoom.roomCode})"
             )
         }
         return Result.success(updatedRoom)
+    }
+
+    /**
+     * Owner-only, atomic, race-guarded room type conversion between Hangout and Watch Party.
+     * Preserves internalId, roomCode, title, participants, privacy, password, admins/permissions, and chat history.
+     */
+    fun convertRoomType(
+        roomId: String,
+        targetRoomType: RoomType,
+        rawVideoUrl: String = "",
+        actorUserId: String = _uiState.value.currentUserId
+    ): Result<WachyRoom> {
+        synchronized(conversionLock) {
+            val state = _uiState.value
+            if (state.isConvertingRoomType) {
+                return Result.failure(IllegalStateException("Room conversion already in progress."))
+            }
+            val room = state.getRoomById(roomId)
+                ?: return Result.failure(IllegalStateException("Room is no longer active."))
+            if (!room.isOwner(actorUserId)) {
+                return Result.failure(IllegalStateException("Only the room owner can change the room type."))
+            }
+            if (room.roomType == targetRoomType) {
+                return Result.success(room)
+            }
+
+            _uiState.update { it.copy(isConvertingRoomType = true) }
+            return try {
+                val updatedRoom = when (targetRoomType) {
+                    RoomType.WATCH_PARTY -> {
+                        val candidateUrl = rawVideoUrl.trim().ifEmpty { room.videoSource?.rawUrl.orEmpty() }
+                        when (val validation = VideoLinkValidator.validate(candidateUrl)) {
+                            is VideoLinkValidationResult.Valid -> {
+                                room.copy(
+                                    roomType = RoomType.WATCH_PARTY,
+                                    videoSource = validation.metadata,
+                                    category = if (room.category == "Hangout") "Watch Party" else room.category
+                                )
+                            }
+                            is VideoLinkValidationResult.Empty -> {
+                                _uiState.update { it.copy(isConvertingRoomType = false) }
+                                return Result.failure(
+                                    IllegalArgumentException("A valid video source is required before switching to a Watch Party.")
+                                )
+                            }
+                            is VideoLinkValidationResult.Invalid -> {
+                                _uiState.update { it.copy(isConvertingRoomType = false) }
+                                return Result.failure(IllegalArgumentException(validation.errorMessage))
+                            }
+                        }
+                    }
+                    RoomType.HANGOUT -> {
+                        // Release video source cleanly while preserving room session, members, privacy, and chat
+                        room.copy(
+                            roomType = RoomType.HANGOUT,
+                            videoSource = null,
+                            category = if (room.category == "Watch Party") "Hangout" else room.category
+                        )
+                    }
+                }
+
+                val notice = if (targetRoomType == RoomType.WATCH_PARTY) {
+                    "Room changed to Watch Party: ${updatedRoom.videoSource?.title ?: "Video"} · Mic disabled"
+                } else {
+                    "Room changed to Hangout Room · Video stopped & mic enabled"
+                }
+
+                _uiState.update { current ->
+                    val updatedRooms = current.rooms.map { if (it.internalId == roomId) updatedRoom else it }
+                    current.copy(
+                        rooms = updatedRooms,
+                        isConvertingRoomType = false,
+                        partyRooms = projectFeedCards(
+                            rooms = updatedRooms,
+                            invitations = current.invitations,
+                            joinRequests = current.joinRequests,
+                            currentUserId = current.currentUserId
+                        ),
+                        roomChatMessagesByRoomId = appendSystemMessage(
+                            existingMap = current.roomChatMessagesByRoomId,
+                            roomId = roomId,
+                            content = notice
+                        ),
+                        toastMessage = if (targetRoomType == RoomType.WATCH_PARTY) {
+                            "Switched to Watch Party (${updatedRoom.roomCode})"
+                        } else {
+                            "Switched to Hangout Room (${updatedRoom.roomCode})"
+                        }
+                    )
+                }
+                Result.success(updatedRoom)
+            } catch (t: Throwable) {
+                _uiState.update { it.copy(isConvertingRoomType = false) }
+                Result.failure(t)
+            }
+        }
+    }
+
+    fun updateRoomPrivacy(
+        roomId: String,
+        privacy: RoomPrivacyOption,
+        numericPassword: String = "",
+        actorUserId: String = _uiState.value.currentUserId
+    ): Result<WachyRoom> {
+        val room = _uiState.value.getRoomById(roomId)
+            ?: return Result.failure(IllegalStateException("Room is no longer active."))
+        if (!room.isOwner(actorUserId)) {
+            return Result.failure(IllegalStateException("Only the room owner can change room privacy."))
+        }
+        if (privacy == RoomPrivacyOption.PRIVATE) {
+            val pwResult = NumericPasswordValidator.validate(numericPassword)
+            if (pwResult is NumericPasswordValidationResult.Invalid) {
+                return Result.failure(IllegalArgumentException(pwResult.errorMessage))
+            }
+        }
+        val updatedRoom = room.copy(
+            privacy = privacy,
+            numericPassword = if (privacy == RoomPrivacyOption.PRIVATE) numericPassword else null
+        )
+        _uiState.update { current ->
+            val updatedRooms = current.rooms.map { if (it.internalId == roomId) updatedRoom else it }
+            current.copy(
+                rooms = updatedRooms,
+                partyRooms = projectFeedCards(
+                    rooms = updatedRooms,
+                    invitations = current.invitations,
+                    joinRequests = current.joinRequests,
+                    currentUserId = current.currentUserId
+                ),
+                toastMessage = "Room privacy set to ${privacy.displayName}"
+            )
+        }
+        return Result.success(updatedRoom)
+    }
+
+    fun updateWatchPartySettings(
+        roomId: String,
+        allowHostOnlyPlayback: Boolean? = null,
+        allowVideoQueue: Boolean? = null,
+        actorUserId: String = _uiState.value.currentUserId
+    ) {
+        val room = _uiState.value.getRoomById(roomId) ?: return
+        if (!room.isOwner(actorUserId) || room.roomType != RoomType.WATCH_PARTY) return
+        _uiState.update { current ->
+            val updatedRooms = current.rooms.map { r ->
+                if (r.internalId != roomId) r
+                else r.copy(
+                    allowHostOnlyPlayback = allowHostOnlyPlayback ?: r.allowHostOnlyPlayback,
+                    allowVideoQueue = allowVideoQueue ?: r.allowVideoQueue
+                )
+            }
+            current.copy(rooms = updatedRooms)
+        }
+    }
+
+    fun updateHangoutSettings(
+        roomId: String,
+        allowParticipantMic: Boolean? = null,
+        isVoiceEnabled: Boolean? = null,
+        actorUserId: String = _uiState.value.currentUserId
+    ) {
+        val room = _uiState.value.getRoomById(roomId) ?: return
+        if (!room.isOwner(actorUserId) || room.roomType != RoomType.HANGOUT) return
+        _uiState.update { current ->
+            val updatedRooms = current.rooms.map { r ->
+                if (r.internalId != roomId) r
+                else r.copy(
+                    allowParticipantMic = allowParticipantMic ?: r.allowParticipantMic,
+                    isVoiceEnabled = isVoiceEnabled ?: r.isVoiceEnabled
+                )
+            }
+            current.copy(rooms = updatedRooms)
+        }
+    }
+
+    fun updateGroupChatSetting(
+        roomId: String,
+        allowGroupChat: Boolean,
+        actorUserId: String = _uiState.value.currentUserId
+    ) {
+        val room = _uiState.value.getRoomById(roomId) ?: return
+        if (!room.isOwner(actorUserId)) return
+        _uiState.update { current ->
+            val updatedRooms = current.rooms.map { r ->
+                if (r.internalId != roomId) r else r.copy(allowGroupChat = allowGroupChat)
+            }
+            current.copy(
+                rooms = updatedRooms,
+                toastMessage = if (allowGroupChat) "Everyone can chat in room" else "Group chat limited to Host & Admins"
+            )
+        }
     }
 
     fun assignAdminPermissions(
@@ -922,6 +1119,10 @@ class HomeViewModel(
         if (trimmed.isEmpty()) return
         val state = _uiState.value
         val room = state.getRoomById(roomId)
+        if (room != null && !room.canSendGroupChat(state.currentUserId)) {
+            triggerToast("Group chat is currently restricted to Host & Admins.")
+            return
+        }
         val newMsg = RoomChatMessage(
             id = "rc_${System.currentTimeMillis()}_${trimmed.hashCode()}",
             senderId = state.currentUserId,
@@ -1071,7 +1272,7 @@ class HomeViewModel(
     ): List<WachyRoom> {
         return rooms.map { r ->
             if (r.internalId != roomId) r
-            else if (r.participants.any { it.userId == state.currentUserId }) r
+            else if (r.participants.any { it.userId == state.currentUserId } || r.participants.size >= MAX_ROOM_PARTICIPANTS) r
             else r.copy(
                 participants = r.participants + RoomParticipant(
                     userId = state.currentUserId,

@@ -254,7 +254,7 @@ fun CreatePartyScreen(
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                text = "No video link needed. Start talking and chatting right away, or pick a video inside anytime.",
+                                text = "Conversation-first voice & chat lounge. Room owner can switch to Watch Party anytime in Room Settings.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )

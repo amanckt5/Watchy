@@ -10,22 +10,27 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
@@ -54,35 +59,78 @@ fun WatchRoomScreen(
     val room = uiState.getRoomById(partyId)
     val roomMessages = uiState.roomChatMessagesByRoomId[partyId].orEmpty()
 
-    // Silent Join: Mic is ALWAYS muted on room entry.
-    // Do NOT trigger microphone permission prompts on entry or lifecycle transitions.
+    // Hangout-only voice states (reset & released immediately in Watch Party)
     var isMicMuted by remember(partyId) { mutableStateOf(true) }
-    var isRoomAudioMuted by remember(partyId) { mutableStateOf(false) }
-
-    // Always-on low-latency voice activity & cinema playback states
+    var isVoiceAudioMuted by remember(partyId) { mutableStateOf(false) }
     var voiceTick by remember(partyId) { mutableIntStateOf(0) }
-    var isMockPlaying by remember(partyId) { mutableStateOf(true) }
+
+    // Watch-Party-only cinema states (stopped & released immediately in Hangout)
+    var isMockPlaying by remember(partyId) { mutableStateOf(false) }
     var mockProgressFraction by remember(partyId) { mutableFloatStateOf(0.18f) }
+    var isVideoSoundMuted by remember(partyId) { mutableStateOf(false) }
     var isVideoFullscreen by remember(partyId) { mutableStateOf(false) }
     var isNoDisturbance by remember(partyId) { mutableStateOf(false) }
     var isChatPanelOpen by remember(partyId) { mutableStateOf(true) }
 
     var chatDraft by remember { mutableStateOf("") }
     var isVideoSourceDialogOpen by remember { mutableStateOf(false) }
-    var isManageRoomSheetOpen by remember { mutableStateOf(false) }
+    var isRoomSettingsSheetOpen by remember { mutableStateOf(false) }
     var isParticipantsSheetOpen by remember { mutableStateOf(false) }
     var isRoomInfoSheetOpen by remember { mutableStateOf(false) }
+    var isChangeRoomTypeDialogOpen by remember { mutableStateOf(false) }
+    var isPrivacyPinDialogOpen by remember { mutableStateOf(false) }
     var isLeaveConfirmOpen by remember { mutableStateOf(false) }
     var isDestroyConfirmOpen by remember { mutableStateOf(false) }
 
+    val activeRoomType = room?.roomType
+    val isHangout = activeRoomType == RoomType.HANGOUT
+    val effectiveFullscreen = activeRoomType == RoomType.WATCH_PARTY && isVideoFullscreen
+
+    // Strict resource separation & cleanup whenever roomType changes
+    LaunchedEffect(partyId, activeRoomType) {
+        when (activeRoomType) {
+            RoomType.WATCH_PARTY -> {
+                // Release Hangout voice resources on entering/converting to Watch Party
+                isMicMuted = true
+                isVoiceAudioMuted = false
+                voiceTick = 0
+                isMockPlaying = true
+            }
+            RoomType.HANGOUT -> {
+                // Release Watch Party video resources on entering/converting to Hangout
+                isMockPlaying = false
+                mockProgressFraction = 0f
+                isVideoSoundMuted = false
+                isVideoFullscreen = false
+                isNoDisturbance = false
+                isVideoSourceDialogOpen = false
+            }
+            null -> {
+                isMicMuted = true
+                isMockPlaying = false
+                isVideoFullscreen = false
+            }
+        }
+    }
+
+    val currentUserId = uiState.currentUserId
+    val canCurrentUserUseMic = room?.canUseMicrophone(currentUserId) == true
+
+    // Enforce mic lock if Hangout host restricts mic or disables voice
+    LaunchedEffect(canCurrentUserUseMic, isHangout) {
+        if ((!isHangout || !canCurrentUserUseMic) && !isMicMuted) {
+            isMicMuted = true
+        }
+    }
+
     val activity = remember(context) { context.findActivity() }
-    LaunchedEffect(isVideoFullscreen) {
+    LaunchedEffect(effectiveFullscreen) {
         val window = activity?.window
         if (activity != null && window != null) {
             val controller = WindowCompat.getInsetsController(window, window.decorView)
             controller.systemBarsBehavior =
                 WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            if (isVideoFullscreen) {
+            if (effectiveFullscreen) {
                 activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
                 controller.hide(WindowInsetsCompat.Type.systemBars())
             } else {
@@ -92,8 +140,11 @@ fun WatchRoomScreen(
         }
     }
 
-    DisposableEffect(activity) {
+    DisposableEffect(partyId, activity) {
         onDispose {
+            isMicMuted = true
+            isMockPlaying = false
+            isVideoFullscreen = false
             val window = activity?.window
             if (activity != null && window != null) {
                 activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
@@ -106,7 +157,7 @@ fun WatchRoomScreen(
     val micPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { isGranted ->
-        if (isGranted) {
+        if (isGranted && room?.canUseMicrophone(currentUserId) == true) {
             voiceTick = 0
             isMicMuted = false
             Toast.makeText(context, "Microphone unmuted - Voice active", Toast.LENGTH_SHORT).show()
@@ -114,14 +165,22 @@ fun WatchRoomScreen(
             isMicMuted = true
             Toast.makeText(
                 context,
-                "Microphone permission is required to speak in party rooms.",
+                "Microphone permission is required to speak in Hangout rooms.",
                 Toast.LENGTH_LONG
             ).show()
         }
     }
 
     val handleToggleMic = {
-        if (isMicMuted) {
+        val currentRoom = room
+        if (currentRoom == null || currentRoom.roomType != RoomType.HANGOUT) {
+            isMicMuted = true
+        } else if (!currentRoom.isVoiceEnabled) {
+            Toast.makeText(context, "Voice lounge audio is currently paused by the host.", Toast.LENGTH_SHORT).show()
+        } else if (!currentRoom.canUseMicrophone(currentUserId)) {
+            isMicMuted = true
+            Toast.makeText(context, "Participant microphones are currently locked by the host.", Toast.LENGTH_SHORT).show()
+        } else if (isMicMuted) {
             val hasPermission = ContextCompat.checkSelfPermission(
                 context, Manifest.permission.RECORD_AUDIO
             ) == PackageManager.PERMISSION_GRANTED
@@ -139,17 +198,18 @@ fun WatchRoomScreen(
         }
     }
 
-    // Fast lifecycle-scoped voice activity ticker (always enabled, low latency)
-    LaunchedEffect(partyId) {
+    // Voice activity ticker ONLY runs in active Hangout Rooms when voice is enabled
+    LaunchedEffect(partyId, activeRoomType, room?.isVoiceEnabled) {
+        if (activeRoomType != RoomType.HANGOUT || room?.isVoiceEnabled != true) return@LaunchedEffect
         while (true) {
             delay(420L)
             voiceTick = (voiceTick + 1) % 1000
         }
     }
 
-    // Bounded lifecycle-scoped mock playback progress ticker (UI preview only; no real streaming)
-    LaunchedEffect(partyId, room?.roomType, isMockPlaying) {
-        if (room?.roomType != RoomType.WATCH_PARTY || !isMockPlaying) return@LaunchedEffect
+    // Mock playback progress ticker ONLY runs in active Watch Party Rooms while playing
+    LaunchedEffect(partyId, activeRoomType, isMockPlaying) {
+        if (activeRoomType != RoomType.WATCH_PARTY || !isMockPlaying) return@LaunchedEffect
         while (true) {
             delay(1000L)
             mockProgressFraction = if (mockProgressFraction >= 0.995f) 0f else mockProgressFraction + 0.002f
@@ -157,8 +217,8 @@ fun WatchRoomScreen(
     }
 
     // Exit fullscreen first on Back, otherwise show intentional Leave confirmation
-    BackHandler(enabled = isVideoFullscreen || room != null) {
-        if (isVideoFullscreen) {
+    BackHandler(enabled = effectiveFullscreen || room != null) {
+        if (effectiveFullscreen) {
             isVideoFullscreen = false
         } else {
             isLeaveConfirmOpen = true
@@ -210,61 +270,69 @@ fun WatchRoomScreen(
         return
     }
 
-    val currentUserId = uiState.currentUserId
     val isOwner = room.isOwner(currentUserId)
-    val canManageRoom = isOwner ||
-        room.canApproveJoinRequests(currentUserId) ||
-        room.canInviteUsers(currentUserId)
+    val canApprove = room.canApproveJoinRequests(currentUserId)
+    val canInvite = room.canInviteUsers(currentUserId)
     val canManageVideo = room.canManageVideo(currentUserId)
+    val canControlPlayback = room.canControlPlayback(currentUserId)
+    val canSendChat = room.canSendGroupChat(currentUserId)
+    val canManageRoom = isOwner || canApprove || canInvite || canManageVideo
     val pendingRequestsForRoom = uiState.joinRequests.filter {
         it.roomId == room.internalId && it.status == JoinRequestStatus.PENDING
     }
 
-    // Derive independent per-participant voice activity (always enabled, responsive):
-    // - Current user starts speaking immediately when !isMicMuted (voiceTick = 0 on unmute)
-    // - Silent unmuted peers or muted peers show NO ring animation
+    // Voice activity map exists ONLY in Hangout Rooms with voice enabled (empty in Watch Party)
     val voiceStatesByUserId = remember(
+        isHangout,
+        room.isVoiceEnabled,
+        room.allowParticipantMic,
         room.participants,
         currentUserId,
         isMicMuted,
         voiceTick
     ) {
-        val otherPeers = room.participants.filter { it.userId != currentUserId }
-        val phraseTick = voiceTick / 3
-        buildMap {
-            room.participants.forEach { member ->
-                if (member.userId == currentUserId) {
-                    val selfSpeaking = !isMicMuted && (voiceTick % 4 != 3)
-                    put(
-                        member.userId,
-                        RoomParticipantVoiceState(
-                            isMicMuted = isMicMuted,
-                            isSpeaking = selfSpeaking,
-                            audioLevel = if (selfSpeaking) 0.78f else 0f
+        if (!isHangout || !room.isVoiceEnabled) {
+            emptyMap()
+        } else {
+            val otherPeers = room.participants.filter { it.userId != currentUserId }
+            val phraseTick = voiceTick / 3
+            buildMap {
+                room.participants.forEach { member ->
+                    if (member.userId == currentUserId) {
+                        val effectiveMuted = isMicMuted || !room.canUseMicrophone(currentUserId)
+                        val selfSpeaking = !effectiveMuted && (voiceTick % 4 != 3)
+                        put(
+                            member.userId,
+                            RoomParticipantVoiceState(
+                                isMicMuted = effectiveMuted,
+                                isSpeaking = selfSpeaking,
+                                audioLevel = if (selfSpeaking) 0.78f else 0f
+                            )
                         )
-                    )
-                } else {
-                    val peerIdx = otherPeers.indexOfFirst { it.userId == member.userId }.coerceAtLeast(0)
-                    val isPeerMuted = peerIdx % 4 == 3
-                    val activeSpeakerSlotA = if (otherPeers.isNotEmpty()) phraseTick % otherPeers.size else -1
-                    val activeSpeakerSlotB = if (otherPeers.size > 2) (phraseTick + 2) % otherPeers.size else -1
-                    val isPeerSpeaking = !isPeerMuted &&
-                        (peerIdx == activeSpeakerSlotA || peerIdx == activeSpeakerSlotB)
-
-                    val level = if (isPeerSpeaking) {
-                        if (peerIdx == activeSpeakerSlotA) 0.86f else 0.6f
                     } else {
-                        0f
-                    }
+                        val peerIdx = otherPeers.indexOfFirst { it.userId == member.userId }.coerceAtLeast(0)
+                        val peerAllowed = member.isOwner || room.allowParticipantMic
+                        val isPeerMuted = !peerAllowed || (peerIdx % 4 == 3)
+                        val activeSpeakerSlotA = if (otherPeers.isNotEmpty()) phraseTick % otherPeers.size else -1
+                        val activeSpeakerSlotB = if (otherPeers.size > 2) (phraseTick + 2) % otherPeers.size else -1
+                        val isPeerSpeaking = !isPeerMuted &&
+                            (peerIdx == activeSpeakerSlotA || peerIdx == activeSpeakerSlotB)
 
-                    put(
-                        member.userId,
-                        RoomParticipantVoiceState(
-                            isMicMuted = isPeerMuted,
-                            isSpeaking = isPeerSpeaking,
-                            audioLevel = level
+                        val level = if (isPeerSpeaking) {
+                            if (peerIdx == activeSpeakerSlotA) 0.86f else 0.6f
+                        } else {
+                            0f
+                        }
+
+                        put(
+                            member.userId,
+                            RoomParticipantVoiceState(
+                                isMicMuted = isPeerMuted,
+                                isSpeaking = isPeerSpeaking,
+                                audioLevel = level
+                            )
                         )
-                    )
+                    }
                 }
             }
         }
@@ -284,17 +352,10 @@ fun WatchRoomScreen(
         Toast.makeText(context, "Copied code ${room.roomCode}", Toast.LENGTH_SHORT).show()
     }
 
-    val isHangout = room.roomType == RoomType.HANGOUT || room.videoSource == null
-    val effectiveFullscreen = !isHangout && isVideoFullscreen
-
-    LaunchedEffect(isHangout) {
-        if (isHangout && isVideoFullscreen) {
-            isVideoFullscreen = false
-        }
-    }
-
     val handleSendRoomChat = {
-        if (chatDraft.isNotBlank()) {
+        if (!canSendChat) {
+            Toast.makeText(context, "Group chat is currently restricted to Host & Admins.", Toast.LENGTH_SHORT).show()
+        } else if (chatDraft.isNotBlank()) {
             homeViewModel.sendRoomChatMessage(room.internalId, chatDraft)
             chatDraft = ""
             if (!isHangout && !isChatPanelOpen && !effectiveFullscreen) {
@@ -306,7 +367,7 @@ fun WatchRoomScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(if (effectiveFullscreen) androidx.compose.ui.graphics.Color.Black else MaterialTheme.colorScheme.background)
+            .background(if (effectiveFullscreen) Color.Black else MaterialTheme.colorScheme.background)
     ) {
         if (!effectiveFullscreen) {
             WachyRoomTopHeader(
@@ -314,13 +375,14 @@ fun WatchRoomScreen(
                 canManageRoom = canManageRoom,
                 pendingRequestsCount = pendingRequestsForRoom.size,
                 onCopyCode = handleCopyRoomCode,
-                onOpenManageRoom = { isManageRoomSheetOpen = true },
+                onOpenRoomSettings = { isRoomSettingsSheetOpen = true },
                 onOpenRoomInfo = { isRoomInfoSheetOpen = true },
                 onOpenParticipantsSheet = { isParticipantsSheetOpen = true },
                 onRequestLeave = { isLeaveConfirmOpen = true }
             )
         }
 
+        // Strict single active room experience — never keeps both room trees mounted in background
         Box(
             modifier = Modifier
                 .weight(1f)
@@ -329,17 +391,18 @@ fun WatchRoomScreen(
             if (isHangout) {
                 HangoutRoomContent(
                     room = room,
+                    currentUserId = currentUserId,
+                    voiceStatesByUserId = voiceStatesByUserId,
+                    isVoiceAudioMuted = isVoiceAudioMuted,
                     chatMessages = roomMessages,
-                    canManageVideo = canManageVideo,
-                    onSelectVideoSource = { isVideoSourceDialogOpen = true },
+                    onWaveParticipant = handleWaveParticipant,
                     onOpenParticipantsSheet = { isParticipantsSheetOpen = true }
                 )
             } else {
                 WatchPartyRoomContent(
                     room = room,
                     currentUserId = currentUserId,
-                    voiceStatesByUserId = voiceStatesByUserId,
-                    isRoomAudioMuted = isRoomAudioMuted,
+                    isVideoSoundMuted = isVideoSoundMuted,
                     isMockPlaying = isMockPlaying,
                     mockProgressFraction = mockProgressFraction,
                     isVideoFullscreen = effectiveFullscreen,
@@ -350,13 +413,22 @@ fun WatchRoomScreen(
                     onChatDraftChange = { chatDraft = it },
                     onSendChat = handleSendRoomChat,
                     canManageVideo = canManageVideo,
-                    onToggleMockPlayPause = { isMockPlaying = !isMockPlaying },
-                    onSeekMockProgress = { mockProgressFraction = it.coerceIn(0f, 1f) },
-                    onToggleRoomAudio = {
-                        isRoomAudioMuted = !isRoomAudioMuted
+                    canControlPlayback = canControlPlayback,
+                    canSendChat = canSendChat,
+                    onPlaybackRestricted = {
                         Toast.makeText(
                             context,
-                            if (isRoomAudioMuted) "Room audio muted" else "Room audio active",
+                            "Only Host & authorized video admins can control playback.",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    },
+                    onToggleMockPlayPause = { isMockPlaying = !isMockPlaying },
+                    onSeekMockProgress = { mockProgressFraction = it.coerceIn(0f, 1f) },
+                    onToggleVideoSound = {
+                        isVideoSoundMuted = !isVideoSoundMuted
+                        Toast.makeText(
+                            context,
+                            if (isVideoSoundMuted) "Video muted" else "Video sound active",
                             Toast.LENGTH_SHORT
                         ).show()
                     },
@@ -372,19 +444,22 @@ fun WatchRoomScreen(
 
         if (!effectiveFullscreen) {
             WachyRoomBottomBar(
+                isHangout = isHangout,
                 chatDraft = chatDraft,
                 onChatDraftChange = { chatDraft = it },
                 onSendChat = handleSendRoomChat,
                 showComposer = isHangout || isChatPanelOpen,
+                canSendChat = canSendChat,
+                canUseMic = canCurrentUserUseMic,
                 isMicMuted = isMicMuted,
-                isRoomAudioMuted = isRoomAudioMuted,
+                isVoiceAudioMuted = isVoiceAudioMuted,
                 isChatVisible = isHangout || isChatPanelOpen,
                 onToggleMic = handleToggleMic,
-                onToggleRoomAudio = {
-                    isRoomAudioMuted = !isRoomAudioMuted
+                onToggleVoiceAudio = {
+                    isVoiceAudioMuted = !isVoiceAudioMuted
                     Toast.makeText(
                         context,
-                        if (isRoomAudioMuted) "Room audio muted" else "Room audio active",
+                        if (isVoiceAudioMuted) "Voice audio muted" else "Voice audio active",
                         Toast.LENGTH_SHORT
                     ).show()
                 },
@@ -392,7 +467,7 @@ fun WatchRoomScreen(
                     if (!isHangout) {
                         isChatPanelOpen = !isChatPanelOpen
                     } else {
-                        Toast.makeText(context, "Room chat is active above", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, "Group chat is active above", Toast.LENGTH_SHORT).show()
                     }
                 },
                 onOpenRoomInfo = { isRoomInfoSheetOpen = true },
@@ -401,19 +476,19 @@ fun WatchRoomScreen(
         }
     }
 
-    // Participants Drawer / Sheet (with Wave -> Recent People tracking)
+    // Participants Drawer / Sheet
     if (isParticipantsSheetOpen) {
         RoomParticipantsBottomSheet(
             room = room,
             currentUserId = currentUserId,
             voiceStatesByUserId = voiceStatesByUserId,
-            isRoomAudioMuted = isRoomAudioMuted,
+            isVoiceAudioMuted = isVoiceAudioMuted,
             onWaveParticipant = handleWaveParticipant,
             onDismiss = { isParticipantsSheetOpen = false }
         )
     }
 
-    // Read-Only Room Info Sheet (for all participants)
+    // Read-Only Room Info Sheet (accessible to ALL participants)
     if (isRoomInfoSheetOpen) {
         RoomInfoBottomSheet(
             room = room,
@@ -429,6 +504,9 @@ fun WatchRoomScreen(
             isOwner = isOwner,
             onConfirmLeave = {
                 isLeaveConfirmOpen = false
+                isMicMuted = true
+                isMockPlaying = false
+                isVideoFullscreen = false
                 homeViewModel.leaveActiveRoom()
                 onNavigateBack()
             },
@@ -436,13 +514,13 @@ fun WatchRoomScreen(
         )
     }
 
-    // Select / Replace Video Source Dialog (Transition Hangout -> Watch Party in-place)
-    if (isVideoSourceDialogOpen) {
-        SelectVideoSourceDialog(
+    // Watch Party Only: Change Video Source Dialog
+    if (isVideoSourceDialogOpen && !isHangout && canManageVideo) {
+        UpdateWatchPartyVideoDialog(
             initialUrl = room.videoSource?.rawUrl ?: "",
             onDismiss = { isVideoSourceDialogOpen = false },
             onConfirmVideo = { url ->
-                val res = homeViewModel.transitionHangoutToWatchParty(room.internalId, url)
+                val res = homeViewModel.updateWatchPartyVideoSource(room.internalId, url)
                 res.onSuccess {
                     isVideoSourceDialogOpen = false
                 }.onFailure { err ->
@@ -452,9 +530,9 @@ fun WatchRoomScreen(
         )
     }
 
-    // Manage Room Sheet (Strict Permission Gating: Owner / Join-Approver / Inviter only)
-    if (isManageRoomSheetOpen && canManageRoom) {
-        ManageRoomBottomSheet(
+    // In-Room Settings Sheet (Strictly type-filtered & role-gated)
+    if (isRoomSettingsSheetOpen) {
+        RoomSettingsBottomSheet(
             room = room,
             currentUserId = currentUserId,
             joinRequests = pendingRequestsForRoom,
@@ -462,7 +540,39 @@ fun WatchRoomScreen(
                 it.roomId == room.internalId && it.status == InvitationStatus.PENDING
             },
             peers = homeViewModel.peerDirectory,
-            onDismiss = { isManageRoomSheetOpen = false },
+            isConvertingRoomType = uiState.isConvertingRoomType,
+            onDismiss = { isRoomSettingsSheetOpen = false },
+            onOpenParticipants = {
+                isRoomSettingsSheetOpen = false
+                isParticipantsSheetOpen = true
+            },
+            onTogglePrivacy = {
+                if (!isOwner) return@RoomSettingsBottomSheet
+                if (room.privacy == RoomPrivacyOption.PUBLIC) {
+                    isPrivacyPinDialogOpen = true
+                } else {
+                    homeViewModel.updateRoomPrivacy(room.internalId, RoomPrivacyOption.PUBLIC)
+                }
+            },
+            onUpdateHostOnlyPlayback = { hostOnly ->
+                homeViewModel.updateWatchPartySettings(room.internalId, allowHostOnlyPlayback = hostOnly)
+            },
+            onUpdateAllowVideoQueue = { allowQueue ->
+                homeViewModel.updateWatchPartySettings(room.internalId, allowVideoQueue = allowQueue)
+            },
+            onOpenChangeVideo = {
+                isRoomSettingsSheetOpen = false
+                isVideoSourceDialogOpen = true
+            },
+            onUpdateAllowParticipantMic = { allowMic ->
+                homeViewModel.updateHangoutSettings(room.internalId, allowParticipantMic = allowMic)
+            },
+            onUpdateVoiceEnabled = { enabled ->
+                homeViewModel.updateHangoutSettings(room.internalId, isVoiceEnabled = enabled)
+            },
+            onUpdateGroupChat = { allowChat ->
+                homeViewModel.updateGroupChatSetting(room.internalId, allowGroupChat = allowChat)
+            },
             onApproveRequest = { homeViewModel.approveJoinRequest(it) },
             onRejectRequest = { homeViewModel.rejectJoinRequest(it) },
             onSimulateRequest = { homeViewModel.simulateIncomingJoinRequestForRoom(room.internalId) },
@@ -471,9 +581,63 @@ fun WatchRoomScreen(
             onUpdateAdminPermissions = { peer, perms ->
                 homeViewModel.assignAdminPermissions(room.internalId, peer, perms)
             },
+            onRequestChangeRoomType = {
+                if (isOwner && !uiState.isConvertingRoomType) {
+                    isRoomSettingsSheetOpen = false
+                    isChangeRoomTypeDialogOpen = true
+                }
+            },
+            onRequestLeaveRoom = {
+                isRoomSettingsSheetOpen = false
+                isLeaveConfirmOpen = true
+            },
             onRequestDestroyRoom = {
-                isManageRoomSheetOpen = false
+                isRoomSettingsSheetOpen = false
                 isDestroyConfirmOpen = true
+            }
+        )
+    }
+
+    // Owner-Only Change Room Type Confirmation Dialog
+    if (isChangeRoomTypeDialogOpen && isOwner) {
+        ChangeRoomTypeConfirmDialog(
+            currentRoomType = room.roomType,
+            isConverting = uiState.isConvertingRoomType,
+            onDismiss = { isChangeRoomTypeDialogOpen = false },
+            onConfirmConvert = { targetType, rawVideoUrl ->
+                val res = homeViewModel.convertRoomType(
+                    roomId = room.internalId,
+                    targetRoomType = targetType,
+                    rawVideoUrl = rawVideoUrl
+                )
+                res.onSuccess {
+                    isChangeRoomTypeDialogOpen = false
+                }.onFailure { err ->
+                    Toast.makeText(
+                        context,
+                        err.message ?: "Unable to convert room type.",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            }
+        )
+    }
+
+    // Owner-Only Private Room PIN Prompt when switching Public -> Private
+    if (isPrivacyPinDialogOpen && isOwner) {
+        PrivateRoomPinDialog(
+            onDismiss = { isPrivacyPinDialogOpen = false },
+            onConfirmPin = { pin ->
+                val res = homeViewModel.updateRoomPrivacy(
+                    roomId = room.internalId,
+                    privacy = RoomPrivacyOption.PRIVATE,
+                    numericPassword = pin
+                )
+                res.onSuccess {
+                    isPrivacyPinDialogOpen = false
+                }.onFailure { err ->
+                    Toast.makeText(context, err.message ?: "Invalid PIN", Toast.LENGTH_SHORT).show()
+                }
             }
         )
     }
@@ -491,6 +655,9 @@ fun WatchRoomScreen(
                 Button(
                     onClick = {
                         isDestroyConfirmOpen = false
+                        isMicMuted = true
+                        isMockPlaying = false
+                        isVideoFullscreen = false
                         if (homeViewModel.destroyRoom(room.internalId)) {
                             onNavigateBack()
                         }
@@ -510,7 +677,7 @@ fun WatchRoomScreen(
 }
 
 @Composable
-private fun SelectVideoSourceDialog(
+private fun UpdateWatchPartyVideoDialog(
     initialUrl: String,
     onDismiss: () -> Unit,
     onConfirmVideo: (String) -> Unit
@@ -520,11 +687,11 @@ private fun SelectVideoSourceDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Select Video Source", fontWeight = FontWeight.Bold) },
+        title = { Text("Change Video Source", fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    text = "Paste a supported video link to switch this room into a Watch Party without creating a new code.",
+                    text = "Paste a supported playable video link for this Watch Party.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -559,7 +726,183 @@ private fun SelectVideoSourceDialog(
                 enabled = validation is VideoLinkValidationResult.Valid,
                 colors = ButtonDefaults.buttonColors(containerColor = WachyPrimary)
             ) {
-                Text("Start Watch Party", fontWeight = FontWeight.Bold)
+                Text("Update Video", fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel")
+            }
+        }
+    )
+}
+
+@Composable
+private fun ChangeRoomTypeConfirmDialog(
+    currentRoomType: RoomType,
+    isConverting: Boolean,
+    onDismiss: () -> Unit,
+    onConfirmConvert: (RoomType, String) -> Unit
+) {
+    val targetRoomType = if (currentRoomType == RoomType.HANGOUT) {
+        RoomType.WATCH_PARTY
+    } else {
+        RoomType.HANGOUT
+    }
+    var videoUrlInput by remember { mutableStateOf("") }
+    var localError by remember { mutableStateOf<String?>(null) }
+    val validation = remember(videoUrlInput) { VideoLinkValidator.validate(videoUrlInput) }
+    val needsVideo = targetRoomType == RoomType.WATCH_PARTY
+    val canConfirm = !isConverting && (!needsVideo || validation is VideoLinkValidationResult.Valid)
+
+    AlertDialog(
+        onDismissRequest = { if (!isConverting) onDismiss() },
+        title = {
+            Text(
+                text = if (needsVideo) "Switch to Watch Party?" else "Switch to Hangout Room?",
+                fontWeight = FontWeight.Bold
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = if (needsVideo) {
+                        "Switching to a Watch Party will:\n" +
+                            "• Stop and release Hangout microphone and voice controls.\n" +
+                            "• Activate the Watch Party video layout and playback controls.\n" +
+                            "• Keep the same room ID, code, participants, privacy, admins, and chat history."
+                    } else {
+                        "Switching to a Hangout Room will:\n" +
+                            "• Stop video playback and release video controls.\n" +
+                            "• Activate Hangout voice & microphone controls.\n" +
+                            "• Keep the same room ID, code, participants, privacy, admins, and chat history."
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                if (needsVideo) {
+                    Text(
+                        text = "A valid playable video link must be provided first before switching to Watch Party.",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = WachyPrimary
+                    )
+                    OutlinedTextField(
+                        value = videoUrlInput,
+                        onValueChange = {
+                            videoUrlInput = it
+                            localError = null
+                        },
+                        placeholder = { Text("Paste a playable video link") },
+                        isError = validation is VideoLinkValidationResult.Invalid || localError != null,
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    when {
+                        localError != null -> {
+                            Text(
+                                text = localError!!,
+                                color = WachyError,
+                                style = MaterialTheme.typography.labelSmall
+                            )
+                        }
+                        validation is VideoLinkValidationResult.Invalid -> {
+                            Text(
+                                text = validation.errorMessage,
+                                color = WachyError,
+                                style = MaterialTheme.typography.labelSmall
+                            )
+                        }
+                        validation is VideoLinkValidationResult.Valid -> {
+                            Text(
+                                text = "${validation.metadata.platform.displayName}: ${validation.metadata.title}",
+                                color = WachySuccess,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    if (isConverting) return@Button
+                    if (needsVideo && validation !is VideoLinkValidationResult.Valid) {
+                        localError = (validation as? VideoLinkValidationResult.Invalid)?.errorMessage
+                            ?: "Please provide a valid video link first."
+                        return@Button
+                    }
+                    onConfirmConvert(targetRoomType, videoUrlInput)
+                },
+                enabled = canConfirm,
+                colors = ButtonDefaults.buttonColors(containerColor = WachyPrimary)
+            ) {
+                Text(
+                    text = if (isConverting) "Switching..." else if (needsVideo) "Switch to Watch Party" else "Switch to Hangout",
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss,
+                enabled = !isConverting
+            ) {
+                Text("Cancel")
+            }
+        }
+    )
+}
+
+@Composable
+private fun PrivateRoomPinDialog(
+    onDismiss: () -> Unit,
+    onConfirmPin: (String) -> Unit
+) {
+    var pinInput by remember { mutableStateOf("") }
+    val pinValidation = remember(pinInput) { NumericPasswordValidator.validate(pinInput) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Set Private Room PIN", fontWeight = FontWeight.Bold) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = "Private rooms are hidden from Discover and require a 4–8 digit numeric password plus approval.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                OutlinedTextField(
+                    value = pinInput,
+                    onValueChange = { raw ->
+                        pinInput = raw.filter { it.isDigit() }.take(NumericPasswordValidator.MAX_LENGTH)
+                    },
+                    placeholder = { Text("4–8 digits (e.g. 4820)") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                if (pinInput.isNotEmpty() && pinValidation is NumericPasswordValidationResult.Invalid) {
+                    Text(
+                        text = pinValidation.errorMessage,
+                        color = WachyError,
+                        style = MaterialTheme.typography.labelSmall
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onConfirmPin(pinInput) },
+                enabled = pinValidation is NumericPasswordValidationResult.Valid,
+                colors = ButtonDefaults.buttonColors(containerColor = WachyPrimary)
+            ) {
+                Text("Make Private", fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = {
@@ -572,24 +915,37 @@ private fun SelectVideoSourceDialog(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ManageRoomBottomSheet(
+private fun RoomSettingsBottomSheet(
     room: WachyRoom,
     currentUserId: String,
     joinRequests: List<PrivateJoinRequest>,
     invitations: List<RoomInvitation>,
     peers: List<PreviewPeerOption>,
+    isConvertingRoomType: Boolean,
     onDismiss: () -> Unit,
+    onOpenParticipants: () -> Unit,
+    onTogglePrivacy: () -> Unit,
+    onUpdateHostOnlyPlayback: (Boolean) -> Unit,
+    onUpdateAllowVideoQueue: (Boolean) -> Unit,
+    onOpenChangeVideo: () -> Unit,
+    onUpdateAllowParticipantMic: (Boolean) -> Unit,
+    onUpdateVoiceEnabled: (Boolean) -> Unit,
+    onUpdateGroupChat: (Boolean) -> Unit,
     onApproveRequest: (String) -> Unit,
     onRejectRequest: (String) -> Unit,
     onSimulateRequest: () -> Unit,
     onSendInvite: (PreviewPeerOption) -> Unit,
     onRevokeInvite: (String) -> Unit,
     onUpdateAdminPermissions: (PreviewPeerOption, RoomPermissionSet) -> Unit,
+    onRequestChangeRoomType: () -> Unit,
+    onRequestLeaveRoom: () -> Unit,
     onRequestDestroyRoom: () -> Unit
 ) {
     val isOwner = room.isOwner(currentUserId)
     val canApprove = room.canApproveJoinRequests(currentUserId)
     val canInvite = room.canInviteUsers(currentUserId)
+    val canManageVideo = room.canManageVideo(currentUserId)
+    val isWatchParty = room.roomType == RoomType.WATCH_PARTY
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -599,7 +955,7 @@ private fun ManageRoomBottomSheet(
         LazyColumn(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(max = 520.dp)
+                .heightIn(max = 560.dp)
                 .padding(horizontal = 20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
             contentPadding = PaddingValues(bottom = 28.dp)
@@ -612,12 +968,12 @@ private fun ManageRoomBottomSheet(
                 ) {
                     Column {
                         Text(
-                            text = "Room Access & Controls",
+                            text = if (isWatchParty) "Watch Party Settings" else "Hangout Room Settings",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "Code ${room.roomCode} • ${room.privacy.displayName}",
+                            text = "Code ${room.roomCode} • ${room.privacy.displayName} • ${room.roomType.displayName}",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -628,8 +984,194 @@ private fun ManageRoomBottomSheet(
                 }
             }
 
+            // 1. Room Privacy
+            item {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Room Privacy: ${room.privacy.displayName}",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = room.privacy.subtitle,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        if (isOwner) {
+                            OutlinedButton(
+                                onClick = onTogglePrivacy,
+                                shape = RoundedCornerShape(10.dp),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                            ) {
+                                Text(
+                                    text = if (room.privacy == RoomPrivacyOption.PUBLIC) "Make Private" else "Make Public",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 2. Strictly Room-Type-Specific Settings
+            if (isWatchParty) {
+                item {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = "Playback & Video Queue",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold
+                            )
+                            if (isOwner) {
+                                PermissionToggleRow(
+                                    label = "Host & Video Admins Only Playback",
+                                    checked = room.allowHostOnlyPlayback,
+                                    onCheckedChange = onUpdateHostOnlyPlayback
+                                )
+                                PermissionToggleRow(
+                                    label = "Allow Video Queue Additions",
+                                    checked = room.allowVideoQueue,
+                                    onCheckedChange = onUpdateAllowVideoQueue
+                                )
+                            } else {
+                                SettingsStatusRow(
+                                    label = "Who Can Play Videos",
+                                    value = if (room.allowHostOnlyPlayback) "Host & Video Admins" else "Everyone"
+                                )
+                                SettingsStatusRow(
+                                    label = "Video Queue",
+                                    value = if (room.allowVideoQueue) "Open" else "Host Only"
+                                )
+                            }
+                            if (canManageVideo) {
+                                OutlinedButton(
+                                    onClick = onOpenChangeVideo,
+                                    shape = RoundedCornerShape(10.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Icon(Icons.Default.SwapHoriz, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("Change Video Source", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                }
+                            }
+                        }
+                    }
+                }
+            } else {
+                // Hangout Room Settings ONLY (Zero video/playback/queue options)
+                item {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = "Microphone & Voice",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold
+                            )
+                            if (isOwner) {
+                                PermissionToggleRow(
+                                    label = "Allow Participants to Unmute Mic",
+                                    checked = room.allowParticipantMic,
+                                    onCheckedChange = onUpdateAllowParticipantMic
+                                )
+                                PermissionToggleRow(
+                                    label = "Voice Lounge Audio Active",
+                                    checked = room.isVoiceEnabled,
+                                    onCheckedChange = onUpdateVoiceEnabled
+                                )
+                            } else {
+                                SettingsStatusRow(
+                                    label = "Microphone Access",
+                                    value = if (room.allowParticipantMic) "Everyone Can Speak" else "Host Only"
+                                )
+                                SettingsStatusRow(
+                                    label = "Voice Audio",
+                                    value = if (room.isVoiceEnabled) "Active" else "Paused by Host"
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 3. Group Chat Settings (Shared across both room types)
+            item {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = "Group Chat Settings",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold
+                        )
+                        if (isOwner) {
+                            PermissionToggleRow(
+                                label = "Allow Everyone to Send Messages",
+                                checked = room.allowGroupChat,
+                                onCheckedChange = onUpdateGroupChat
+                            )
+                        } else {
+                            SettingsStatusRow(
+                                label = "Who Can Chat",
+                                value = if (room.allowGroupChat) "Everyone" else "Host & Admins"
+                            )
+                        }
+                    }
+                }
+            }
+
+            // 4. Participant Management Quick Entry
+            item {
+                OutlinedButton(
+                    onClick = onOpenParticipants,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Outlined.People, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Manage / View Participants (${room.participants.size})", fontWeight = FontWeight.SemiBold)
+                }
+            }
+
+            // 5. Join Requests (Owner or Approve-Permitted Admin)
             if (canApprove) {
                 item {
+                    HorizontalDivider()
+                    Spacer(modifier = Modifier.height(4.dp))
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -689,10 +1231,11 @@ private fun ManageRoomBottomSheet(
                 }
             }
 
+            // 6. Invite Friends (Owner or Invite-Permitted Admin)
             if (canInvite) {
                 item {
                     HorizontalDivider()
-                    Spacer(modifier = Modifier.height(6.dp))
+                    Spacer(modifier = Modifier.height(4.dp))
                     Text(
                         text = "Invite Friends",
                         style = MaterialTheme.typography.labelLarge,
@@ -733,10 +1276,11 @@ private fun ManageRoomBottomSheet(
                 }
             }
 
+            // 7. Owner-Only Admin Permissions & Change Room Type
             if (isOwner) {
                 item {
                     HorizontalDivider()
-                    Spacer(modifier = Modifier.height(6.dp))
+                    Spacer(modifier = Modifier.height(4.dp))
                     Text(
                         text = "Admin Permissions (Owner Only)",
                         style = MaterialTheme.typography.labelLarge,
@@ -775,19 +1319,85 @@ private fun ManageRoomBottomSheet(
                                     onUpdateAdminPermissions(peer, perms.copy(canInviteUsers = it))
                                 }
                             )
-                            PermissionToggleRow(
-                                label = "Manage Video Source",
-                                checked = perms.canManageVideo,
-                                onCheckedChange = {
-                                    onUpdateAdminPermissions(peer, perms.copy(canManageVideo = it))
-                                }
-                            )
+                            // Video admin toggle is ONLY shown in Watch Party Rooms
+                            if (isWatchParty) {
+                                PermissionToggleRow(
+                                    label = "Manage Video & Playback",
+                                    checked = perms.canManageVideo,
+                                    onCheckedChange = {
+                                        onUpdateAdminPermissions(peer, perms.copy(canManageVideo = it))
+                                    }
+                                )
+                            }
                         }
                     }
                 }
 
+                // Owner-Only Change Room Type
                 item {
-                    Spacer(modifier = Modifier.height(6.dp))
+                    HorizontalDivider()
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = WachyPrimary.copy(alpha = 0.09f),
+                        border = BorderStroke(1.dp, WachyPrimary.copy(alpha = 0.28f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = "Change Room Type (Owner Only)",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = WachyPrimary
+                            )
+                            Text(
+                                text = if (isWatchParty) {
+                                    "Convert this Watch Party into a Hangout Room. Video playback stops and voice controls activate while keeping the same room code and members."
+                                } else {
+                                    "Convert this Hangout Room into a Watch Party. Mic controls stop and a playable video link will be requested while keeping the same room code and members."
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Button(
+                                onClick = onRequestChangeRoomType,
+                                enabled = !isConvertingRoomType,
+                                colors = ButtonDefaults.buttonColors(containerColor = WachyPrimary),
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Icon(Icons.Default.SwapHoriz, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = if (isWatchParty) "Switch to Hangout Room" else "Switch to Watch Party",
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 8. Session Actions: Leave Room (All) & Destroy Room (Owner Only)
+            item {
+                HorizontalDivider()
+                Spacer(modifier = Modifier.height(4.dp))
+                OutlinedButton(
+                    onClick = onRequestLeaveRoom,
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, WachyError.copy(alpha = 0.5f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Default.CallEnd, contentDescription = null, tint = WachyError, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Leave Room", color = WachyError, fontWeight = FontWeight.Bold)
+                }
+
+                if (isOwner) {
+                    Spacer(modifier = Modifier.height(8.dp))
                     Button(
                         onClick = onRequestDestroyRoom,
                         colors = ButtonDefaults.buttonColors(containerColor = WachyError),
@@ -805,6 +1415,29 @@ private fun ManageRoomBottomSheet(
 }
 
 @Composable
+private fun SettingsStatusRow(label: String, value: String) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodySmall,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+    }
+}
+
+@Composable
 private fun PermissionToggleRow(
     label: String,
     checked: Boolean,
@@ -818,7 +1451,8 @@ private fun PermissionToggleRow(
         Text(
             text = label,
             style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f).padding(end = 8.dp)
         )
         Switch(
             checked = checked,
@@ -832,4 +1466,3 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
     is ContextWrapper -> baseContext.findActivity()
     else -> null
 }
-

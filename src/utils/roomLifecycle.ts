@@ -300,8 +300,32 @@ export function canUserInvite(room: WachyRoom, userId: string): boolean {
 
 export function canUserManageVideo(room: WachyRoom, userId: string): boolean {
   return (
+    room.roomType === 'WATCH_PARTY' &&
+    (room.ownerId === userId ||
+      room.admins.some((a) => a.userId === userId && a.permissions.canManageVideo))
+  );
+}
+
+export function canUserControlPlayback(room: WachyRoom, userId: string): boolean {
+  return (
+    room.roomType === 'WATCH_PARTY' &&
+    (room.allowHostOnlyPlayback === false || canUserManageVideo(room, userId))
+  );
+}
+
+export function canUserUseMicrophone(room: WachyRoom, userId: string): boolean {
+  return (
+    room.roomType === 'HANGOUT' &&
+    room.isVoiceEnabled !== false &&
+    (room.ownerId === userId || room.allowParticipantMic !== false)
+  );
+}
+
+export function canUserSendGroupChat(room: WachyRoom, userId: string): boolean {
+  return (
+    room.allowGroupChat !== false ||
     room.ownerId === userId ||
-    room.admins.some((a) => a.userId === userId && a.permissions.canManageVideo)
+    room.admins.some((a) => a.userId === userId)
   );
 }
 

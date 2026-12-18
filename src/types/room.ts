@@ -112,6 +112,11 @@ export interface WachyRoom {
   isTrending: boolean;
   category: string;
   thumbnailUrl?: string;
+  allowHostOnlyPlayback?: boolean;
+  allowVideoQueue?: boolean;
+  allowGroupChat?: boolean;
+  allowParticipantMic?: boolean;
+  isVoiceEnabled?: boolean;
   createdAtMs: number;
 }
 

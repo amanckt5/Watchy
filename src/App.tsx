@@ -95,6 +95,7 @@ import {
   RoomParticipant,
   RoomPermissionSet,
   RoomPrivacyOption,
+  RoomType,
   WachyRoom
 } from './types/room';
 import { RecentPersonInteraction } from './types/recentPeople';
@@ -104,6 +105,7 @@ import {
   canUserApproveRequests,
   canUserInvite,
   canUserManageVideo,
+  canUserSendGroupChat,
   createInitialInvitations,
   createInitialRooms,
   CURRENT_PREVIEW_USER,
@@ -1845,7 +1847,7 @@ export default function App() {
     };
     setRoomChatByRoomId((prev) => ({
       ...prev,
-      [roomId]: [...(prev[roomId] || []), sysMsg].slice(-120)
+      [roomId]: [...(prev[roomId] || []), sysMsg].slice(-100)
     }));
   };
 
@@ -2056,7 +2058,12 @@ export default function App() {
       setRooms((prev) =>
         prev.map((r) => {
           if (r.internalId !== roomId) return r;
-          if (r.participants.some((p) => p.userId === CURRENT_PREVIEW_USER.userId)) return r;
+          if (
+            r.participants.some((p) => p.userId === CURRENT_PREVIEW_USER.userId) ||
+            r.participants.length >= 50
+          ) {
+            return r;
+          }
           return {
             ...r,
             participants: [
@@ -2102,7 +2109,12 @@ export default function App() {
       setRooms((prev) =>
         prev.map((r) => {
           if (r.internalId !== req.roomId) return r;
-          if (r.participants.some((p) => p.userId === req.requesterId)) return r;
+          if (
+            r.participants.some((p) => p.userId === req.requesterId) ||
+            r.participants.length >= 50
+          ) {
+            return r;
+          }
           return {
             ...r,
             participants: [
@@ -2209,6 +2221,12 @@ export default function App() {
   ): { ok: true } | { ok: false; error: string } => {
     const room = rooms.find((r) => r.internalId === roomId && r.status === 'ACTIVE');
     if (!room) return { ok: false, error: 'Room is no longer active.' };
+    if (room.roomType !== 'WATCH_PARTY') {
+      return {
+        ok: false,
+        error: 'Videos cannot be played inside a Hangout Room. Owner can switch room type in Settings.'
+      };
+    }
     if (!canUserManageVideo(room, CURRENT_PREVIEW_USER.userId)) {
       return { ok: false, error: 'Only the owner or a video-authorized admin can update the video.' };
     }
@@ -2224,7 +2242,6 @@ export default function App() {
         r.internalId === roomId
           ? {
               ...r,
-              roomType: 'WATCH_PARTY',
               videoSource: res.metadata,
               thumbnailUrl: res.metadata.thumbnailUrl || r.thumbnailUrl
             }
@@ -2233,10 +2250,129 @@ export default function App() {
     );
     appendRoomSystemMessage(
       roomId,
-      `Started Watch Party video (${res.metadata.platform}: ${res.metadata.title}).`
+      `Video updated to ${res.metadata.title} (${res.metadata.platform}).`
     );
-    showNotification(`Room ${room.roomCode} transitioned to Watch Party`);
+    showNotification(`Video updated in ${room.roomCode}`);
     return { ok: true };
+  };
+
+  const handleConvertRoomType = (
+    roomId: string,
+    targetRoomType: RoomType,
+    rawVideoUrl: string = ''
+  ): { ok: true } | { ok: false; error: string } => {
+    const room = rooms.find((r) => r.internalId === roomId && r.status === 'ACTIVE');
+    if (!room) return { ok: false, error: 'Room is no longer active.' };
+    if (!isRoomOwner(room, CURRENT_PREVIEW_USER.userId)) {
+      return { ok: false, error: 'Only the room owner can change the room type.' };
+    }
+    if (room.roomType === targetRoomType) {
+      return { ok: true };
+    }
+
+    if (targetRoomType === 'WATCH_PARTY') {
+      const candidate = rawVideoUrl.trim() || room.videoSource?.rawUrl || '';
+      const res = validateVideoLink(candidate);
+      if (res.kind !== 'valid') {
+        return {
+          ok: false,
+          error:
+            res.kind === 'invalid'
+              ? res.errorMessage
+              : 'A valid video source is required before switching to a Watch Party.'
+        };
+      }
+      setRooms((prev) =>
+        prev.map((r) =>
+          r.internalId === roomId
+            ? {
+                ...r,
+                roomType: 'WATCH_PARTY',
+                videoSource: res.metadata,
+                category: r.category === 'Hangout' ? 'Watch Party' : r.category,
+                thumbnailUrl: res.metadata.thumbnailUrl || r.thumbnailUrl
+              }
+            : r
+        )
+      );
+      appendRoomSystemMessage(
+        roomId,
+        `Room changed to Watch Party: ${res.metadata.title} · Mic disabled.`
+      );
+      showNotification(`Switched to Watch Party (${room.roomCode})`);
+      return { ok: true };
+    }
+
+    // WATCH_PARTY -> HANGOUT: release video source cleanly, preserve session & members
+    setRooms((prev) =>
+      prev.map((r) =>
+        r.internalId === roomId
+          ? {
+              ...r,
+              roomType: 'HANGOUT',
+              videoSource: null,
+              category: r.category === 'Watch Party' ? 'Hangout' : r.category
+            }
+          : r
+      )
+    );
+    appendRoomSystemMessage(
+      roomId,
+      'Room changed to Hangout Room · Video stopped & mic enabled.'
+    );
+    showNotification(`Switched to Hangout Room (${room.roomCode})`);
+    return { ok: true };
+  };
+
+  const handleUpdateRoomPrivacy = (
+    roomId: string,
+    privacy: RoomPrivacyOption,
+    numericPassword: string = ''
+  ): { ok: true } | { ok: false; error: string } => {
+    const room = rooms.find((r) => r.internalId === roomId && r.status === 'ACTIVE');
+    if (!room) return { ok: false, error: 'Room is no longer active.' };
+    if (!isRoomOwner(room, CURRENT_PREVIEW_USER.userId)) {
+      return { ok: false, error: 'Only the room owner can change room privacy.' };
+    }
+    if (privacy === 'PRIVATE') {
+      const pwRes = validateNumericPassword(numericPassword);
+      if (pwRes.valid === false) {
+        return { ok: false, error: pwRes.errorMessage };
+      }
+    }
+    setRooms((prev) =>
+      prev.map((r) =>
+        r.internalId === roomId
+          ? {
+              ...r,
+              privacy,
+              numericPassword: privacy === 'PRIVATE' ? numericPassword : null
+            }
+          : r
+      )
+    );
+    showNotification(`Room privacy set to ${privacy === 'PRIVATE' ? 'Private' : 'Public'}`);
+    return { ok: true };
+  };
+
+  const handleUpdateRoomSettings = (
+    roomId: string,
+    patch: Partial<
+      Pick<
+        WachyRoom,
+        | 'allowHostOnlyPlayback'
+        | 'allowVideoQueue'
+        | 'allowGroupChat'
+        | 'allowParticipantMic'
+        | 'isVoiceEnabled'
+      >
+    >
+  ) => {
+    const room = rooms.find((r) => r.internalId === roomId && r.status === 'ACTIVE');
+    if (!room || !isRoomOwner(room, CURRENT_PREVIEW_USER.userId)) return;
+    setRooms((prev) =>
+      prev.map((r) => (r.internalId === roomId ? { ...r, ...patch } : r))
+    );
   };
 
   const handleUpdateAdminPermissions = (
@@ -2310,6 +2446,11 @@ export default function App() {
   const handleSendRoomChatMessage = (roomId: string, text: string) => {
     const clean = text.trim();
     if (!clean) return;
+    const targetRoom = rooms.find((r) => r.internalId === roomId && r.status === 'ACTIVE');
+    if (targetRoom && !canUserSendGroupChat(targetRoom, CURRENT_PREVIEW_USER.userId)) {
+      showNotification('Group chat is currently restricted to Host & Admins.');
+      return;
+    }
     const msg: RoomChatMessage = {
       id: `room_msg_${Date.now()}`,
       senderId: CURRENT_PREVIEW_USER.userId,
@@ -2320,10 +2461,10 @@ export default function App() {
     };
     setRoomChatByRoomId((prev) => ({
       ...prev,
-      [roomId]: [...(prev[roomId] || []), msg].slice(-120)
+      [roomId]: [...(prev[roomId] || []), msg].slice(-100)
     }));
 
-    const room = rooms.find((r) => r.internalId === roomId && r.status === 'ACTIVE');
+    const room = targetRoom;
     const activePeer = room?.participants.find(
       (p) => p.userId !== CURRENT_PREVIEW_USER.userId && p.userId !== 'system'
     );
@@ -4339,6 +4480,9 @@ export default function App() {
                         showNotification(`Waved to ${participant.displayName}`);
                       }}
                       onTransitionVideoSource={handleTransitionVideoSource}
+                      onConvertRoomType={handleConvertRoomType}
+                      onUpdateRoomPrivacy={handleUpdateRoomPrivacy}
+                      onUpdateRoomSettings={handleUpdateRoomSettings}
                       onApproveRequest={(reqId) =>
                         handleApproveJoinRequest(reqId, CURRENT_PREVIEW_USER.userId)
                       }
