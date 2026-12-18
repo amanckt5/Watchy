@@ -85,7 +85,7 @@ import com.wachy.viewmodel.RoomCodeLookupResult
  * - Category selector: Strictly Invited | Friends | Trending | All (Sticky on scroll)
  * - Category section markers in vertically scrolling feed
  * - Vertically scrollable live party rooms feed with restrained, cinematic visual language
- * - Modular floating translucent bottom navigation: [ Home ] [ Global Chat ] [ + ] [ Chat ] [ Recents ]
+ * - Modular floating translucent bottom navigation: [ Home ] [ Chats ] [ + ] [ Global Chat ] [ Profile ]
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
@@ -98,6 +98,7 @@ fun HomeScreen(
     onNavigateToHistory: () -> Unit = {},
     onNavigateToChat: () -> Unit = {},
     onNavigateToRecents: () -> Unit = {},
+    onNavigateToRecentPeople: () -> Unit = {},
     onNavigateToCreateParty: () -> Unit = {},
     onJoinParty: (String) -> Unit = {}
 ) {
@@ -773,8 +774,10 @@ fun HomeScreen(
                     onNavigateToRoute = { route ->
                         when (route) {
                             Screen.Home.route -> { /* Already on Home */ }
-                            Screen.GlobalChat.route -> onNavigateToGlobalChat()
                             Screen.Chat.route -> onNavigateToChat()
+                            Screen.GlobalChat.route -> onNavigateToGlobalChat()
+                            Screen.RecentPeople.route -> onNavigateToRecentPeople()
+                            Screen.Profile.route -> onNavigateToProfile()
                             Screen.Recents.route -> onNavigateToRecents()
                         }
                     },

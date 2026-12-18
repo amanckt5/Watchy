@@ -118,6 +118,16 @@ data class RoomParticipant(
     val isOnline: Boolean = true
 )
 
+/**
+ * UI-preview mock voice state for a participant inside an active room.
+ * Speaking ring animations activate ONLY when [isSpeaking] is true and [isMicMuted] is false.
+ */
+data class RoomParticipantVoiceState(
+    val isMicMuted: Boolean = true,
+    val isSpeaking: Boolean = false,
+    val audioLevel: Float = 0f
+)
+
 data class RoomChatMessage(
     val id: String,
     val senderId: String,

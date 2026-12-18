@@ -21,8 +21,10 @@ data class DmUiState(
     val peerVisibleConversationIds: Set<String> = emptySet(),
     val deletionHistory: List<DmDeletionRecord> = emptyList(),
     val connectionRequests: List<ConnectionRequest> = emptyList(),
+    val outgoingFriendRequestIds: Set<String> = emptySet(),
     val friendIds: Set<String> = emptySet(),
     val blockedUserIds: Set<String> = emptySet(),
+    val blockedByUserIds: Set<String> = emptySet(),
     val searchQuery: String = "",
     val selectedProfile: DmContactProfile? = null,
     val toastMessage: String? = null
@@ -35,7 +37,7 @@ data class DmUiState(
             val q = searchQuery.trim().lowercase()
             return conversations
                 .asSequence()
-                .filter { it.participantId !in blockedUserIds }
+                .filter { it.participantId !in blockedUserIds && it.participantId !in blockedByUserIds }
                 .filter { it.isFriend || it.participantId in friendIds }
                 .filter { conv ->
                     if (q.isEmpty()) true
@@ -50,9 +52,10 @@ data class DmUiState(
                 .toList()
         }
 
-    fun isUserBlocked(userId: String): Boolean = userId in blockedUserIds
+    fun isUserBlocked(userId: String): Boolean =
+        userId in blockedUserIds || userId in blockedByUserIds
 
-    fun canJoinOrInteractInParty(userId: String): Boolean = userId !in blockedUserIds
+    fun canJoinOrInteractInParty(userId: String): Boolean = !isUserBlocked(userId)
 }
 
 class DmViewModel : ViewModel() {
@@ -200,6 +203,25 @@ class DmViewModel : ViewModel() {
         }
     }
 
+    fun sendFriendRequest(userId: String, displayName: String) {
+        _uiState.update { state ->
+            if (userId.isBlank() ||
+                userId == CURRENT_USER_ID ||
+                state.isUserBlocked(userId) ||
+                userId in state.friendIds ||
+                state.conversations.any { it.participantId == userId && it.isFriend } ||
+                state.connectionRequests.any { it.senderId == userId } ||
+                userId in state.outgoingFriendRequestIds
+            ) {
+                return@update state
+            }
+            state.copy(
+                outgoingFriendRequestIds = state.outgoingFriendRequestIds + userId,
+                toastMessage = "Friend request sent to $displayName"
+            )
+        }
+    }
+
     /**
      * Unified Connection Request acceptance (Friend = DM Contact):
      * Establishes friendship AND ensures a DM contact/conversation entry is available.
@@ -207,6 +229,7 @@ class DmViewModel : ViewModel() {
     fun acceptConnectionRequest(requestId: String) {
         _uiState.update { state ->
             val req = state.connectionRequests.find { it.id == requestId } ?: return@update state
+            if (state.isUserBlocked(req.senderId)) return@update state
             val now = System.currentTimeMillis()
             val updatedFriends = state.friendIds + req.senderId
             val existingConv = state.conversations.find { it.participantId == req.senderId }
@@ -275,6 +298,7 @@ class DmViewModel : ViewModel() {
 
             state.copy(
                 connectionRequests = state.connectionRequests.filterNot { it.id == requestId },
+                outgoingFriendRequestIds = state.outgoingFriendRequestIds - req.senderId,
                 friendIds = updatedFriends,
                 conversations = updatedConvs,
                 messagesByConversation = updatedMessagesMap,
@@ -313,6 +337,7 @@ class DmViewModel : ViewModel() {
             state.copy(
                 blockedUserIds = state.blockedUserIds + userId,
                 friendIds = state.friendIds - userId,
+                outgoingFriendRequestIds = state.outgoingFriendRequestIds - userId,
                 conversations = state.conversations.filterNot { it.participantId == userId },
                 messagesByConversation = state.messagesByConversation - removedConvIds,
                 peerVisibleConversationIds = state.peerVisibleConversationIds - removedConvIds,
@@ -333,7 +358,7 @@ class DmViewModel : ViewModel() {
 
     fun startOrOpenConversationWithFriend(profile: DmContactProfile): String {
         val state = _uiState.value
-        if (profile.userId in state.blockedUserIds) return ""
+        if (state.isUserBlocked(profile.userId)) return ""
         val existing = state.conversations.find { it.participantId == profile.userId }
         if (existing != null) {
             return existing.id

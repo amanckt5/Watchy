@@ -1,28 +1,26 @@
 import React from 'react';
 import {
-  Home as HomeIcon,
-  MessageSquare,
-  Plus,
-  MessageCircle,
-  Clock
-} from 'lucide-react';
+  WachyChatsNavIcon,
+  WachyCreateNavIcon,
+  WachyGlobalChatNavIcon,
+  WachyHomeNavIcon,
+  WachyRecentPeopleNavIcon
+} from './WachyNavIcons';
 
-export type MainNavRoute = 'home' | 'global_chat' | 'chat' | 'recents';
+export type MainNavRoute = 'home' | 'chat' | 'global_chat' | 'recent_people';
 
 interface WachyBottomNavProps {
-  currentRoute: MainNavRoute;
+  currentRoute: MainNavRoute | 'recents';
   themeMode: 'dark' | 'light';
   onNavigate: (route: MainNavRoute) => void;
   onCreateParty: () => void;
 }
 
 /**
- * Wachy Main App Floating Glass Bottom Navigation Bar
- * - Available exclusively on main app / home-level screens (Home, Global Chat, Chat, Recents)
- * - Floating rounded pill with visible separation from left, right, and bottom edges
- * - High-craft translucent backdrop blur glass effect
- * - Balanced medium height with comfortable touch targets
- * - Central prominent '+' action for creating watch parties
+ * Wachy Floating Glass Bottom Navigation Bar
+ * - Equal 5-slot grid layout: [ Home ] [ Chats ] [ + ] [ Global Chat ] [ Profile ]
+ * - Central '+' creation action locked at exact horizontal center
+ * - Custom-designed Wachy geometric icons with distinct filled vs stroke states
  */
 export const WachyBottomNav: React.FC<WachyBottomNavProps> = ({
   currentRoute,
@@ -30,100 +28,99 @@ export const WachyBottomNav: React.FC<WachyBottomNavProps> = ({
   onNavigate,
   onCreateParty
 }) => {
+  const activeColorClass =
+    themeMode === 'light' ? 'text-[#6C5CE7]' : 'text-[#8C7FF8]';
+  const inactiveColorClass =
+    themeMode === 'light'
+      ? 'text-slate-500 hover:text-slate-800'
+      : 'text-slate-400 hover:text-slate-100';
+  const activeBarClass =
+    themeMode === 'light' ? 'bg-[#6C5CE7]' : 'bg-[#8C7FF8]';
+
+  const renderNavItem = (
+    route: MainNavRoute,
+    label: string,
+    icon: React.ReactNode
+  ) => {
+    const isSelected = currentRoute === route;
+    return (
+      <button
+        key={route}
+        type="button"
+        onClick={() => onNavigate(route)}
+        aria-current={isSelected ? 'page' : undefined}
+        className={`w-full h-full min-w-0 px-0.5 flex flex-col items-center justify-center rounded-2xl transition-colors duration-150 active:scale-95 cursor-pointer ${
+          isSelected ? activeColorClass : inactiveColorClass
+        }`}
+      >
+        {icon}
+        <span
+          className={`text-[9.5px] leading-tight mt-1 whitespace-nowrap truncate max-w-full tracking-tight ${
+            isSelected ? 'font-bold' : 'font-medium'
+          }`}
+        >
+          {label}
+        </span>
+        <span
+          aria-hidden="true"
+          className={`mt-0.5 h-[2.5px] w-3 rounded-full transition-opacity duration-150 ${
+            isSelected ? `${activeBarClass} opacity-100` : 'opacity-0'
+          }`}
+        />
+      </button>
+    );
+  };
+
   return (
     <div className="absolute bottom-3 left-3 right-3 z-30 pointer-events-auto select-none pb-[env(safe-area-inset-bottom,0px)]">
       <nav
         aria-label="Main Application Navigation"
-        className={`h-[62px] px-3 rounded-[28px] flex items-center justify-between transition-all ${
+        className={`h-[64px] px-2 rounded-[28px] grid grid-cols-5 items-center transition-colors ${
           themeMode === 'light'
             ? 'frosted-glass-nav-light text-slate-800'
             : 'frosted-glass-nav-dark text-white'
         }`}
       >
         {/* 1. Home */}
-        <button
-          type="button"
-          onClick={() => onNavigate('home')}
-          className={`flex-1 flex flex-col items-center justify-center py-1.5 rounded-2xl transition-colors cursor-pointer ${
-            currentRoute === 'home'
-              ? 'text-[#6C5CE7]'
-              : themeMode === 'light'
-              ? 'text-slate-400 hover:text-slate-800'
-              : 'text-slate-400 hover:text-white'
-          }`}
-        >
-          <HomeIcon className="w-5 h-5" />
-          <span className={`text-[10px] mt-0.5 ${currentRoute === 'home' ? 'font-bold' : 'font-medium'}`}>
-            Home
-          </span>
-        </button>
+        {renderNavItem(
+          'home',
+          'Home',
+          <WachyHomeNavIcon selected={currentRoute === 'home'} />
+        )}
 
-        {/* 2. Chat (DM) */}
-        <button
-          type="button"
-          onClick={() => onNavigate('chat')}
-          className={`flex-1 flex flex-col items-center justify-center py-1.5 rounded-2xl transition-colors cursor-pointer ${
-            currentRoute === 'chat'
-              ? 'text-[#6C5CE7]'
-              : themeMode === 'light'
-              ? 'text-slate-400 hover:text-slate-800'
-              : 'text-slate-400 hover:text-white'
-          }`}
-        >
-          <MessageCircle className="w-5 h-5" />
-          <span className={`text-[10px] mt-0.5 ${currentRoute === 'chat' ? 'font-bold' : 'font-medium'}`}>
-            Chat
-          </span>
-        </button>
+        {/* 2. Chats (DM) */}
+        {renderNavItem(
+          'chat',
+          'Chats',
+          <WachyChatsNavIcon selected={currentRoute === 'chat'} />
+        )}
 
-        {/* 3. Central '+' Prominent Party Creation Action */}
-        <div className="flex items-center justify-center px-1">
+        {/* 3. Central '+' Create Room Action (Exact Horizontal Center) */}
+        <div className="w-full h-full flex items-center justify-center">
           <button
             type="button"
             onClick={onCreateParty}
-            className="w-11 h-11 rounded-full bg-[#6C5CE7] hover:bg-[#5849DF] text-white flex items-center justify-center shadow-lg shadow-[#6C5CE7]/35 active:scale-95 transition-transform cursor-pointer"
-            title="Create Watch Party Room"
-            aria-label="Create Watch Party Room"
+            className="w-[46px] h-[46px] rounded-[16px] bg-gradient-to-br from-[#6C5CE7] to-[#8273F5] hover:from-[#5D4DDD] hover:to-[#7464ED] border border-white/25 text-white flex items-center justify-center shadow-md shadow-[#6C5CE7]/25 active:scale-95 transition-transform duration-150 cursor-pointer"
+            title="Create Room"
+            aria-label="Create Room"
           >
-            <Plus className="w-6 h-6 stroke-[2.5]" />
+            <WachyCreateNavIcon className="w-[22px] h-[22px]" />
           </button>
         </div>
 
-        {/* 4. Global Chat (Group Chat) */}
-        <button
-          type="button"
-          onClick={() => onNavigate('global_chat')}
-          className={`flex-1 flex flex-col items-center justify-center py-1.5 rounded-2xl transition-colors cursor-pointer ${
-            currentRoute === 'global_chat'
-              ? 'text-[#6C5CE7]'
-              : themeMode === 'light'
-              ? 'text-slate-400 hover:text-slate-800'
-              : 'text-slate-400 hover:text-white'
-          }`}
-        >
-          <MessageSquare className="w-5 h-5" />
-          <span className={`text-[10px] mt-0.5 ${currentRoute === 'global_chat' ? 'font-bold' : 'font-medium'}`}>
-            Global Chat
-          </span>
-        </button>
+        {/* 4. Global Chat */}
+        {renderNavItem(
+          'global_chat',
+          'Global Chat',
+          <WachyGlobalChatNavIcon selected={currentRoute === 'global_chat'} />
+        )}
 
-        {/* 5. Recents */}
-        <button
-          type="button"
-          onClick={() => onNavigate('recents')}
-          className={`flex-1 flex flex-col items-center justify-center py-1.5 rounded-2xl transition-colors cursor-pointer ${
-            currentRoute === 'recents'
-              ? 'text-[#6C5CE7]'
-              : themeMode === 'light'
-              ? 'text-slate-400 hover:text-slate-800'
-              : 'text-slate-400 hover:text-white'
-          }`}
-        >
-          <Clock className="w-5 h-5" />
-          <span className={`text-[10px] mt-0.5 ${currentRoute === 'recents' ? 'font-bold' : 'font-medium'}`}>
-            Recents
-          </span>
-        </button>
+        {/* 5. Recent People */}
+        {renderNavItem(
+          'recent_people',
+          'Recent',
+          <WachyRecentPeopleNavIcon selected={currentRoute === 'recent_people'} />
+        )}
       </nav>
     </div>
   );

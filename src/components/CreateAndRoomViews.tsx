@@ -17,17 +17,8 @@ import {
   FolderOpen,
   Image as ImageIcon,
   HardDrive,
-  Mic,
-  MicOff,
-  Copy,
-  Send,
-  Shield,
   Trash2,
   UserPlus,
-  Check,
-  Radio,
-  PlusCircle,
-  MessageSquare,
   ChevronDown,
   ChevronUp
 } from 'lucide-react';
@@ -35,6 +26,8 @@ import {
   PrivateJoinRequest,
   RoomChatMessage,
   RoomInvitation,
+  RoomParticipant,
+  RoomParticipantVoiceState,
   RoomPermissionSet,
   RoomPrivacyOption,
   WachyRoom
@@ -50,6 +43,15 @@ import {
   validateVideoLink
 } from '../utils/roomLifecycle';
 import { PermissionType } from './PermissionDialogPreview';
+import {
+  HangoutRoomView,
+  LeaveRoomConfirmModal,
+  RoomInfoModal,
+  RoomParticipantsModal,
+  WachyRoomBottomBar,
+  WachyRoomTopHeader,
+  WatchPartyRoomView
+} from './WachyRoomComponents';
 
 interface CreateRoomScreenProps {
   themeMode: 'dark' | 'light';
@@ -470,6 +472,7 @@ interface RoomScreenProps {
   onDestroyRoom: (roomId: string) => void;
   onLeaveRoom: () => void;
   onOpenGlobalChat: () => void;
+  onInteractWithParticipant?: (roomId: string, participant: RoomParticipant) => void;
 }
 
 export const RoomScreen: React.FC<RoomScreenProps> = ({
@@ -492,21 +495,56 @@ export const RoomScreen: React.FC<RoomScreenProps> = ({
   onUpdateAdminPermissions,
   onDestroyRoom,
   onLeaveRoom,
-  onOpenGlobalChat
+  onOpenGlobalChat,
+  onInteractWithParticipant
 }) => {
   // Silent Join: Mic ALWAYS muted on entry; permission requested JIT on Unmute click only
   const [isMicMuted, setIsMicMuted] = useState(true);
   const [pendingUnmute, setPendingUnmute] = useState(false);
+  const [isRoomAudioMuted, setIsRoomAudioMuted] = useState(false);
+
+  // Clearly labeled UI-preview mock state for speaking rings & Watch Party playback
+  const [isMockVoicePreviewEnabled, setIsMockVoicePreviewEnabled] = useState(true);
+  const [voiceTick, setVoiceTick] = useState(0);
+  const [isMockPlaying, setIsMockPlaying] = useState(true);
+  const [mockProgressFraction, setMockProgressFraction] = useState(0.18);
+  const [isTheaterExpanded, setIsTheaterExpanded] = useState(false);
+  const [isChatPanelOpen, setIsChatPanelOpen] = useState(true);
+
   const [chatDraft, setChatDraft] = useState('');
   const [isVideoPickerOpen, setIsVideoPickerOpen] = useState(false);
   const [videoPickerUrl, setVideoPickerUrl] = useState('');
   const [isManageModalOpen, setIsManageModalOpen] = useState(false);
+  const [isParticipantsModalOpen, setIsParticipantsModalOpen] = useState(false);
+  const [isRoomInfoModalOpen, setIsRoomInfoModalOpen] = useState(false);
+  const [isLeaveConfirmOpen, setIsLeaveConfirmOpen] = useState(false);
   const [isDestroyConfirmOpen, setIsDestroyConfirmOpen] = useState(false);
 
   useEffect(() => {
     setIsMicMuted(true);
     setPendingUnmute(false);
+    setIsRoomAudioMuted(false);
+    setIsTheaterExpanded(false);
+    setIsChatPanelOpen(true);
+    setIsMockPlaying(true);
+    setMockProgressFraction(0.18);
   }, [room?.internalId]);
+
+  useEffect(() => {
+    if (!isMockVoicePreviewEnabled) return;
+    const id = window.setInterval(() => {
+      setVoiceTick((t) => (t + 1) % 1000);
+    }, 1400);
+    return () => window.clearInterval(id);
+  }, [isMockVoicePreviewEnabled, room?.internalId]);
+
+  useEffect(() => {
+    if (!room || room.roomType !== 'WATCH_PARTY' || !isMockPlaying) return;
+    const id = window.setInterval(() => {
+      setMockProgressFraction((prev) => (prev >= 0.995 ? 0 : prev + 0.002));
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [room?.internalId, room?.roomType, isMockPlaying]);
 
   useEffect(() => {
     if (pendingUnmute) {
@@ -525,6 +563,40 @@ export const RoomScreen: React.FC<RoomScreenProps> = ({
     () => validateVideoLink(videoPickerUrl),
     [videoPickerUrl]
   );
+
+  const voiceStatesByUserId = useMemo(() => {
+    if (!room) return {} as Record<string, RoomParticipantVoiceState>;
+    const otherPeers = room.participants.filter((p) => p.userId !== currentUserId);
+    const map: Record<string, RoomParticipantVoiceState> = {};
+    room.participants.forEach((member) => {
+      if (member.userId === currentUserId) {
+        const selfSpeaking = isMockVoicePreviewEnabled && !isMicMuted && voiceTick % 3 !== 2;
+        map[member.userId] = {
+          isMicMuted,
+          isSpeaking: selfSpeaking,
+          audioLevel: selfSpeaking ? 0.72 : 0
+        };
+      } else {
+        const peerIdx = Math.max(
+          0,
+          otherPeers.findIndex((p) => p.userId === member.userId)
+        );
+        const isPeerMuted = peerIdx % 4 === 3;
+        const slotA = otherPeers.length > 0 ? voiceTick % otherPeers.length : -1;
+        const slotB = otherPeers.length > 2 ? (voiceTick + 2) % otherPeers.length : -1;
+        const isPeerSpeaking =
+          isMockVoicePreviewEnabled &&
+          !isPeerMuted &&
+          (peerIdx === slotA || peerIdx === slotB);
+        map[member.userId] = {
+          isMicMuted: isPeerMuted,
+          isSpeaking: isPeerSpeaking,
+          audioLevel: isPeerSpeaking ? (peerIdx === slotA ? 0.85 : 0.55) : 0
+        };
+      }
+    });
+    return map;
+  }, [room, currentUserId, isMicMuted, isMockVoicePreviewEnabled, voiceTick]);
 
   if (!room || room.status !== 'ACTIVE') {
     return (
@@ -554,6 +626,7 @@ export const RoomScreen: React.FC<RoomScreenProps> = ({
   const canInvite = canUserInvite(room, currentUserId);
   const canManageVideo = canUserManageVideo(room, currentUserId);
   const canOpenManage = owner || canApprove || canInvite;
+  const isHangout = room.roomType === 'HANGOUT' || !room.videoSource;
 
   const pendingRequestsForRoom = joinRequests.filter(
     (r) => r.roomId === room.internalId && r.status === 'PENDING'
@@ -577,299 +650,161 @@ export const RoomScreen: React.FC<RoomScreenProps> = ({
     }
   };
 
+  const handleCopyCode = () => {
+    navigator.clipboard?.writeText(room.roomCode);
+    onShowToast(`Copied code ${room.roomCode}`);
+  };
+
+  const handleWaveParticipant = (member: RoomParticipant) => {
+    if (onInteractWithParticipant) {
+      onInteractWithParticipant(room.internalId, member);
+    } else {
+      onShowToast(`Waved to ${member.displayName}`);
+    }
+  };
+
   return (
     <div
       className={`flex-1 flex flex-col relative select-none h-full min-h-[100dvh] overflow-hidden ${
         themeMode === 'light' ? 'bg-[#F8F8FC] text-slate-900' : 'bg-[#0E0E12] text-white'
       }`}
     >
-      {/* Top Bar */}
-      <header
-        className={`px-3 py-2.5 border-b flex items-center justify-between shrink-0 ${
-          themeMode === 'light'
-            ? 'bg-white border-slate-200 text-slate-900'
-            : 'bg-[#12101A] border-white/10 text-white'
-        }`}
-      >
-        <div className="flex items-center space-x-2 min-w-0 flex-1">
-          <button
-            type="button"
-            onClick={onLeaveRoom}
-            className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 cursor-pointer ${
-              themeMode === 'light' ? 'hover:bg-slate-100' : 'hover:bg-white/10'
-            }`}
-            title="Leave Room"
-          >
-            <ArrowLeft className="w-4 h-4" />
-          </button>
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center space-x-1.5">
-              <span className="text-xs font-bold truncate">{room.title}</span>
-              <span className="text-[9px] px-1.5 py-0.5 rounded bg-[#6C5CE7]/20 text-[#6C5CE7] font-bold shrink-0">
-                {room.roomType === 'WATCH_PARTY' ? 'Watch Party' : 'Hangout'}
-              </span>
-            </div>
-            <div className="flex items-center space-x-2 text-[10px] text-slate-400">
-              <span>
-                {room.privacy === 'PRIVATE' ? 'Private' : 'Public'} • {room.participants.length} in room
-              </span>
-              <button
-                type="button"
-                onClick={() => {
-                  navigator.clipboard?.writeText(room.roomCode);
-                  onShowToast(`Copied code ${room.roomCode}`);
-                }}
-                className="inline-flex items-center space-x-1 font-mono font-bold text-[#6C5CE7] cursor-pointer"
-                title="Copy Room Code"
-              >
-                <Copy className="w-2.5 h-2.5" />
-                <span>{room.roomCode}</span>
-              </button>
-            </div>
-          </div>
-        </div>
+      <WachyRoomTopHeader
+        themeMode={themeMode}
+        room={room}
+        canManageRoom={canOpenManage}
+        pendingRequestsCount={pendingRequestsForRoom.length}
+        onCopyCode={handleCopyCode}
+        onOpenManageRoom={() => setIsManageModalOpen(true)}
+        onOpenRoomInfo={() => setIsRoomInfoModalOpen(true)}
+        onOpenGlobalChat={onOpenGlobalChat}
+        onRequestLeave={() => setIsLeaveConfirmOpen(true)}
+      />
 
-        <div className="flex items-center space-x-1 shrink-0">
-          {canOpenManage && (
-            <button
-              type="button"
-              onClick={() => setIsManageModalOpen(true)}
-              className={`relative w-8 h-8 rounded-xl flex items-center justify-center cursor-pointer ${
-                themeMode === 'light' ? 'hover:bg-slate-100' : 'hover:bg-white/10'
-              }`}
-              title="Room Access & Controls"
-            >
-              <Shield className="w-4 h-4 text-[#6C5CE7]" />
-              {pendingRequestsForRoom.length > 0 && (
-                <span className="absolute -top-0.5 -right-0.5 w-4 h-4 rounded-full bg-rose-500 text-white text-[9px] font-bold flex items-center justify-center">
-                  {pendingRequestsForRoom.length}
-                </span>
-              )}
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={onOpenGlobalChat}
-            className={`w-8 h-8 rounded-xl flex items-center justify-center cursor-pointer ${
-              themeMode === 'light' ? 'hover:bg-slate-100' : 'hover:bg-white/10'
-            }`}
-            title="Global Chat"
-          >
-            <MessageSquare className="w-4 h-4" />
-          </button>
-        </div>
-      </header>
-
-      {/* Main Content */}
-      <div className="flex-1 overflow-y-auto custom-scrollbar px-4 py-3 space-y-3">
-        {/* Stage: Watch Party vs Hangout */}
-        {room.roomType === 'WATCH_PARTY' && room.videoSource ? (
-          <div className="rounded-2xl overflow-hidden bg-[#10101A] border border-white/15 text-white">
-            <div className="h-40 relative flex flex-col items-center justify-center p-4 text-center bg-gradient-to-br from-[#1F193A] to-[#0D0D16]">
-              {room.videoSource.thumbnailUrl && (
-                <img
-                  src={room.videoSource.thumbnailUrl}
-                  alt={room.videoSource.title}
-                  referrerPolicy="no-referrer"
-                  className="absolute inset-0 w-full h-full object-cover opacity-35"
-                />
-              )}
-              <div className="relative z-10 flex flex-col items-center space-y-1.5 max-w-full">
-                <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-[#6C5CE7]/80">
-                  {room.videoSource.platform} • Watch Party
-                </span>
-                <Play className="w-9 h-9 text-white" />
-                <div className="text-xs font-bold truncate max-w-[260px]">
-                  {room.videoSource.title}
-                </div>
-                <div className="text-[10px] text-slate-300 truncate max-w-[260px]">
-                  {room.videoSource.normalizedUrl}
-                </div>
-              </div>
-            </div>
-            {canManageVideo && (
-              <div className="px-3 py-2 flex items-center justify-between bg-black/40 text-[11px]">
-                <span className="text-slate-300">Synced playback ready</span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setVideoPickerUrl(room.videoSource?.rawUrl || '');
-                    setIsVideoPickerOpen(true);
-                  }}
-                  className="font-bold text-[#A29BFE] hover:underline cursor-pointer"
-                >
-                  Change Video
-                </button>
-              </div>
-            )}
-          </div>
-        ) : (
-          <div
-            className={`rounded-2xl p-4 border text-center space-y-2.5 ${
-              themeMode === 'light'
-                ? 'bg-white border-slate-200'
-                : 'bg-[#151524] border-[#6C5CE7]/30'
-            }`}
-          >
-            <div className="w-11 h-11 rounded-full bg-[#6C5CE7]/15 text-[#6C5CE7] mx-auto flex items-center justify-center">
-              <Headphones className="w-5 h-5" />
-            </div>
-            <div>
-              <div className="text-sm font-bold">Hangout Room</div>
-              <p className="text-[11px] text-slate-400">
-                Talk and chat together. No video is playing right now.
-              </p>
-            </div>
-
-            <div className="flex flex-wrap justify-center gap-1.5">
-              {room.participants.slice(0, 4).map((p) => (
-                <span
-                  key={p.userId}
-                  className={`inline-flex items-center space-x-1 px-2 py-0.5 rounded-full text-[10px] font-semibold border ${
-                    themeMode === 'light'
-                      ? 'bg-slate-50 border-slate-200 text-slate-700'
-                      : 'bg-white/5 border-white/10 text-slate-200'
-                  }`}
-                >
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                  <span>{p.displayName}</span>
-                </span>
-              ))}
-            </div>
-
-            {canManageVideo && (
-              <button
-                type="button"
-                onClick={() => {
-                  setVideoPickerUrl('');
-                  setIsVideoPickerOpen(true);
-                }}
-                className="inline-flex items-center space-x-1.5 px-3.5 py-2 rounded-xl bg-[#6C5CE7] hover:bg-[#5849DF] text-white text-xs font-bold cursor-pointer"
-              >
-                <PlusCircle className="w-3.5 h-3.5" />
-                <span>Select Video Source</span>
-              </button>
-            )}
-          </div>
-        )}
-
-        {/* JIT Mic Control Card */}
-        <div
-          className={`p-3 rounded-2xl border flex items-center justify-between ${
-            themeMode === 'light'
-              ? 'bg-white border-slate-200'
-              : 'bg-[#151524] border-[#242438]'
-          }`}
-        >
-          <div className="flex items-center space-x-2.5 min-w-0">
-            <div
-              className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 ${
-                isMicMuted ? 'bg-rose-500/15 text-rose-500' : 'bg-emerald-500/15 text-emerald-500'
-              }`}
-            >
-              {isMicMuted ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
-            </div>
-            <div className="min-w-0">
-              <div className="text-xs font-bold truncate">
-                {isMicMuted ? 'Microphone Muted' : 'Microphone Active'}
-              </div>
-              <div className="text-[10px] text-slate-400 truncate">
-                {isMicMuted ? 'Silent join • Tap to unmute' : 'Voice active in room'}
-              </div>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            onClick={handleToggleMic}
-            className={`px-3 py-1.5 rounded-xl text-[11px] font-bold flex items-center space-x-1 shrink-0 cursor-pointer ${
-              isMicMuted
-                ? 'bg-[#6C5CE7] text-white'
-                : 'bg-rose-500 text-white'
-            }`}
-          >
-            {isMicMuted ? <MicOff className="w-3 h-3" /> : <Mic className="w-3 h-3" />}
-            <span>{isMicMuted ? 'Unmute Mic' : 'Mute Mic'}</span>
-          </button>
-        </div>
-
-        {/* Room Chat */}
-        <div className="space-y-2">
-          <div className="text-xs font-bold">Room Chat</div>
-          {chatMessages.length === 0 ? (
-            <p className="text-[11px] text-slate-400">Say hello to everyone in the room.</p>
-          ) : (
-            <div className="space-y-2">
-              {chatMessages.map((msg) => (
-                <div
-                  key={msg.id}
-                  className={`p-2.5 rounded-xl text-xs ${
-                    msg.isSelf
-                      ? 'bg-[#6C5CE7]/15 border border-[#6C5CE7]/30'
-                      : themeMode === 'light'
-                      ? 'bg-white border border-slate-200'
-                      : 'bg-[#151524] border border-white/10'
-                  }`}
-                >
-                  <div className="flex items-center justify-between mb-0.5">
-                    <span
-                      className={`font-bold text-[11px] ${
-                        msg.senderId === 'system' ? 'text-[#6C5CE7]' : ''
-                      }`}
-                    >
-                      {msg.senderName}
-                    </span>
-                    <span className="text-[10px] text-slate-400">{msg.timestampLabel}</span>
-                  </div>
-                  <p className="text-[11.5px] leading-snug">{msg.content}</p>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      </div>
-
-      {/* Chat Input */}
-      <div
-        className={`p-3 border-t flex items-center space-x-2 shrink-0 ${
-          themeMode === 'light' ? 'bg-white border-slate-200' : 'bg-[#12101A] border-white/10'
-        }`}
-      >
-        <input
-          type="text"
-          value={chatDraft}
-          onChange={(e) => setChatDraft(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && chatDraft.trim()) {
-              onSendChatMessage(room.internalId, chatDraft);
-              setChatDraft('');
-            }
+      {isHangout ? (
+        <HangoutRoomView
+          themeMode={themeMode}
+          room={room}
+          currentUserId={currentUserId}
+          voiceStatesByUserId={voiceStatesByUserId}
+          isRoomAudioMuted={isRoomAudioMuted}
+          isMockVoicePreviewEnabled={isMockVoicePreviewEnabled}
+          chatMessages={chatMessages}
+          canManageVideo={canManageVideo}
+          onToggleMockVoicePreview={() => setIsMockVoicePreviewEnabled((v) => !v)}
+          onSelectVideoSource={() => {
+            setVideoPickerUrl('');
+            setIsVideoPickerOpen(true);
           }}
-          placeholder="Message room..."
-          className={`flex-1 h-10 px-3 rounded-full border text-xs outline-none ${
-            themeMode === 'light'
-              ? 'bg-slate-50 border-slate-200 focus:border-[#6C5CE7]'
-              : 'bg-[#1A1A28] border-[#2A2A40] focus:border-[#6C5CE7]'
-          }`}
+          onWaveParticipant={handleWaveParticipant}
+          onOpenParticipantsSheet={() => setIsParticipantsModalOpen(true)}
         />
-        <button
-          type="button"
-          disabled={!chatDraft.trim()}
-          onClick={() => {
-            if (chatDraft.trim()) {
-              onSendChatMessage(room.internalId, chatDraft);
-              setChatDraft('');
-            }
+      ) : (
+        <WatchPartyRoomView
+          themeMode={themeMode}
+          room={room}
+          currentUserId={currentUserId}
+          voiceStatesByUserId={voiceStatesByUserId}
+          isRoomAudioMuted={isRoomAudioMuted}
+          isMockPlaying={isMockPlaying}
+          mockProgressFraction={mockProgressFraction}
+          isTheaterExpanded={isTheaterExpanded}
+          isChatPanelOpen={isChatPanelOpen}
+          chatMessages={chatMessages}
+          canManageVideo={canManageVideo}
+          onToggleMockPlayPause={() => setIsMockPlaying((p) => !p)}
+          onSeekMockProgress={(val) => setMockProgressFraction(Math.min(1, Math.max(0, val)))}
+          onToggleRoomAudio={() => {
+            setIsRoomAudioMuted((prev) => {
+              const next = !prev;
+              onShowToast(next ? 'Room audio muted (Mock)' : 'Room audio active (Mock)');
+              return next;
+            });
           }}
-          className={`w-10 h-10 rounded-full flex items-center justify-center transition ${
-            chatDraft.trim()
-              ? 'bg-[#6C5CE7] text-white cursor-pointer'
-              : 'bg-slate-500/20 text-slate-400 cursor-not-allowed'
-          }`}
-        >
-          <Send className="w-4 h-4" />
-        </button>
-      </div>
+          onToggleTheaterExpanded={() => setIsTheaterExpanded((prev) => !prev)}
+          onToggleChatPanel={() => setIsChatPanelOpen((prev) => !prev)}
+          onChangeVideoSource={() => {
+            setVideoPickerUrl(room.videoSource?.rawUrl || '');
+            setIsVideoPickerOpen(true);
+          }}
+          onWaveParticipant={handleWaveParticipant}
+          onOpenParticipantsSheet={() => setIsParticipantsModalOpen(true)}
+        />
+      )}
+
+      <WachyRoomBottomBar
+        themeMode={themeMode}
+        chatDraft={chatDraft}
+        onChatDraftChange={setChatDraft}
+        onSendChat={() => {
+          if (chatDraft.trim()) {
+            onSendChatMessage(room.internalId, chatDraft);
+            setChatDraft('');
+            if (!isHangout && !isChatPanelOpen) {
+              setIsChatPanelOpen(true);
+            }
+          }
+        }}
+        showComposer={isHangout || isChatPanelOpen}
+        isMicMuted={isMicMuted}
+        isRoomAudioMuted={isRoomAudioMuted}
+        participantCount={room.participants.length}
+        isChatVisible={isHangout || isChatPanelOpen}
+        onToggleMic={handleToggleMic}
+        onToggleRoomAudio={() => {
+          setIsRoomAudioMuted((prev) => {
+            const next = !prev;
+            onShowToast(next ? 'Room audio muted (Mock)' : 'Room audio active (Mock)');
+            return next;
+          });
+        }}
+        onOpenParticipants={() => setIsParticipantsModalOpen(true)}
+        onToggleChat={() => {
+          if (!isHangout) {
+            setIsChatPanelOpen((prev) => !prev);
+          } else {
+            onShowToast('Room chat is active in lounge');
+          }
+        }}
+        onOpenRoomInfo={() => setIsRoomInfoModalOpen(true)}
+        onRequestLeave={() => setIsLeaveConfirmOpen(true)}
+      />
+
+      {isParticipantsModalOpen && (
+        <RoomParticipantsModal
+          themeMode={themeMode}
+          room={room}
+          currentUserId={currentUserId}
+          voiceStatesByUserId={voiceStatesByUserId}
+          isRoomAudioMuted={isRoomAudioMuted}
+          onWaveParticipant={handleWaveParticipant}
+          onClose={() => setIsParticipantsModalOpen(false)}
+        />
+      )}
+
+      {isRoomInfoModalOpen && (
+        <RoomInfoModal
+          themeMode={themeMode}
+          room={room}
+          isMockVoicePreviewEnabled={isMockVoicePreviewEnabled}
+          onToggleMockVoicePreview={() => setIsMockVoicePreviewEnabled((v) => !v)}
+          onCopyCode={handleCopyCode}
+          onClose={() => setIsRoomInfoModalOpen(false)}
+        />
+      )}
+
+      {isLeaveConfirmOpen && (
+        <LeaveRoomConfirmModal
+          themeMode={themeMode}
+          roomTitle={room.title}
+          isOwner={owner}
+          onConfirmLeave={() => {
+            setIsLeaveConfirmOpen(false);
+            onLeaveRoom();
+          }}
+          onCancel={() => setIsLeaveConfirmOpen(false)}
+        />
+      )}
 
       {/* Select / Transition Video Source Modal */}
       {isVideoPickerOpen && (
@@ -942,7 +877,7 @@ export const RoomScreen: React.FC<RoomScreenProps> = ({
       )}
 
       {/* Manage Access, Requests, Invitations & Admin Permissions Modal */}
-      {isManageModalOpen && (
+      {isManageModalOpen && canOpenManage && (
         <div className="absolute inset-0 bg-black/75 backdrop-blur-xs z-50 flex items-end justify-center">
           <div
             className={`w-full rounded-t-3xl p-5 max-h-[82%] flex flex-col border-t shadow-2xl ${
@@ -1133,7 +1068,7 @@ export const RoomScreen: React.FC<RoomScreenProps> = ({
       )}
 
       {/* Destroy Room Confirmation */}
-      {isDestroyConfirmOpen && (
+      {isDestroyConfirmOpen && owner && (
         <div className="absolute inset-0 bg-black/75 backdrop-blur-xs z-50 flex items-center justify-center p-4">
           <div
             className={`w-full max-w-xs rounded-3xl p-5 border shadow-2xl space-y-3 ${

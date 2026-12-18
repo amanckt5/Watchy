@@ -649,7 +649,7 @@ export const HomeScreenPreview: React.FC<HomeScreenPreviewProps> = ({
     } else {
       if (route === 'global_chat') onNavigateToGlobalChat();
       else if (route === 'chat' && onNavigateToChat) onNavigateToChat();
-      else if (route === 'recents' && onNavigateToRecents) onNavigateToRecents();
+      else if (route === 'recent_people' && onNavigateToRecents) onNavigateToRecents();
     }
   };
 

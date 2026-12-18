@@ -37,3 +37,21 @@
   border: 1px solid rgba(255, 255, 255, 0.12);
   box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.45);
 }
+
+/* Minimal circular speaking activity ring (smooth organic breath, zero spikes/bars) */
+@keyframes wachySpeakingBreath {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 0.62;
+  }
+  50% {
+    transform: scale(var(--wachy-ring-scale, 1.09));
+    opacity: 0.96;
+  }
+}
+
+.wachy-speaking-ring-active {
+  animation: wachySpeakingBreath 1.35s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+

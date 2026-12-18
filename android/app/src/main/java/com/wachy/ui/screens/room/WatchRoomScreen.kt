@@ -3,15 +3,13 @@ package com.wachy.ui.screens.room
 import android.Manifest
 import android.content.pm.PackageManager
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -19,25 +17,20 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.wachy.data.model.*
 import com.wachy.ui.theme.WachyError
-import com.wachy.ui.theme.WachyOnline
 import com.wachy.ui.theme.WachyPrimary
 import com.wachy.ui.theme.WachySuccess
 import com.wachy.viewmodel.HomeViewModel
 import com.wachy.viewmodel.PreviewPeerOption
+import kotlinx.coroutines.delay
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -53,12 +46,25 @@ fun WatchRoomScreen(
     val room = uiState.getRoomById(partyId)
     val roomMessages = uiState.roomChatMessagesByRoomId[partyId].orEmpty()
 
-    // Silent Join: Mic is MUTED by default on room entry.
-    // Do NOT trigger system microphone permission dialog on room entry or lifecycle hooks.
+    // Silent Join: Mic is ALWAYS muted on room entry.
+    // Do NOT trigger microphone permission prompts on entry or lifecycle transitions.
     var isMicMuted by remember(partyId) { mutableStateOf(true) }
+    var isRoomAudioMuted by remember(partyId) { mutableStateOf(false) }
+
+    // Clearly labeled UI-preview mock state for speaking activity rings & cinema playback
+    var isMockVoicePreviewEnabled by remember(partyId) { mutableStateOf(true) }
+    var voiceTick by remember(partyId) { mutableIntStateOf(0) }
+    var isMockPlaying by remember(partyId) { mutableStateOf(true) }
+    var mockProgressFraction by remember(partyId) { mutableFloatStateOf(0.18f) }
+    var isTheaterExpanded by remember(partyId) { mutableStateOf(false) }
+    var isChatPanelOpen by remember(partyId) { mutableStateOf(true) }
+
     var chatDraft by remember { mutableStateOf("") }
     var isVideoSourceDialogOpen by remember { mutableStateOf(false) }
     var isManageRoomSheetOpen by remember { mutableStateOf(false) }
+    var isParticipantsSheetOpen by remember { mutableStateOf(false) }
+    var isRoomInfoSheetOpen by remember { mutableStateOf(false) }
+    var isLeaveConfirmOpen by remember { mutableStateOf(false) }
     var isDestroyConfirmOpen by remember { mutableStateOf(false) }
 
     val micPermissionLauncher = rememberLauncherForActivityResult(
@@ -93,6 +99,29 @@ fun WatchRoomScreen(
             isMicMuted = true
             Toast.makeText(context, "Microphone muted", Toast.LENGTH_SHORT).show()
         }
+    }
+
+    // Bounded lifecycle-scoped mock voice activity ticker (UI preview only)
+    LaunchedEffect(partyId, isMockVoicePreviewEnabled) {
+        if (!isMockVoicePreviewEnabled) return@LaunchedEffect
+        while (true) {
+            delay(1400L)
+            voiceTick = (voiceTick + 1) % 1000
+        }
+    }
+
+    // Bounded lifecycle-scoped mock playback progress ticker (UI preview only; no real streaming)
+    LaunchedEffect(partyId, room?.roomType, isMockPlaying) {
+        if (room?.roomType != RoomType.WATCH_PARTY || !isMockPlaying) return@LaunchedEffect
+        while (true) {
+            delay(1000L)
+            mockProgressFraction = if (mockProgressFraction >= 0.995f) 0f else mockProgressFraction + 0.002f
+        }
+    }
+
+    // Intercept system back button to show intentional Leave confirmation when room is active
+    BackHandler(enabled = room != null) {
+        isLeaveConfirmOpen = true
     }
 
     if (room == null) {
@@ -145,297 +174,219 @@ fun WatchRoomScreen(
     val canManageRoom = isOwner ||
         room.canApproveJoinRequests(currentUserId) ||
         room.canInviteUsers(currentUserId)
+    val canManageVideo = room.canManageVideo(currentUserId)
     val pendingRequestsForRoom = uiState.joinRequests.filter {
         it.roomId == room.internalId && it.status == JoinRequestStatus.PENDING
     }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = {
-                    Column {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Text(
-                                text = room.title,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 15.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f, fill = false)
-                            )
-                            Surface(
-                                shape = RoundedCornerShape(6.dp),
-                                color = WachyPrimary.copy(alpha = 0.14f)
-                            ) {
-                                Text(
-                                    text = room.roomType.displayName,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = WachyPrimary,
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                )
-                            }
-                        }
-
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Text(
-                                text = "${room.privacy.displayName} • ${room.participants.size} in room",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Surface(
-                                onClick = {
-                                    clipboardManager.setText(AnnotatedString(room.roomCode))
-                                    Toast.makeText(context, "Copied code ${room.roomCode}", Toast.LENGTH_SHORT).show()
-                                },
-                                shape = RoundedCornerShape(4.dp),
-                                color = MaterialTheme.colorScheme.surfaceVariant
-                            ) {
-                                Text(
-                                    text = room.roomCode,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontFamily = FontFamily.Monospace,
-                                    fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
-                                )
-                            }
-                        }
-                    }
-                },
-                navigationIcon = {
-                    IconButton(onClick = {
-                        homeViewModel.leaveActiveRoom()
-                        onNavigateBack()
-                    }) {
-                        Icon(Icons.Default.ArrowBack, contentDescription = "Leave Room")
-                    }
-                },
-                actions = {
-                    if (canManageRoom) {
-                        BadgedBox(
-                            badge = {
-                                if (pendingRequestsForRoom.isNotEmpty()) {
-                                    Badge { Text("${pendingRequestsForRoom.size}") }
-                                }
-                            }
-                        ) {
-                            IconButton(onClick = { isManageRoomSheetOpen = true }) {
-                                Icon(Icons.Default.AdminPanelSettings, contentDescription = "Manage Room")
-                            }
-                        }
-                    }
-                    IconButton(onClick = onOpenChat) {
-                        Icon(Icons.Default.Forum, contentDescription = "Global Chat")
-                    }
-                }
-            )
-        }
-    ) { padding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .background(MaterialTheme.colorScheme.background)
-        ) {
-            LazyColumn(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-                contentPadding = PaddingValues(vertical = 12.dp)
-            ) {
-                // 1. Primary Experience Stage (Watch Party vs Hangout)
-                item(key = "room_stage") {
-                    if (room.roomType == RoomType.WATCH_PARTY && room.videoSource != null) {
-                        WatchPartyVideoStage(
-                            videoSource = room.videoSource,
-                            canManageVideo = room.canManageVideo(currentUserId),
-                            onChangeVideoClick = { isVideoSourceDialogOpen = true }
+    // Derive independent per-participant voice preview state:
+    // - Current user animates ONLY when !isMicMuted AND mock speaking turn/toggle is active
+    // - Silent unmuted peers (isMicMuted = false, isSpeaking = false) show NO ring animation
+    val voiceStatesByUserId = remember(
+        room.participants,
+        currentUserId,
+        isMicMuted,
+        isMockVoicePreviewEnabled,
+        voiceTick
+    ) {
+        val otherPeers = room.participants.filter { it.userId != currentUserId }
+        buildMap {
+            room.participants.forEach { member ->
+                if (member.userId == currentUserId) {
+                    val selfSpeaking = isMockVoicePreviewEnabled && !isMicMuted && (voiceTick % 3 != 2)
+                    put(
+                        member.userId,
+                        RoomParticipantVoiceState(
+                            isMicMuted = isMicMuted,
+                            isSpeaking = selfSpeaking,
+                            audioLevel = if (selfSpeaking) 0.72f else 0f
                         )
-                    } else {
-                        HangoutRoomStage(
-                            room = room,
-                            canManageVideo = room.canManageVideo(currentUserId),
-                            onSelectVideoClick = { isVideoSourceDialogOpen = true }
-                        )
-                    }
-                }
-
-                // 2. JIT Microphone Voice Controls
-                item(key = "mic_card") {
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(18.dp),
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
-                        )
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(42.dp)
-                                        .clip(CircleShape)
-                                        .background(
-                                            if (isMicMuted) WachyError.copy(alpha = 0.15f)
-                                            else WachySuccess.copy(alpha = 0.15f)
-                                        ),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = if (isMicMuted) Icons.Default.MicOff else Icons.Default.Mic,
-                                        contentDescription = if (isMicMuted) "Mic Off" else "Mic On",
-                                        tint = if (isMicMuted) WachyError else WachySuccess,
-                                        modifier = Modifier.size(21.dp)
-                                    )
-                                }
-
-                                Column {
-                                    Text(
-                                        text = if (isMicMuted) "Microphone Muted" else "Microphone Active",
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                    Text(
-                                        text = if (isMicMuted) "Silent join • Tap to unmute" else "Voice active in room",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
-
-                            Button(
-                                onClick = handleToggleMic,
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = if (isMicMuted) WachyPrimary else WachyError
-                                ),
-                                shape = RoundedCornerShape(12.dp)
-                            ) {
-                                Text(
-                                    text = if (isMicMuted) "Unmute Mic" else "Mute Mic",
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 12.sp
-                                )
-                            }
-                        }
-                    }
-                }
-
-                // 3. Room Chat Section Header
-                item(key = "chat_hdr") {
-                    Text(
-                        text = "Room Chat",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
                     )
-                }
-
-                if (roomMessages.isEmpty()) {
-                    item(key = "chat_empty") {
-                        Text(
-                            text = "Say hello to everyone in the room.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
                 } else {
-                    items(roomMessages, key = { it.id }) { msg ->
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = if (msg.isSelf) {
-                                WachyPrimary.copy(alpha = 0.12f)
-                            } else {
-                                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
-                            },
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Column(modifier = Modifier.padding(10.dp)) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Text(
-                                        text = msg.senderName,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.Bold,
-                                        color = if (msg.senderId == "system") WachyPrimary else MaterialTheme.colorScheme.onSurface
-                                    )
-                                    Text(
-                                        text = msg.timestampLabel,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                                Spacer(modifier = Modifier.height(2.dp))
-                                Text(
-                                    text = msg.content,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                            }
-                        }
-                    }
-                }
-            }
+                    val peerIdx = otherPeers.indexOfFirst { it.userId == member.userId }.coerceAtLeast(0)
+                    // Keep some peers muted, some unmuted-but-silent, and 1-2 actively speaking
+                    val isPeerMuted = peerIdx % 4 == 3
+                    val activeSpeakerSlotA = if (otherPeers.isNotEmpty()) voiceTick % otherPeers.size else -1
+                    val activeSpeakerSlotB = if (otherPeers.size > 2) (voiceTick + 2) % otherPeers.size else -1
+                    val isPeerSpeaking = isMockVoicePreviewEnabled &&
+                        !isPeerMuted &&
+                        (peerIdx == activeSpeakerSlotA || peerIdx == activeSpeakerSlotB)
 
-            // Room Chat Input Bar
-            Surface(
-                color = MaterialTheme.colorScheme.surface,
-                tonalElevation = 3.dp
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .navigationBarsPadding()
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    OutlinedTextField(
-                        value = chatDraft,
-                        onValueChange = { chatDraft = it },
-                        placeholder = { Text("Message room...") },
-                        singleLine = true,
-                        shape = RoundedCornerShape(22.dp),
-                        modifier = Modifier.weight(1f)
-                    )
-                    IconButton(
-                        onClick = {
-                            if (chatDraft.isNotBlank()) {
-                                homeViewModel.sendRoomChatMessage(room.internalId, chatDraft)
-                                chatDraft = ""
-                            }
-                        },
-                        enabled = chatDraft.isNotBlank()
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Send,
-                            contentDescription = "Send",
-                            tint = if (chatDraft.isNotBlank()) WachyPrimary else MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                    val level = if (isPeerSpeaking) {
+                        if (peerIdx == activeSpeakerSlotA) 0.85f else 0.55f
+                    } else {
+                        0f
                     }
+
+                    put(
+                        member.userId,
+                        RoomParticipantVoiceState(
+                            isMicMuted = isPeerMuted,
+                            isSpeaking = isPeerSpeaking,
+                            audioLevel = level
+                        )
+                    )
                 }
             }
         }
+    }
+
+    val handleWaveParticipant: (RoomParticipant) -> Unit = { member ->
+        homeViewModel.recordRandomRoomInteraction(
+            roomId = room.internalId,
+            participant = member,
+            actionLabel = "Waved in ${room.title}"
+        )
+        Toast.makeText(context, "Waved to ${member.displayName}", Toast.LENGTH_SHORT).show()
+    }
+
+    val handleCopyRoomCode = {
+        clipboardManager.setText(AnnotatedString(room.roomCode))
+        Toast.makeText(context, "Copied code ${room.roomCode}", Toast.LENGTH_SHORT).show()
+    }
+
+    val isHangout = room.roomType == RoomType.HANGOUT || room.videoSource == null
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+    ) {
+        WachyRoomTopHeader(
+            room = room,
+            canManageRoom = canManageRoom,
+            pendingRequestsCount = pendingRequestsForRoom.size,
+            onCopyCode = handleCopyRoomCode,
+            onOpenManageRoom = { isManageRoomSheetOpen = true },
+            onOpenRoomInfo = { isRoomInfoSheetOpen = true },
+            onOpenGlobalChat = onOpenChat,
+            onRequestLeave = { isLeaveConfirmOpen = true }
+        )
+
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+        ) {
+            if (isHangout) {
+                HangoutRoomContent(
+                    room = room,
+                    currentUserId = currentUserId,
+                    voiceStatesByUserId = voiceStatesByUserId,
+                    isRoomAudioMuted = isRoomAudioMuted,
+                    isMockVoicePreviewEnabled = isMockVoicePreviewEnabled,
+                    chatMessages = roomMessages,
+                    canManageVideo = canManageVideo,
+                    onToggleMockVoicePreview = { isMockVoicePreviewEnabled = !isMockVoicePreviewEnabled },
+                    onSelectVideoSource = { isVideoSourceDialogOpen = true },
+                    onWaveParticipant = handleWaveParticipant,
+                    onOpenParticipantsSheet = { isParticipantsSheetOpen = true }
+                )
+            } else {
+                WatchPartyRoomContent(
+                    room = room,
+                    currentUserId = currentUserId,
+                    voiceStatesByUserId = voiceStatesByUserId,
+                    isRoomAudioMuted = isRoomAudioMuted,
+                    isMockPlaying = isMockPlaying,
+                    mockProgressFraction = mockProgressFraction,
+                    isTheaterExpanded = isTheaterExpanded,
+                    isChatPanelOpen = isChatPanelOpen,
+                    chatMessages = roomMessages,
+                    canManageVideo = canManageVideo,
+                    onToggleMockPlayPause = { isMockPlaying = !isMockPlaying },
+                    onSeekMockProgress = { mockProgressFraction = it.coerceIn(0f, 1f) },
+                    onToggleRoomAudio = {
+                        isRoomAudioMuted = !isRoomAudioMuted
+                        Toast.makeText(
+                            context,
+                            if (isRoomAudioMuted) "Room audio muted (Mock)" else "Room audio active (Mock)",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    },
+                    onToggleTheaterExpanded = { isTheaterExpanded = !isTheaterExpanded },
+                    onToggleChatPanel = { isChatPanelOpen = !isChatPanelOpen },
+                    onChangeVideoSource = { isVideoSourceDialogOpen = true },
+                    onWaveParticipant = handleWaveParticipant,
+                    onOpenParticipantsSheet = { isParticipantsSheetOpen = true }
+                )
+            }
+        }
+
+        WachyRoomBottomBar(
+            chatDraft = chatDraft,
+            onChatDraftChange = { chatDraft = it },
+            onSendChat = {
+                if (chatDraft.isNotBlank()) {
+                    homeViewModel.sendRoomChatMessage(room.internalId, chatDraft)
+                    chatDraft = ""
+                    if (!isHangout && !isChatPanelOpen) {
+                        isChatPanelOpen = true
+                    }
+                }
+            },
+            showComposer = isHangout || isChatPanelOpen,
+            isMicMuted = isMicMuted,
+            isRoomAudioMuted = isRoomAudioMuted,
+            participantCount = room.participants.size,
+            isChatVisible = isHangout || isChatPanelOpen,
+            onToggleMic = handleToggleMic,
+            onToggleRoomAudio = {
+                isRoomAudioMuted = !isRoomAudioMuted
+                Toast.makeText(
+                    context,
+                    if (isRoomAudioMuted) "Room audio muted (Mock)" else "Room audio active (Mock)",
+                    Toast.LENGTH_SHORT
+                ).show()
+            },
+            onOpenParticipants = { isParticipantsSheetOpen = true },
+            onToggleChat = {
+                if (!isHangout) {
+                    isChatPanelOpen = !isChatPanelOpen
+                } else {
+                    Toast.makeText(context, "Room chat is active below", Toast.LENGTH_SHORT).show()
+                }
+            },
+            onOpenRoomInfo = { isRoomInfoSheetOpen = true },
+            onRequestLeave = { isLeaveConfirmOpen = true }
+        )
+    }
+
+    // Participants Drawer / Sheet (with Wave -> Recent People tracking)
+    if (isParticipantsSheetOpen) {
+        RoomParticipantsBottomSheet(
+            room = room,
+            currentUserId = currentUserId,
+            voiceStatesByUserId = voiceStatesByUserId,
+            isRoomAudioMuted = isRoomAudioMuted,
+            onWaveParticipant = handleWaveParticipant,
+            onDismiss = { isParticipantsSheetOpen = false }
+        )
+    }
+
+    // Read-Only Room Info Sheet (for all participants)
+    if (isRoomInfoSheetOpen) {
+        RoomInfoBottomSheet(
+            room = room,
+            isMockVoicePreviewEnabled = isMockVoicePreviewEnabled,
+            onToggleMockVoicePreview = { isMockVoicePreviewEnabled = !isMockVoicePreviewEnabled },
+            onCopyCode = handleCopyRoomCode,
+            onDismiss = { isRoomInfoSheetOpen = false }
+        )
+    }
+
+    // Intentional Leave Room Confirmation
+    if (isLeaveConfirmOpen) {
+        LeaveRoomConfirmDialog(
+            roomTitle = room.title,
+            isOwner = isOwner,
+            onConfirmLeave = {
+                isLeaveConfirmOpen = false
+                homeViewModel.leaveActiveRoom()
+                onNavigateBack()
+            },
+            onDismiss = { isLeaveConfirmOpen = false }
+        )
     }
 
     // Select / Replace Video Source Dialog (Transition Hangout -> Watch Party in-place)
@@ -454,8 +405,8 @@ fun WatchRoomScreen(
         )
     }
 
-    // Manage Room Sheet (Join Requests, Invitations, Granular Admin Permissions, Destroy Room)
-    if (isManageRoomSheetOpen) {
+    // Manage Room Sheet (Strict Permission Gating: Owner / Join-Approver / Inviter only)
+    if (isManageRoomSheetOpen && canManageRoom) {
         ManageRoomBottomSheet(
             room = room,
             currentUserId = currentUserId,
@@ -480,7 +431,7 @@ fun WatchRoomScreen(
         )
     }
 
-    if (isDestroyConfirmOpen) {
+    if (isDestroyConfirmOpen && isOwner) {
         AlertDialog(
             onDismissRequest = { isDestroyConfirmOpen = false },
             title = { Text("Destroy Room ${room.roomCode}?", fontWeight = FontWeight.Bold) },
@@ -508,190 +459,6 @@ fun WatchRoomScreen(
                 }
             }
         )
-    }
-}
-
-@Composable
-private fun WatchPartyVideoStage(
-    videoSource: VideoSourceMetadata,
-    canManageVideo: Boolean,
-    onChangeVideoClick: () -> Unit
-) {
-    Surface(
-        shape = RoundedCornerShape(18.dp),
-        color = Color(0xFF10101A),
-        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(190.dp)
-                    .background(
-                        Brush.verticalGradient(
-                            colors = listOf(Color(0xFF1F193A), Color(0xFF0D0D16))
-                        )
-                    ),
-                contentAlignment = Alignment.Center
-            ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.padding(16.dp)
-                ) {
-                    Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = WachyPrimary.copy(alpha = 0.25f)
-                    ) {
-                        Text(
-                            text = "${videoSource.platform.displayName} • Watch Party",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                        )
-                    }
-                    Icon(
-                        imageVector = Icons.Default.PlayCircleFilled,
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(44.dp)
-                    )
-                    Text(
-                        text = videoSource.title,
-                        color = Color.White,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = videoSource.normalizedUrl,
-                        color = Color.White.copy(alpha = 0.65f),
-                        style = MaterialTheme.typography.labelSmall,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-
-            if (canManageVideo) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "Synced playback ready",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = Color.White.copy(alpha = 0.72f)
-                    )
-                    TextButton(onClick = onChangeVideoClick) {
-                        Text("Change Video", color = WachyPrimary, fontWeight = FontWeight.Bold)
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun HangoutRoomStage(
-    room: WachyRoom,
-    canManageVideo: Boolean,
-    onSelectVideoClick: () -> Unit
-) {
-    Surface(
-        shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
-        border = BorderStroke(1.dp, WachyPrimary.copy(alpha = 0.25f)),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(18.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(56.dp)
-                    .clip(CircleShape)
-                    .background(WachyPrimary.copy(alpha = 0.16f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Default.HeadsetMic,
-                    contentDescription = null,
-                    tint = WachyPrimary,
-                    modifier = Modifier.size(28.dp)
-                )
-            }
-
-            Text(
-                text = "Hangout Room",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold
-            )
-            Text(
-                text = "Talk and chat together. No video is playing right now.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-
-            // Active participant badges
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                room.participants.take(4).forEach { member ->
-                    Surface(
-                        shape = RoundedCornerShape(20.dp),
-                        color = MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.16f))
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(7.dp)
-                                    .clip(CircleShape)
-                                    .background(WachyOnline)
-                            )
-                            Text(
-                                text = member.displayName,
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        }
-                    }
-                }
-            }
-
-            if (canManageVideo) {
-                Button(
-                    onClick = onSelectVideoClick,
-                    shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = WachyPrimary),
-                    modifier = Modifier.padding(top = 4.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.AddLink,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Select Video Source", fontWeight = FontWeight.Bold)
-                }
-            }
-        }
     }
 }
 
@@ -814,7 +581,6 @@ private fun ManageRoomBottomSheet(
                 }
             }
 
-            // Pending Join Requests (Private Rooms)
             if (canApprove) {
                 item {
                     Row(
@@ -876,7 +642,6 @@ private fun ManageRoomBottomSheet(
                 }
             }
 
-            // Invitations
             if (canInvite) {
                 item {
                     HorizontalDivider()
@@ -921,7 +686,6 @@ private fun ManageRoomBottomSheet(
                 }
             }
 
-            // Granular Admin Permissions (Owner only)
             if (isOwner) {
                 item {
                     HorizontalDivider()

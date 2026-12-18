@@ -74,6 +74,16 @@ export interface RoomParticipant {
   isOnline: boolean;
 }
 
+/**
+ * UI-preview mock voice state for a room participant.
+ * Speaking ring activates ONLY when isSpeaking is true and isMicMuted is false.
+ */
+export interface RoomParticipantVoiceState {
+  isMicMuted: boolean;
+  isSpeaking: boolean;
+  audioLevel: number; // 0..1 normalized intensity
+}
+
 export interface RoomChatMessage {
   id: string;
   senderId: string;

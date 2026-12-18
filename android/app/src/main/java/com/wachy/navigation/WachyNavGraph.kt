@@ -47,6 +47,7 @@ import com.wachy.ui.screens.home.HomeScreen
 import com.wachy.ui.screens.notifications.NotificationsScreen
 import com.wachy.ui.screens.party.CreatePartyScreen
 import com.wachy.ui.screens.profile.ProfileScreen
+import com.wachy.ui.screens.recents.RecentPeopleScreen
 import com.wachy.ui.screens.room.WatchRoomScreen
 import com.wachy.ui.screens.settings.SettingsScreen
 import com.wachy.ui.screens.splash.SplashScreen
@@ -253,6 +254,9 @@ fun WachyNavGraph(
                 onNavigateToRecents = {
                     navController.navigate(Screen.Recents.route)
                 },
+                onNavigateToRecentPeople = {
+                    navController.navigate(Screen.RecentPeople.route)
+                },
                 onNavigateToCreateParty = {
                     navController.navigate(Screen.CreateParty.route)
                 },
@@ -341,12 +345,14 @@ fun WachyNavGraph(
                     navController.navigate(Screen.DmRequests.route)
                 },
                 onNavigateToRoute = { route ->
-                    if (route == Screen.Home.route) {
-                        navController.navigate(Screen.Home.route) {
-                            popUpTo(Screen.Home.route) { inclusive = true }
+                    when (route) {
+                        Screen.Chat.route -> { /* Already on Chats */ }
+                        Screen.Home.route -> {
+                            navController.navigate(Screen.Home.route) {
+                                popUpTo(Screen.Home.route) { inclusive = true }
+                            }
                         }
-                    } else {
-                        navController.navigate(route)
+                        else -> navController.navigate(route)
                     }
                 },
                 onCreateParty = {
@@ -374,6 +380,46 @@ fun WachyNavGraph(
                 onOpenConversation = { conversationId ->
                     navController.navigate(Screen.DmThread.createRoute(conversationId))
                 }
+            )
+        }
+
+        composable(Screen.RecentPeople.route) {
+            RecentPeopleScreen(
+                viewModel = homeViewModel,
+                dmViewModel = dmViewModel,
+                onOpenProfile = { userId ->
+                    navController.navigate(Screen.UserProfile.createRoute(userId))
+                },
+                onNavigateToRoute = { route ->
+                    when (route) {
+                        Screen.RecentPeople.route -> { /* Already on Recent People */ }
+                        Screen.Home.route -> {
+                            navController.navigate(Screen.Home.route) {
+                                popUpTo(Screen.Home.route) { inclusive = true }
+                            }
+                        }
+                        else -> navController.navigate(route) {
+                            launchSingleTop = true
+                        }
+                    }
+                },
+                onCreateParty = {
+                    navController.navigate(Screen.CreateParty.route)
+                }
+            )
+        }
+
+        composable(
+            route = Screen.UserProfile.route,
+            arguments = listOf(navArgument("userId") { type = NavType.StringType })
+        ) { backStackEntry ->
+            val userId = backStackEntry.arguments?.getString("userId") ?: return@composable
+            val inspectedUser = homeViewModel.getRecentPersonById(userId)
+            ProfileScreen(
+                viewModel = homeViewModel,
+                inspectedUser = inspectedUser,
+                onNavigateBack = { navController.popBackStack() },
+                onNavigateSettings = { navController.navigate(Screen.Settings.route) }
             )
         }
 

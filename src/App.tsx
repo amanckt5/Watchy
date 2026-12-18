@@ -65,6 +65,7 @@ import {
 import { CreateRoomScreen, RoomScreen } from './components/CreateAndRoomViews';
 import { SettingsScreenPreview } from './components/SettingsScreenPreview';
 import { ProfileScreenPreview } from './components/ProfileScreenPreview';
+import { RecentPeopleScreen } from './components/RecentPeopleViews';
 import { PermissionDialogPreview, PermissionType } from './components/PermissionDialogPreview';
 import { WachyBottomNav, MainNavRoute } from './components/WachyBottomNav';
 import { WachyWordmark } from './components/WachyWordmark';
@@ -91,10 +92,12 @@ import {
   RoomChatMessage,
   RoomCodeCooldownRecord,
   RoomInvitation,
+  RoomParticipant,
   RoomPermissionSet,
   RoomPrivacyOption,
   WachyRoom
 } from './types/room';
+import { RecentPersonInteraction } from './types/recentPeople';
 import {
   allocateRoomCode,
   canEnterRoomDirectly,
@@ -111,6 +114,11 @@ import {
   validateNumericPassword,
   validateVideoLink
 } from './utils/roomLifecycle';
+import {
+  createInitialRecentPeople,
+  createStressTestRecentPeople,
+  upsertRecentInteraction
+} from './utils/recentPeople';
 
 interface ScreenDef {
   id: string;
@@ -277,6 +285,17 @@ const SCREENS: ScreenDef[] = [
     subtitle: 'Dedicated discussion thread',
     description: 'Dedicated thread screen showing parent message, conversation replies, 9 reactions, and moderation menu.',
     icon: MessageSquareText,
+    category: 'App'
+  },
+  {
+    id: 'recent_people',
+    name: 'Recent People',
+    order: 11,
+    route: 'recent_people',
+    title: 'Recent People',
+    subtitle: 'Random Room Interactions (Max 100)',
+    description: 'Up to 100 unique user profiles interacted with in random rooms, sorted newest first with direct profile inspection.',
+    icon: Users,
     category: 'App'
   },
   {
@@ -1116,7 +1135,7 @@ fun HomeScreen(
                         Screen.Home.route -> { /* Already here */ }
                         Screen.GlobalChat.route -> onNavigateToGlobalChat()
                         Screen.Chat.route -> onNavigateToChat()
-                        Screen.Recents.route -> onNavigateToRecents()
+                        Screen.RecentPeople.route -> onNavigateToRecents()
                     }
                 },
                 onCreateParty = { viewModel.setCreatePartySheetOpen(true) }
@@ -1185,16 +1204,15 @@ fun HomeScreen(
   },
   'WachyBottomNavigationBar.kt': {
     path: 'app/src/main/java/com/wachy/ui/components/WachyBottomNavigationBar.kt',
-    description: 'Modular floating translucent bottom navigation bar with rounded corners and balanced touch targets for Home, Chat, +, Global Chat, Recents',
+    description: 'Rebalanced 5-slot floating translucent bottom navigation bar with exclusive Wachy custom icons for Home, Chats, +, Global Chat, and Recent People',
     content: `package com.wachy.ui.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -1203,7 +1221,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.wachy.navigation.Screen
 import com.wachy.ui.theme.WachyPrimary
 
@@ -1218,40 +1235,37 @@ fun WachyBottomNavigationBar(
         modifier = modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(horizontal = 16.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center
     ) {
         Surface(
-            shape = RoundedCornerShape(26.dp),
-            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.90f),
-            tonalElevation = 8.dp,
-            shadowElevation = 10.dp,
-            border = androidx.compose.foundation.BorderStroke(
-                1.dp,
-                MaterialTheme.colorScheme.outline.copy(alpha = 0.16f)
-            ),
-            modifier = Modifier.fillMaxWidth().height(64.dp)
+            shape = RoundedCornerShape(28.dp),
+            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.16f)),
+            modifier = Modifier.fillMaxWidth().height(66.dp)
         ) {
             Row(
-                modifier = Modifier.fillMaxSize().padding(horizontal = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceAround
+                modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                BottomNavItem(Icons.Default.Home, "Home", currentRoute == Screen.Home.route) { onNavigateToRoute(Screen.Home.route) }
-                BottomNavItem(Icons.Default.Chat, "Chat", currentRoute == Screen.Chat.route) { onNavigateToRoute(Screen.Chat.route) }
+                BottomNavTabSlot("Home", currentRoute == Screen.Home.route, Modifier.weight(1f)) { onNavigateToRoute(Screen.Home.route) }
+                BottomNavTabSlot("Chats", currentRoute == Screen.Chat.route, Modifier.weight(1f)) { onNavigateToRoute(Screen.Chat.route) }
 
-                // Central '+' Party Action
-                Box(
-                    modifier = Modifier.size(46.dp).clip(CircleShape)
-                        .background(Brush.linearGradient(listOf(WachyPrimary, Color(0xFF8374F2))))
-                        .clickable { onCreateParty() },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(Icons.Default.Add, "Create Party Room", tint = Color.White, modifier = Modifier.size(24.dp))
+                // Central '+' Independent Create Action (Exact Horizontal Center)
+                Box(modifier = Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
+                    Box(
+                        modifier = Modifier.size(46.dp).clip(RoundedCornerShape(16.dp))
+                            .background(Brush.linearGradient(listOf(WachyPrimary, Color(0xFF8273F5))))
+                            .border(1.dp, Color.White.copy(alpha = 0.24f), RoundedCornerShape(16.dp))
+                            .clickable { onCreateParty() },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        WachyCreateNavIcon(tint = Color.White)
+                    }
                 }
 
-                BottomNavItem(Icons.Default.Forum, "Global Chat", currentRoute == Screen.GlobalChat.route) { onNavigateToRoute(Screen.GlobalChat.route) }
-                BottomNavItem(Icons.Default.Schedule, "Recents", currentRoute == Screen.Recents.route) { onNavigateToRoute(Screen.Recents.route) }
+                BottomNavTabSlot("Global Chat", currentRoute == Screen.GlobalChat.route, Modifier.weight(1f)) { onNavigateToRoute(Screen.GlobalChat.route) }
+                BottomNavTabSlot("Recent", currentRoute == Screen.RecentPeople.route, Modifier.weight(1f)) { onNavigateToRoute(Screen.RecentPeople.route) }
             }
         }
     }
@@ -1733,7 +1747,9 @@ export default function App() {
     'user_marcus',
     'user_kenji'
   ]);
+  const [outgoingFriendRequestIds, setOutgoingFriendRequestIds] = useState<string[]>([]);
   const [blockedUserIds, setBlockedUserIds] = useState<string[]>([]);
+  const [blockedByUserIds] = useState<string[]>([]);
   const [activeDmConversationId, setActiveDmConversationId] = useState<string>('dm_elena');
   const [selectedDmProfile, setSelectedDmProfile] = useState<DmContactProfile | null>(null);
 
@@ -1745,6 +1761,39 @@ export default function App() {
   const [roomCodeCursor, setRoomCodeCursor] = useState<number>(15);
   const [activeRoomId, setActiveRoomId] = useState<string>('room_internal_001');
   const [roomChatByRoomId, setRoomChatByRoomId] = useState<Record<string, RoomChatMessage[]>>({});
+
+  // Recent People Interaction History (max 100 unique random-room users; separate from Friends/DMs)
+  const [recentPeople, setRecentPeople] = useState<RecentPersonInteraction[]>(() =>
+    createInitialRecentPeople()
+  );
+  const [inspectedProfileUser, setInspectedProfileUser] =
+    useState<RecentPersonInteraction | null>(null);
+  const [profileReturnScreenId, setProfileReturnScreenId] = useState<string>('home');
+
+  const handleRecordRoomInteraction = (
+    roomId: string,
+    participant: RoomParticipant,
+    actionLabel: string
+  ) => {
+    const room = rooms.find((r) => r.internalId === roomId && r.status === 'ACTIVE');
+    if (!room) return;
+    setRecentPeople((prev) =>
+      upsertRecentInteraction(
+        prev,
+        {
+          userId: participant.userId,
+          displayName: participant.displayName,
+          username: participant.username,
+          avatarUrl: participant.avatarUrl,
+          bio: 'Random watch room participant.',
+          lastInteractionText: actionLabel,
+          lastRoomCode: room.roomCode,
+          lastInteractedAtMs: Date.now()
+        },
+        CURRENT_PREVIEW_USER.userId
+      )
+    );
+  };
 
   const appendRoomSystemMessage = (roomId: string, content: string) => {
     const sysMsg: RoomChatMessage = {
@@ -2216,6 +2265,14 @@ export default function App() {
       ...prev,
       [roomId]: [...(prev[roomId] || []), msg].slice(-120)
     }));
+
+    const room = rooms.find((r) => r.internalId === roomId && r.status === 'ACTIVE');
+    const activePeer = room?.participants.find(
+      (p) => p.userId !== CURRENT_PREVIEW_USER.userId && p.userId !== 'system'
+    );
+    if (room && activePeer) {
+      handleRecordRoomInteraction(room.internalId, activePeer, `Chatted in ${room.title}`);
+    }
   };
 
   const handleOpenDmConversation = (conversationId: string) => {
@@ -2324,10 +2381,35 @@ export default function App() {
     }
   };
 
+  const handleSendFriendRequest = (userId: string, displayName: string) => {
+    if (
+      !userId ||
+      userId === CURRENT_PREVIEW_USER.userId ||
+      blockedUserIds.includes(userId) ||
+      blockedByUserIds.includes(userId) ||
+      dmFriendIds.includes(userId) ||
+      connectionRequests.some((r) => r.senderId === userId) ||
+      outgoingFriendRequestIds.includes(userId)
+    ) {
+      return;
+    }
+    setOutgoingFriendRequestIds((prev) => (prev.includes(userId) ? prev : [...prev, userId]));
+    showNotification(`Friend request sent to ${displayName}`);
+  };
+
+  const handleRemoveRecentPerson = (userId: string) => {
+    const target = recentPeople.find((p) => p.userId === userId);
+    if (!target) return;
+    setRecentPeople((prev) => prev.filter((p) => p.userId !== userId));
+    showNotification(`Removed ${target.displayName} from Recent People`);
+  };
+
   const handleAcceptConnectionRequest = (requestId: string) => {
     const req = connectionRequests.find((r) => r.id === requestId);
     if (!req) return;
+    if (blockedUserIds.includes(req.senderId) || blockedByUserIds.includes(req.senderId)) return;
     setConnectionRequests((prev) => prev.filter((r) => r.id !== requestId));
+    setOutgoingFriendRequestIds((prev) => prev.filter((id) => id !== req.senderId));
     setDmFriendIds((prev) => (prev.includes(req.senderId) ? prev : [...prev, req.senderId]));
 
     const nowMs = Date.now();
@@ -2432,6 +2514,7 @@ export default function App() {
 
     setBlockedUserIds((prev) => (prev.includes(userId) ? prev : [...prev, userId]));
     setDmFriendIds((prev) => prev.filter((id) => id !== userId));
+    setOutgoingFriendRequestIds((prev) => prev.filter((id) => id !== userId));
     setDmConversations((prev) => prev.filter((c) => c.participantId !== userId));
     setDmMessagesByConv((prev) => {
       const next = { ...prev };
@@ -3052,6 +3135,57 @@ export default function App() {
                       </div>
                     </div>
                   ))}
+              </div>
+
+              {/* Recent People History Tester (Simulator Column Only) */}
+              <div className="bg-[#0E0E1B] border border-[#202035] rounded-2xl p-5 shadow-xl space-y-3">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-sm font-bold text-white uppercase tracking-wider flex items-center space-x-2">
+                    <Users className="w-4 h-4 text-[#A29BFE]" />
+                    <span>Recent People Tester</span>
+                  </h3>
+                  <span className="text-[10px] font-mono text-[#A29BFE] bg-[#6C5CE7]/15 px-2 py-0.5 rounded border border-[#6C5CE7]/30">
+                    {recentPeople.length} / 100
+                  </span>
+                </div>
+                <p className="text-xs text-slate-400">
+                  Test the 100-profile ceiling, empty state, and random-room interaction history.
+                </p>
+                <div className="grid grid-cols-3 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRecentPeople(createInitialRecentPeople());
+                      setCurrentScreenId('recent_people');
+                      showNotification('Loaded 5 random room interactions');
+                    }}
+                    className="py-2 px-2 rounded-xl bg-[#141424] hover:bg-[#1C1C32] border border-[#222238] text-[11px] font-semibold text-slate-200 transition cursor-pointer"
+                  >
+                    Seeded (5)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRecentPeople(createStressTestRecentPeople(105));
+                      setCurrentScreenId('recent_people');
+                      showNotification('Simulated 105 interactions → capped at 100');
+                    }}
+                    className="py-2 px-2 rounded-xl bg-[#6C5CE7]/20 hover:bg-[#6C5CE7]/30 border border-[#6C5CE7]/50 text-[11px] font-semibold text-white transition cursor-pointer"
+                  >
+                    Cap 105 → 100
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRecentPeople([]);
+                      setCurrentScreenId('recent_people');
+                      showNotification('Cleared Recent People for empty state');
+                    }}
+                    className="py-2 px-2 rounded-xl bg-[#141424] hover:bg-[#1C1C32] border border-[#222238] text-[11px] font-semibold text-slate-300 transition cursor-pointer"
+                  >
+                    Empty State
+                  </button>
+                </div>
               </div>
             </div>
 
@@ -4092,10 +4226,14 @@ export default function App() {
                       onNavigateToGlobalChat={() => setCurrentScreenId('global_chat')}
                       onNavigateToNotifications={() => setCurrentScreenId('notifications')}
                       onNavigateToSettings={() => setCurrentScreenId('settings')}
-                      onNavigateToProfile={() => setCurrentScreenId('profile')}
+                      onNavigateToProfile={() => {
+                        setInspectedProfileUser(null);
+                        setProfileReturnScreenId('home');
+                        setCurrentScreenId('profile');
+                      }}
                       onNavigateToHistory={() => showNotification('Watched History: Screen will be designed in upcoming roadmap.')}
                       onNavigateToChat={() => setCurrentScreenId('chat')}
-                      onNavigateToRecents={() => setCurrentScreenId('recents')}
+                      onNavigateToRecents={() => setCurrentScreenId('recent_people')}
                       onNavigateToRoute={(route) => setCurrentScreenId(route)}
                       onNavigateToCreateRoom={() => setCurrentScreenId('create_party')}
                       onEnterRoom={handleEnterRoom}
@@ -4134,6 +4272,15 @@ export default function App() {
                       onRequestPermission={(type) => setActivePermissionType(type)}
                       onShowToast={showNotification}
                       onSendChatMessage={handleSendRoomChatMessage}
+                      onInteractWithParticipant={(roomId, participant) => {
+                        const room = rooms.find((r) => r.internalId === roomId);
+                        handleRecordRoomInteraction(
+                          roomId,
+                          participant,
+                          `Waved in ${room?.title || 'Watch Room'}`
+                        );
+                        showNotification(`Waved to ${participant.displayName}`);
+                      }}
                       onTransitionVideoSource={handleTransitionVideoSource}
                       onApproveRequest={(reqId) =>
                         handleApproveJoinRequest(reqId, CURRENT_PREVIEW_USER.userId)
@@ -4215,47 +4362,35 @@ export default function App() {
                   )}
 
                   {/* ======================================================== */}
-                  {/* MAIN TAB PLACEHOLDER: RECENTS */}
+                  {/* MAIN TAB: RECENT PEOPLE (RANDOM ROOM INTERACTIONS) */}
                   {/* ======================================================== */}
-                  {currentScreenId === 'recents' && (
-                    <div className={`flex-1 flex flex-col justify-between relative select-none h-full overflow-hidden ${
-                      themeMode === 'light' ? 'bg-[#F8F9FD] text-slate-900' : 'bg-[#0E0E12] text-white'
-                    }`}>
-                      <header className={`px-4 py-3 border-b flex items-center justify-between shrink-0 ${
-                        themeMode === 'light' ? 'bg-white border-slate-200' : 'bg-[#151522] border-[#222234]'
-                      }`}>
-                        <div className="flex items-center space-x-2">
-                          <WachyWordmark size="md" themeMode={themeMode} />
-                          <span className="text-xs font-semibold text-slate-400">• Recents</span>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => setCurrentScreenId('notifications')}
-                          className={`w-8 h-8 rounded-xl flex items-center justify-center ${
-                            themeMode === 'light' ? 'hover:bg-slate-100 text-slate-600' : 'hover:bg-white/10 text-slate-300'
-                          }`}
-                        >
-                          <Bell className="w-4 h-4" />
-                        </button>
-                      </header>
-
-                      <div className="flex-1 flex flex-col items-center justify-center p-6 text-center pb-24">
-                        <div className="w-14 h-14 rounded-full bg-[#6C5CE7]/10 flex items-center justify-center mb-3 text-[#6C5CE7]">
-                          <Clock className="w-7 h-7" />
-                        </div>
-                        <h4 className="text-sm font-bold mb-1">Recent Activity</h4>
-                        <p className="text-xs text-slate-400 max-w-xs leading-relaxed">
-                          Your recently attended watch parties, joined rooms, and shared media will be saved here.
-                        </p>
-                      </div>
-
-                      <WachyBottomNav
-                        currentRoute="recents"
-                        themeMode={themeMode}
-                        onNavigate={(route) => setCurrentScreenId(route)}
-                        onCreateParty={() => setCurrentScreenId('create_party')}
-                      />
-                    </div>
+                  {(currentScreenId === 'recent_people' || currentScreenId === 'recents') && (
+                    <RecentPeopleScreen
+                      themeMode={themeMode}
+                      recentPeople={recentPeople}
+                      friendIds={dmFriendIds}
+                      connectionRequests={connectionRequests}
+                      outgoingRequestUserIds={outgoingFriendRequestIds}
+                      blockedUserIds={blockedUserIds}
+                      blockedByUserIds={blockedByUserIds}
+                      onOpenProfile={(person) => {
+                        setInspectedProfileUser(person);
+                        setProfileReturnScreenId('recent_people');
+                        setCurrentScreenId('profile');
+                      }}
+                      onSendFriendRequest={handleSendFriendRequest}
+                      onAcceptRequest={handleAcceptConnectionRequest}
+                      onDeclineRequest={handleDeclineConnectionRequest}
+                      onRemoveRecentPerson={handleRemoveRecentPerson}
+                      onBlockUser={handleBlockDmUser}
+                      onClearHistory={() => {
+                        setRecentPeople([]);
+                        showNotification('Cleared recent people history');
+                      }}
+                      onNavigateNotifications={() => setCurrentScreenId('notifications')}
+                      onNavigateRoute={(route) => setCurrentScreenId(route)}
+                      onCreateParty={() => setCurrentScreenId('create_party')}
+                    />
                   )}
 
                   {/* ======================================================== */}
@@ -4922,7 +5057,11 @@ export default function App() {
                     <SettingsScreenPreview
                       themeMode={themeMode}
                       onNavigateBack={() => setCurrentScreenId('home')}
-                      onNavigateProfile={() => setCurrentScreenId('profile')}
+                      onNavigateProfile={() => {
+                        setInspectedProfileUser(null);
+                        setProfileReturnScreenId('settings');
+                        setCurrentScreenId('profile');
+                      }}
                       onLogout={() => {
                         setCurrentScreenId('login');
                         showNotification('Logged out successfully');
@@ -4941,8 +5080,15 @@ export default function App() {
                   {currentScreenId === 'profile' && (
                     <ProfileScreenPreview
                       themeMode={themeMode}
-                      onNavigateBack={() => setCurrentScreenId('home')}
-                      onNavigateSettings={() => setCurrentScreenId('settings')}
+                      inspectedUser={inspectedProfileUser}
+                      onNavigateBack={() => {
+                        setInspectedProfileUser(null);
+                        setCurrentScreenId(profileReturnScreenId);
+                      }}
+                      onNavigateSettings={() => {
+                        setInspectedProfileUser(null);
+                        setCurrentScreenId('settings');
+                      }}
                       onRequestPermission={(type) => setActivePermissionType(type)}
                       showOnlineStatus={showOnlineStatus}
                       onShowToast={showNotification}

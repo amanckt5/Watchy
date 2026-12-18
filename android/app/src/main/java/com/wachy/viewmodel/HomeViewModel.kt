@@ -45,6 +45,7 @@ data class HomeUiState(
     val partyRooms: List<WatchPartyCardData> = emptyList(),
     val watchedHistory: List<WatchedHistoryItem> = emptyList(),
     val activeFriends: List<FriendActivityItem> = emptyList(),
+    val recentPeople: List<RecentPersonInteraction> = emptyList(),
     val activeRoomId: String? = null,
     val roomChatMessagesByRoomId: Map<String, List<RoomChatMessage>> = emptyMap(),
     val ownerNotifications: List<String> = emptyList(),
@@ -198,6 +199,7 @@ class HomeViewModel(
             partyRooms = initialCards,
             watchedHistory = createInitialWatchedHistory(),
             activeFriends = createInitialActiveFriends(),
+            recentPeople = createInitialRecentPeople(),
             showOnlineStatus = prefs?.getBoolean(KEY_SHOW_ONLINE_STATUS, true) ?: true
         )
     }
@@ -880,6 +882,7 @@ class HomeViewModel(
         val trimmed = text.trim()
         if (trimmed.isEmpty()) return
         val state = _uiState.value
+        val room = state.getRoomById(roomId)
         val newMsg = RoomChatMessage(
             id = "rc_${System.currentTimeMillis()}_${trimmed.hashCode()}",
             senderId = state.currentUserId,
@@ -890,10 +893,83 @@ class HomeViewModel(
         )
         _uiState.update { current ->
             val existing = current.roomChatMessagesByRoomId[roomId].orEmpty()
+            val activePeer = room?.participants?.firstOrNull {
+                it.userId != current.currentUserId && it.userId != "system"
+            }
+            val updatedRecentPeople = if (room != null && activePeer != null) {
+                RecentPeopleHistoryHelper.upsert(
+                    existing = current.recentPeople,
+                    incoming = RecentPersonInteraction(
+                        userId = activePeer.userId,
+                        displayName = activePeer.displayName,
+                        username = activePeer.username,
+                        lastInteractionText = "Chatted in ${room.title}",
+                        lastRoomCode = room.roomCode,
+                        lastInteractedAtMs = System.currentTimeMillis()
+                    ),
+                    currentUserId = current.currentUserId
+                )
+            } else {
+                current.recentPeople
+            }
             current.copy(
                 roomChatMessagesByRoomId = current.roomChatMessagesByRoomId + (
                     roomId to (existing + newMsg).takeLast(MAX_ROOM_CHAT_MESSAGES)
+                ),
+                recentPeople = updatedRecentPeople
+            )
+        }
+    }
+
+    /**
+     * Records an explicit random-room interaction (chat, wave, etc.).
+     * Merely entering a room never calls this method.
+     */
+    fun recordRandomRoomInteraction(
+        roomId: String,
+        participant: RoomParticipant,
+        actionLabel: String
+    ) {
+        val state = _uiState.value
+        val room = state.getRoomById(roomId) ?: return
+        val interaction = RecentPersonInteraction(
+            userId = participant.userId,
+            displayName = participant.displayName,
+            username = participant.username,
+            lastInteractionText = actionLabel,
+            lastRoomCode = room.roomCode,
+            lastInteractedAtMs = System.currentTimeMillis()
+        )
+        _uiState.update { current ->
+            current.copy(
+                recentPeople = RecentPeopleHistoryHelper.upsert(
+                    existing = current.recentPeople,
+                    incoming = interaction,
+                    currentUserId = current.currentUserId
                 )
+            )
+        }
+    }
+
+    fun getRecentPersonById(userId: String): RecentPersonInteraction? {
+        return _uiState.value.recentPeople.firstOrNull { it.userId == userId }
+    }
+
+    fun removeRecentPerson(userId: String) {
+        _uiState.update { current ->
+            val target = current.recentPeople.firstOrNull { it.userId == userId } ?: return@update current
+            current.copy(
+                recentPeople = current.recentPeople.filterNot { it.userId == userId },
+                toastMessage = "Removed ${target.displayName} from Recent People"
+            )
+        }
+    }
+
+    fun clearRecentPeople() {
+        _uiState.update {
+            it.copy(
+                recentPeople = emptyList(),
+                toastMessage = "Cleared recent people history"
             )
         }
     }
@@ -1198,6 +1274,76 @@ class HomeViewModel(
             FriendActivityItem("f3", "Kenji", "@kenji_s", isOnline = true, currentPartyTitle = "Cyberpunk Hangout"),
             FriendActivityItem("f4", "Maya", "@maya_chen", isOnline = true, currentPartyTitle = "Dune: Part Two"),
             FriendActivityItem("f5", "David", "@david_w", isOnline = false, currentPartyTitle = null)
+        )
+    }
+
+    private fun createInitialRecentPeople(
+        nowMs: Long = System.currentTimeMillis()
+    ): List<RecentPersonInteraction> {
+        return listOf(
+            RecentPersonInteraction(
+                userId = "u_kai",
+                displayName = "Kai Tanaka",
+                username = "kai_cinema",
+                bio = "Sci-fi and IMAX enthusiast.",
+                lastInteractionText = "Waved in Interstellar 4K Party",
+                lastRoomCode = "W0001",
+                lastInteractedAtMs = nowMs - 6L * 60_000L
+            ),
+            RecentPersonInteraction(
+                userId = "rp_mira",
+                displayName = "Mira Patel",
+                username = "mira_cinema",
+                bio = "Sci-fi marathon regular and sound design fan.",
+                lastInteractionText = "Chatted in Interstellar 4K IMAX Party",
+                lastRoomCode = "W0001",
+                lastInteractedAtMs = nowMs - 12L * 60_000L
+            ),
+            RecentPersonInteraction(
+                userId = "u_elena",
+                displayName = "Elena Rostova",
+                username = "elena_films",
+                bio = "Sci-fi enthusiast & weekend cinema host.",
+                lastInteractionText = "Chatted in Late Night Study & Chill",
+                lastRoomCode = "W0010",
+                lastInteractedAtMs = nowMs - 28L * 60_000L
+            ),
+            RecentPersonInteraction(
+                userId = "rp_noah",
+                displayName = "Noah Brooks",
+                username = "noah_frames",
+                bio = "Always down for late-night indie screenings.",
+                lastInteractionText = "Waved in Cyberpunk Hangout Lounge",
+                lastRoomCode = "W0004",
+                lastInteractedAtMs = nowMs - 48L * 60_000L
+            ),
+            RecentPersonInteraction(
+                userId = "rp_chloe",
+                displayName = "Chloe Tanaka",
+                username = "chloe_t",
+                bio = "Anime OST collector & weekend watch party host.",
+                lastInteractionText = "Reacted in Anime Night Lounge",
+                lastRoomCode = "W0006",
+                lastInteractedAtMs = nowMs - 3L * 3_600_000L
+            ),
+            RecentPersonInteraction(
+                userId = "rp_liam",
+                displayName = "Liam Ortega",
+                username = "liam_o99",
+                bio = "Live sports & documentary buff.",
+                lastInteractionText = "Chatted in Dune: Part Two Watch Along",
+                lastRoomCode = "W0008",
+                lastInteractedAtMs = nowMs - 7L * 3_600_000L
+            ),
+            RecentPersonInteraction(
+                userId = "rp_hana",
+                displayName = "Hana Kim",
+                username = "hana_reel",
+                bio = "Film festival follower & director commentary nerd.",
+                lastInteractionText = "Waved in Late Night Cinema Club",
+                lastRoomCode = "W0003",
+                lastInteractedAtMs = nowMs - 26L * 3_600_000L
+            )
         )
     }
 }

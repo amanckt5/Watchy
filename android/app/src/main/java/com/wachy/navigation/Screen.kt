@@ -25,6 +25,10 @@ sealed class Screen(val route: String) {
     }
     object DmRequests : Screen("dm_requests")
     object Recents : Screen("recents")
+    object RecentPeople : Screen("recent_people")
+    object UserProfile : Screen("user_profile/{userId}") {
+        fun createRoute(userId: String) = "user_profile/$userId"
+    }
     object CreateParty : Screen("create_party")
     object WatchRoom : Screen("watch_room/{roomId}") {
         fun createRoute(roomId: String) = "watch_room/$roomId"

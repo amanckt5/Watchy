@@ -20,6 +20,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.wachy.data.model.RecentPersonInteraction
 import com.wachy.data.model.WachyPermissionType
 import com.wachy.ui.components.WachyPermissionDialog
 import com.wachy.ui.theme.Dimens
@@ -31,7 +32,8 @@ import com.wachy.viewmodel.HomeViewModel
 fun ProfileScreen(
     viewModel: HomeViewModel,
     onNavigateBack: () -> Unit,
-    onNavigateSettings: () -> Unit
+    onNavigateSettings: () -> Unit,
+    inspectedUser: RecentPersonInteraction? = null
 ) {
     val uiState by viewModel.uiState.collectAsState()
     var isEditProfileOpen by remember { mutableStateOf(false) }
@@ -56,12 +58,14 @@ fun ProfileScreen(
                     }
                 },
                 actions = {
-                    IconButton(onClick = onNavigateSettings) {
-                        Icon(
-                            imageVector = Icons.Outlined.Settings,
-                            contentDescription = "Settings",
-                            tint = MaterialTheme.colorScheme.onSurface
-                        )
+                    if (inspectedUser == null) {
+                        IconButton(onClick = onNavigateSettings) {
+                            Icon(
+                                imageVector = Icons.Outlined.Settings,
+                                contentDescription = "Settings",
+                                tint = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -79,23 +83,18 @@ fun ProfileScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            // Profile Card Header
-            item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(20.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(20.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
+            if (inspectedUser != null) {
+                item {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(20.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
                     ) {
-                        // Avatar with Camera / Photo permission trigger
-                        Box(
-                            modifier = Modifier.size(88.dp),
-                            contentAlignment = Alignment.Center
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(20.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                             Box(
                                 modifier = Modifier
@@ -103,163 +102,261 @@ fun ProfileScreen(
                                     .clip(CircleShape)
                                     .background(
                                         Brush.linearGradient(
-                                            listOf(Color(0xFF6C5CE7), Color(0xFFA29BFE))
+                                            listOf(Color(0xFF6C5CE7), Color(0xFF00CEC9))
                                         )
                                     )
                                     .border(3.dp, WachyPrimary, CircleShape),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
-                                    text = "A",
+                                    text = inspectedUser.displayName.take(1).uppercase(),
                                     fontWeight = FontWeight.Black,
                                     fontSize = 32.sp,
                                     color = Color.White
                                 )
                             }
 
-                            // Camera / Gallery change button
-                            Box(
-                                modifier = Modifier
-                                    .size(28.dp)
-                                    .clip(CircleShape)
-                                    .background(WachyPrimary)
-                                    .border(2.dp, MaterialTheme.colorScheme.surface, CircleShape)
-                                    .clickable {
-                                        // Contextual permission prompt for gallery
-                                        viewModel.requestPermission(WachyPermissionType.GALLERY_PHOTOS)
-                                    }
-                                    .align(Alignment.BottomEnd),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.CameraAlt,
-                                    contentDescription = "Change avatar",
-                                    tint = Color.White,
-                                    modifier = Modifier.size(16.dp)
+                            Spacer(modifier = Modifier.height(12.dp))
+
+                            Text(
+                                text = inspectedUser.displayName,
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+
+                            Text(
+                                text = "@${inspectedUser.username}",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = WachyPrimary
+                            )
+
+                            Spacer(modifier = Modifier.height(8.dp))
+
+                            Text(
+                                text = "Random Room Member",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+
+                            if (inspectedUser.bio.isNotBlank()) {
+                                Spacer(modifier = Modifier.height(12.dp))
+                                Text(
+                                    text = inspectedUser.bio,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                         }
+                    }
+                }
 
-                        Spacer(modifier = Modifier.height(12.dp))
-
-                        Text(
-                            text = "Alex Rivers",
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-
-                        Text(
-                            text = "@alex_watcher",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-
-                        Spacer(modifier = Modifier.height(12.dp))
-
-                        // Role badge
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(WachyPrimary.copy(alpha = 0.15f))
-                                .padding(horizontal = 12.dp, vertical = 4.dp)
-                        ) {
+                item {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                    ) {
+                        Column(modifier = Modifier.padding(16.dp)) {
                             Text(
-                                text = "✨ Watch Party Host",
-                                color = WachyPrimary,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold
+                                text = "Random Room Interaction",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
                             )
+                            Spacer(modifier = Modifier.height(10.dp))
+                            ProfileSummaryRow("Last Interaction", inspectedUser.lastInteractionText)
+                            ProfileSummaryRow("When", inspectedUser.formattedRelativeTime())
+                            if (inspectedUser.lastRoomCode.isNotBlank()) {
+                                ProfileSummaryRow("Room Code", inspectedUser.lastRoomCode)
+                            }
                         }
-
-                        Spacer(modifier = Modifier.height(16.dp))
-
-                        // Stats Row
-                        Row(
+                    }
+                }
+            } else {
+                // Profile Card Header
+                item {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(20.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                    ) {
+                        Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
-                                .padding(vertical = 12.dp),
-                            horizontalArrangement = Arrangement.SpaceEvenly
+                                .padding(20.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
                         ) {
-                            ProfileStatItem("Parties", "14")
-                            Divider(
-                                modifier = Modifier
-                                    .height(28.dp)
-                                    .width(1.dp),
-                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f)
+                            // Avatar with Camera / Photo permission trigger
+                            Box(
+                                modifier = Modifier.size(88.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(84.dp)
+                                        .clip(CircleShape)
+                                        .background(
+                                            Brush.linearGradient(
+                                                listOf(Color(0xFF6C5CE7), Color(0xFFA29BFE))
+                                            )
+                                        )
+                                        .border(3.dp, WachyPrimary, CircleShape),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = "A",
+                                        fontWeight = FontWeight.Black,
+                                        fontSize = 32.sp,
+                                        color = Color.White
+                                    )
+                                }
+
+                                // Camera / Gallery change button
+                                Box(
+                                    modifier = Modifier
+                                        .size(28.dp)
+                                        .clip(CircleShape)
+                                        .background(WachyPrimary)
+                                        .border(2.dp, MaterialTheme.colorScheme.surface, CircleShape)
+                                        .clickable {
+                                            // Contextual permission prompt for gallery
+                                            viewModel.requestPermission(WachyPermissionType.GALLERY_PHOTOS)
+                                        }
+                                        .align(Alignment.BottomEnd),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.CameraAlt,
+                                        contentDescription = "Change avatar",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            }
+
+                            Spacer(modifier = Modifier.height(12.dp))
+
+                            Text(
+                                text = "Alex Rivers",
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
                             )
-                            ProfileStatItem("Hours", "42h")
-                            Divider(
-                                modifier = Modifier
-                                    .height(28.dp)
-                                    .width(1.dp),
-                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f)
+
+                            Text(
+                                text = "@alex_watcher",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                            ProfileStatItem("Friends", "19")
+
+                            Spacer(modifier = Modifier.height(12.dp))
+
+                            // Role badge
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(WachyPrimary.copy(alpha = 0.15f))
+                                    .padding(horizontal = 12.dp, vertical = 4.dp)
+                            ) {
+                                Text(
+                                    text = "✨ Watch Party Host",
+                                    color = WachyPrimary,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+
+                            Spacer(modifier = Modifier.height(16.dp))
+
+                            // Stats Row
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+                                    .padding(vertical = 12.dp),
+                                horizontalArrangement = Arrangement.SpaceEvenly
+                            ) {
+                                ProfileStatItem("Parties", "14")
+                                Divider(
+                                    modifier = Modifier
+                                        .height(28.dp)
+                                        .width(1.dp),
+                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f)
+                                )
+                                ProfileStatItem("Hours", "42h")
+                                Divider(
+                                    modifier = Modifier
+                                        .height(28.dp)
+                                        .width(1.dp),
+                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f)
+                                )
+                                ProfileStatItem("Friends", "19")
+                            }
                         }
                     }
                 }
-            }
 
-            // Quick Actions
-            item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Button(
-                        onClick = { isEditProfileOpen = true },
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = WachyPrimary)
+                // Quick Actions
+                item {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.Edit,
-                            contentDescription = "Edit",
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Edit Details")
-                    }
+                        Button(
+                            onClick = { isEditProfileOpen = true },
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = WachyPrimary)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Edit,
+                                contentDescription = "Edit",
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Edit Details")
+                        }
 
-                    OutlinedButton(
-                        onClick = onNavigateSettings,
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Settings,
-                            contentDescription = "Settings",
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Settings")
+                        OutlinedButton(
+                            onClick = onNavigateSettings,
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Settings,
+                                contentDescription = "Settings",
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Settings")
+                        }
                     }
                 }
-            }
 
-            // Watch Party Preferences Card
-            item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-                ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
-                        Text(
-                            text = "Preferences Summary",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Spacer(modifier = Modifier.height(10.dp))
-                        ProfileSummaryRow("Online Status", if (uiState.showOnlineStatus) "Visible" else "Hidden")
-                        ProfileSummaryRow("Invitations", if (uiState.stopInvitations) "Paused" else "Allowed")
-                        ProfileSummaryRow("Mature (NSFW)", if (uiState.nsfwContentEnabled) "Visible (18+)" else "Filtered")
-                        ProfileSummaryRow("Picture-in-Picture", if (uiState.pipEnabled) "Enabled" else "Disabled")
-                        ProfileSummaryRow("Language", "${uiState.selectedLanguage.flag} ${uiState.selectedLanguage.englishName}")
+                // Watch Party Preferences Card
+                item {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                    ) {
+                        Column(modifier = Modifier.padding(16.dp)) {
+                            Text(
+                                text = "Preferences Summary",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Spacer(modifier = Modifier.height(10.dp))
+                            ProfileSummaryRow("Online Status", if (uiState.showOnlineStatus) "Visible" else "Hidden")
+                            ProfileSummaryRow("Invitations", if (uiState.stopInvitations) "Paused" else "Allowed")
+                            ProfileSummaryRow("Mature (NSFW)", if (uiState.nsfwContentEnabled) "Visible (18+)" else "Filtered")
+                            ProfileSummaryRow("Picture-in-Picture", if (uiState.pipEnabled) "Enabled" else "Disabled")
+                            ProfileSummaryRow("Language", "${uiState.selectedLanguage.flag} ${uiState.selectedLanguage.englishName}")
+                        }
                     }
                 }
             }
