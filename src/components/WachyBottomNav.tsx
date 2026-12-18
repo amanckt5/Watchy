@@ -58,21 +58,21 @@ export const WachyBottomNav: React.FC<WachyBottomNavProps> = ({
           </span>
         </button>
 
-        {/* 2. Global Chat */}
+        {/* 2. Chat (DM) */}
         <button
           type="button"
-          onClick={() => onNavigate('global_chat')}
+          onClick={() => onNavigate('chat')}
           className={`flex-1 flex flex-col items-center justify-center py-1.5 rounded-2xl transition-colors cursor-pointer ${
-            currentRoute === 'global_chat'
+            currentRoute === 'chat'
               ? 'text-[#6C5CE7]'
               : themeMode === 'light'
               ? 'text-slate-400 hover:text-slate-800'
               : 'text-slate-400 hover:text-white'
           }`}
         >
-          <MessageSquare className="w-5 h-5" />
-          <span className={`text-[10px] mt-0.5 ${currentRoute === 'global_chat' ? 'font-bold' : 'font-medium'}`}>
-            Global Chat
+          <MessageCircle className="w-5 h-5" />
+          <span className={`text-[10px] mt-0.5 ${currentRoute === 'chat' ? 'font-bold' : 'font-medium'}`}>
+            Chat
           </span>
         </button>
 
@@ -89,21 +89,21 @@ export const WachyBottomNav: React.FC<WachyBottomNavProps> = ({
           </button>
         </div>
 
-        {/* 4. Chat */}
+        {/* 4. Global Chat (Group Chat) */}
         <button
           type="button"
-          onClick={() => onNavigate('chat')}
+          onClick={() => onNavigate('global_chat')}
           className={`flex-1 flex flex-col items-center justify-center py-1.5 rounded-2xl transition-colors cursor-pointer ${
-            currentRoute === 'chat'
+            currentRoute === 'global_chat'
               ? 'text-[#6C5CE7]'
               : themeMode === 'light'
               ? 'text-slate-400 hover:text-slate-800'
               : 'text-slate-400 hover:text-white'
           }`}
         >
-          <MessageCircle className="w-5 h-5" />
-          <span className={`text-[10px] mt-0.5 ${currentRoute === 'chat' ? 'font-bold' : 'font-medium'}`}>
-            Chat
+          <MessageSquare className="w-5 h-5" />
+          <span className={`text-[10px] mt-0.5 ${currentRoute === 'global_chat' ? 'font-bold' : 'font-medium'}`}>
+            Global Chat
           </span>
         </button>
 

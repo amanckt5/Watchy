@@ -20,9 +20,16 @@ sealed class Screen(val route: String) {
     // Minimal navigation routes for future screens (to be designed later)
     object History : Screen("history")
     object Chat : Screen("chat")
+    object DmThread : Screen("dm_thread/{conversationId}") {
+        fun createRoute(conversationId: String) = "dm_thread/$conversationId"
+    }
+    object DmRequests : Screen("dm_requests")
     object Recents : Screen("recents")
     object CreateParty : Screen("create_party")
-    
+    object WatchRoom : Screen("watch_room/{roomId}") {
+        fun createRoute(roomId: String) = "watch_room/$roomId"
+    }
+
     // Preserved for future isolation/redesign
     object Onboarding : Screen("onboarding")
 }

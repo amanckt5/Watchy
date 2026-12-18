@@ -5,14 +5,9 @@ import {
   Bell,
   Search,
   X,
-  Plus,
   Users,
   History,
-  Sparkles,
   User,
-  Radio,
-  Clock,
-  MessageCircle,
   MessageSquare,
   Crown,
   CheckCircle,
@@ -20,12 +15,26 @@ import {
   Lock,
   Tv,
   Copy,
-  Mic,
-  MicOff
+  Eye,
+  EyeOff,
+  Hourglass,
+  KeyRound,
+  Headphones
 } from 'lucide-react';
 import { PermissionType } from './PermissionDialogPreview';
 import { WachyBottomNav, MainNavRoute } from './WachyBottomNav';
 import { WachyWordmark } from './WachyWordmark';
+import {
+  PrivateJoinRequest,
+  RoomInvitation,
+  WachyRoom
+} from '../types/room';
+import {
+  hasApprovedRequestForUser,
+  hasPendingInviteForUser,
+  normalizeRoomCode,
+  validateNumericPassword
+} from '../utils/roomLifecycle';
 
 export interface WatchPartyData {
   id: string;
@@ -38,18 +47,44 @@ export interface WatchPartyData {
   category: string;
   videoTitle: string;
   source: string;
-  privacy: 'Public' | 'Friends Only' | 'Private';
-  duration: string;
+  privacy: 'Public' | 'Private';
+  roomType: 'WATCH_PARTY' | 'HANGOUT';
   currentViewers: number;
-  maxViewers: number;
   isLive: boolean;
   isPrivate: boolean;
-  tags: string[];
-  participantAvatars: string[];
+  hasFriendInside: boolean;
+  isTrending: boolean;
+  isInvited: boolean;
+  isApprovedPrivate: boolean;
+  invitationId?: string;
+  participants: Array<{
+    userId: string;
+    displayName: string;
+    username: string;
+    avatarUrl?: string;
+    isOwner: boolean;
+    isOnline: boolean;
+  }>;
 }
+
+export type RoomCodeLookupResult =
+  | { kind: 'not_found'; queryCode: string }
+  | { kind: 'unavailable'; reason: string }
+  | { kind: 'public_or_authorized'; room: WachyRoom }
+  | { kind: 'already_pending'; roomCode: string; request: PrivateJoinRequest }
+  | { kind: 'requires_password'; roomCode: string; hostDisplayName: string };
+
+export type PrivatePasswordSubmitResult =
+  | { kind: 'error'; message: string }
+  | { kind: 'already_pending'; request: PrivateJoinRequest }
+  | { kind: 'request_submitted'; request: PrivateJoinRequest };
 
 interface HomeScreenPreviewProps {
   themeMode: 'dark' | 'light';
+  rooms: WachyRoom[];
+  invitations: RoomInvitation[];
+  joinRequests: PrivateJoinRequest[];
+  currentUserId: string;
   onNavigateToGlobalChat: () => void;
   onNavigateToNotifications: () => void;
   onNavigateToSettings: () => void;
@@ -58,6 +93,11 @@ interface HomeScreenPreviewProps {
   onNavigateToChat?: () => void;
   onNavigateToRecents?: () => void;
   onNavigateToRoute?: (route: MainNavRoute) => void;
+  onNavigateToCreateRoom: () => void;
+  onEnterRoom: (roomId: string) => void;
+  onDeclineInvitation: (invitationId: string) => void;
+  onLookupRoomByCode: (rawCode: string) => RoomCodeLookupResult;
+  onSubmitPrivatePassword: (roomCode: string, password: string) => PrivatePasswordSubmitResult;
   onRequestPermission: (type: PermissionType) => void;
   grantedPermissions: Set<PermissionType>;
   onShowToast: (msg: string) => void;
@@ -66,49 +106,26 @@ interface HomeScreenPreviewProps {
 function PlatformLogoBadge({ source }: { source: string }) {
   const s = source.toLowerCase();
 
+  if (s.includes('hangout')) {
+    return (
+      <span
+        className="inline-flex items-center justify-center p-1.5 rounded-lg bg-black/40 backdrop-blur-xs border border-white/15 drop-shadow-xs text-slate-100"
+        title="Hangout Room"
+      >
+        <Headphones className="w-[18px] h-[18px]" />
+      </span>
+    );
+  }
+
   if (s.includes('youtube')) {
     return (
-      <span className="inline-flex items-center justify-center p-1 rounded-lg bg-black/40 backdrop-blur-xs border border-white/15 drop-shadow-xs" title="YouTube">
+      <span
+        className="inline-flex items-center justify-center p-1 rounded-lg bg-black/40 backdrop-blur-xs border border-white/15 drop-shadow-xs"
+        title="YouTube"
+      >
         <svg className="w-[22px] h-[22px]" viewBox="0 0 24 24" fill="none">
-          <rect width="24" height="24" rx="6" fill="#FF0000"/>
-          <path d="M10 8L16 12L10 16V8Z" fill="white"/>
-        </svg>
-      </span>
-    );
-  }
-
-  if (s.includes('netflix')) {
-    return (
-      <span className="inline-flex items-center justify-center p-1 rounded-lg bg-black/40 backdrop-blur-xs border border-white/15 drop-shadow-xs" title="Netflix">
-        <svg className="w-[22px] h-[22px]" viewBox="0 0 24 24" fill="none">
-          <rect width="24" height="24" rx="6" fill="#141414"/>
-          <path d="M7 4H9.6L14.4 17.2V4H17V20H14.4L9.6 6.8V20H7V4Z" fill="#E50914"/>
-          <path d="M14.4 4H17V20H14.4V4Z" fill="#B81D24"/>
-        </svg>
-      </span>
-    );
-  }
-
-  if (s.includes('prime') || s.includes('amazon')) {
-    return (
-      <span className="inline-flex items-center justify-center p-1 rounded-lg bg-black/40 backdrop-blur-xs border border-white/15 drop-shadow-xs" title="Prime Video">
-        <svg className="w-[22px] h-[22px]" viewBox="0 0 24 24" fill="none">
-          <rect width="24" height="24" rx="6" fill="#00A8E1"/>
-          <path d="M6 15C9.5 17.5 14.5 17.5 18 15" stroke="white" strokeWidth="2" strokeLinecap="round"/>
-          <path d="M15.5 14.5L18.5 15.5L17.5 12.5" stroke="white" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/>
-          <path d="M7 7.5H10.5C11.8 7.5 12.5 8.2 12.5 9.3C12.5 10.5 11.7 11.2 10.3 11.2H8.8V13.5H7V7.5ZM8.8 8.9V9.9H10.3C10.9 8.9 11.2 8.6 11.2 8.3C11.2 8 10.9 7.9 10.3 7.9H8.8Z" fill="white"/>
-        </svg>
-      </span>
-    );
-  }
-
-  if (s.includes('disney')) {
-    return (
-      <span className="inline-flex items-center justify-center p-1 rounded-lg bg-black/40 backdrop-blur-xs border border-white/15 drop-shadow-xs" title="Disney+">
-        <svg className="w-[22px] h-[22px]" viewBox="0 0 24 24" fill="none">
-          <rect width="24" height="24" rx="6" fill="#113CCF"/>
-          <path d="M6 6.5H10.5C13.5 6.5 15 8 15 11C15 14 13.5 15.5 10.5 15.5H6V6.5ZM9 8.8V13.2H10.5C12 13.2 12.8 12.5 12.8 11C12.8 9.5 12 8.8 10.5 8.8H9Z" fill="white"/>
-          <path d="M16 9.5V11.5H19V9.5H16ZM17.5 8V13H19V8H17.5Z" fill="#00D2FF"/>
+          <rect width="24" height="24" rx="6" fill="#FF0000" />
+          <path d="M10 8L16 12L10 16V8Z" fill="white" />
         </svg>
       </span>
     );
@@ -116,29 +133,44 @@ function PlatformLogoBadge({ source }: { source: string }) {
 
   if (s.includes('twitch')) {
     return (
-      <span className="inline-flex items-center justify-center p-1 rounded-lg bg-black/40 backdrop-blur-xs border border-white/15 drop-shadow-xs" title="Twitch">
+      <span
+        className="inline-flex items-center justify-center p-1 rounded-lg bg-black/40 backdrop-blur-xs border border-white/15 drop-shadow-xs"
+        title="Twitch"
+      >
         <svg className="w-[22px] h-[22px]" viewBox="0 0 24 24" fill="none">
-          <rect width="24" height="24" rx="6" fill="#9146FF"/>
-          <path d="M5 4L4 7V17H8V20L11 17H14L19 12V4H5ZM17 11L15 13H12L10 15V13H7V6H17V11Z" fill="white"/>
-          <path d="M14 8H15.5V11H14V8ZM10.5 8H12V11H10.5V8Z" fill="#9146FF"/>
+          <rect width="24" height="24" rx="6" fill="#9146FF" />
+          <path d="M5 4L4 7V17H8V20L11 17H14L19 12V4H5ZM17 11L15 13H12L10 15V13H7V6H17V11Z" fill="white" />
+          <path d="M14 8H15.5V11H14V8ZM10.5 8H12V11H10.5V8Z" fill="#9146FF" />
         </svg>
       </span>
     );
   }
 
-  // Fallback icon for custom or unrecognized video URLs
   return (
-    <span className="inline-flex items-center justify-center p-1 rounded-lg bg-black/40 backdrop-blur-xs border border-white/15 drop-shadow-xs" title={source}>
+    <span
+      className="inline-flex items-center justify-center p-1 rounded-lg bg-black/40 backdrop-blur-xs border border-white/15 drop-shadow-xs"
+      title={source}
+    >
       <svg className="w-[22px] h-[22px]" viewBox="0 0 24 24" fill="none">
-        <rect width="24" height="24" rx="6" fill="#6C5CE7"/>
-        <path d="M10 8L16 12L10 16V8Z" fill="white"/>
+        <rect width="24" height="24" rx="6" fill="#6C5CE7" />
+        <path d="M10 8L16 12L10 16V8Z" fill="white" />
       </svg>
     </span>
   );
 }
 
+const FALLBACK_THUMBS = [
+  'https://images.unsplash.com/photo-1534447677768-be436bb09401?w=600&auto=format&fit=crop&q=80',
+  'https://images.unsplash.com/photo-1518709268805-4e9042af9f23?w=600&auto=format&fit=crop&q=80',
+  'https://images.unsplash.com/photo-1508098682722-e99c43a406b2?w=600&auto=format&fit=crop&q=80'
+];
+
 export const HomeScreenPreview: React.FC<HomeScreenPreviewProps> = ({
   themeMode,
+  rooms,
+  invitations,
+  joinRequests,
+  currentUserId,
   onNavigateToGlobalChat,
   onNavigateToNotifications,
   onNavigateToSettings,
@@ -147,8 +179,11 @@ export const HomeScreenPreview: React.FC<HomeScreenPreviewProps> = ({
   onNavigateToChat,
   onNavigateToRecents,
   onNavigateToRoute,
-  onRequestPermission,
-  grantedPermissions,
+  onNavigateToCreateRoom,
+  onEnterRoom,
+  onDeclineInvitation,
+  onLookupRoomByCode,
+  onSubmitPrivatePassword,
   onShowToast
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
@@ -156,15 +191,19 @@ export const HomeScreenPreview: React.FC<HomeScreenPreviewProps> = ({
   const [emptyCategoryFilter, setEmptyCategoryFilter] = useState<'Invited' | 'Friends' | 'Trending' | 'All' | null>(null);
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [isPremiumModalOpen, setIsPremiumModalOpen] = useState(false);
-  const [isCreatePartyModalOpen, setIsCreatePartyModalOpen] = useState(false);
-  const [newPartyTitle, setNewPartyTitle] = useState('');
-  const [isFriendsOnlyParty, setIsFriendsOnlyParty] = useState(false);
   const [confirmJoinParty, setConfirmJoinParty] = useState<WatchPartyData | null>(null);
   const [selectedPartyViewers, setSelectedPartyViewers] = useState<WatchPartyData | null>(null);
-  const [activeRoomParty, setActiveRoomParty] = useState<WatchPartyData | null>(null);
-  const [isMicMuted, setIsMicMuted] = useState(true);
-  const [pendingUnmute, setPendingUnmute] = useState(false);
   const [showExitToast, setShowExitToast] = useState(false);
+
+  // Room Code & Private Password Approval dialogs
+  const [isCodeLookupOpen, setIsCodeLookupOpen] = useState(false);
+  const [codeLookupInput, setCodeLookupInput] = useState('');
+  const [codeLookupError, setCodeLookupError] = useState<string | null>(null);
+  const [privatePasswordTargetCode, setPrivatePasswordTargetCode] = useState<string | null>(null);
+  const [privatePasswordInput, setPrivatePasswordInput] = useState('');
+  const [privatePasswordVisible, setPrivatePasswordVisible] = useState(false);
+  const [privatePasswordError, setPrivatePasswordError] = useState<string | null>(null);
+  const [pendingApprovalModalCode, setPendingApprovalModalCode] = useState<string | null>(null);
 
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const stickyTabsRef = useRef<HTMLDivElement | null>(null);
@@ -180,12 +219,22 @@ export const HomeScreenPreview: React.FC<HomeScreenPreviewProps> = ({
   const scrollSettleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastScrollWasManualRef = useRef<boolean>(true);
 
-  // Keyboard / Back-Gesture Exit Confirmation Handling for Root Home Screen
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout>;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        // Priority 1: Close active overlays / search first
+        if (pendingApprovalModalCode) {
+          setPendingApprovalModalCode(null);
+          return;
+        }
+        if (privatePasswordTargetCode) {
+          setPrivatePasswordTargetCode(null);
+          return;
+        }
+        if (isCodeLookupOpen) {
+          setIsCodeLookupOpen(false);
+          return;
+        }
         if (selectedPartyViewers) {
           setSelectedPartyViewers(null);
           return;
@@ -202,16 +251,11 @@ export const HomeScreenPreview: React.FC<HomeScreenPreviewProps> = ({
           setIsPremiumModalOpen(false);
           return;
         }
-        if (isCreatePartyModalOpen) {
-          setIsCreatePartyModalOpen(false);
-          return;
-        }
         if (searchQuery) {
           handleSearchChange('');
           return;
         }
 
-        // Priority 2: At clean root Home screen - require double back/ESC within 2s to exit
         if (showExitToast) {
           onShowToast('Exiting application...');
           setShowExitToast(false);
@@ -230,9 +274,19 @@ export const HomeScreenPreview: React.FC<HomeScreenPreviewProps> = ({
       window.removeEventListener('keydown', handleKeyDown);
       clearTimeout(timer);
     };
-  }, [confirmJoinParty, isDrawerOpen, isPremiumModalOpen, isCreatePartyModalOpen, searchQuery, showExitToast, onShowToast]);
+  }, [
+    pendingApprovalModalCode,
+    privatePasswordTargetCode,
+    isCodeLookupOpen,
+    selectedPartyViewers,
+    confirmJoinParty,
+    isDrawerOpen,
+    isPremiumModalOpen,
+    searchQuery,
+    showExitToast,
+    onShowToast
+  ]);
 
-  // Strictly 4 categories with specific dynamic heading descriptions
   const categories: Array<{ id: 'Invited' | 'Friends' | 'Trending' | 'All'; label: string; description: string }> = [
     { id: 'Invited', label: 'Invited', description: "Parties you've been invited to" },
     { id: 'Friends', label: 'Friends', description: 'Parties your friends are watching' },
@@ -240,131 +294,76 @@ export const HomeScreenPreview: React.FC<HomeScreenPreviewProps> = ({
     { id: 'All', label: 'All', description: 'All watch parties' }
   ];
 
-  const watchParties: WatchPartyData[] = [
-    {
-      id: 'party-1',
-      roomCode: '849201',
-      title: 'Interstellar 4K IMAX Party',
-      hostName: 'Aryan Sharma',
-      hostUsername: 'aryan_cine',
-      hostAvatar: 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=120&auto=format&fit=crop&q=80',
-      thumbnailUrl: 'https://images.unsplash.com/photo-1534447677768-be436bb09401?w=600&auto=format&fit=crop&q=80',
-      category: 'Movies',
-      videoTitle: 'Interstellar (2014) • 4K HDR',
-      source: 'YouTube',
-      privacy: 'Public',
-      duration: '01:24:18 / 02:49:00',
-      currentViewers: 13,
-      maxViewers: 50,
-      isLive: true,
-      isPrivate: false,
-      tags: ['Public', '4K HDR', 'Sci-Fi'],
-      participantAvatars: [
-        'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=80&auto=format&fit=crop&q=60',
-        'https://images.unsplash.com/photo-1570295999919-56ceb5ecca61?w=80&auto=format&fit=crop&q=60',
-        'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=80&auto=format&fit=crop&q=60',
-        'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=80&auto=format&fit=crop&q=60'
-      ]
-    },
-    {
-      id: 'party-2',
-      roomCode: '592810',
-      title: 'Cyberpunk Edgerunners Ep 1-4',
-      hostName: 'Sophia Lin',
-      hostUsername: 'sophia_l',
-      hostAvatar: 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=120&auto=format&fit=crop&q=80',
-      thumbnailUrl: 'https://images.unsplash.com/photo-1578632767115-351597cf2477?w=600&auto=format&fit=crop&q=80',
-      category: 'Anime',
-      videoTitle: 'Cyberpunk: Edgerunners • Episode 4',
-      source: 'Netflix',
-      privacy: 'Friends Only',
-      duration: '18:42 / 24:15',
-      currentViewers: 18,
-      maxViewers: 30,
-      isLive: true,
-      isPrivate: false,
-      tags: ['Friends', 'Anime', 'Sub'],
-      participantAvatars: [
-        'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=80&auto=format&fit=crop&q=60',
-        'https://images.unsplash.com/photo-1517841905240-472988babdf9?w=80&auto=format&fit=crop&q=60',
-        'https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?w=80&auto=format&fit=crop&q=60'
-      ]
-    },
-    {
-      id: 'party-3',
-      roomCode: '310492',
-      title: 'Premier League: Arsenal vs City',
-      hostName: 'Marcus Cole',
-      hostUsername: 'marcus_c',
-      hostAvatar: 'https://images.unsplash.com/photo-1570295999919-56ceb5ecca61?w=120&auto=format&fit=crop&q=80',
-      thumbnailUrl: 'https://images.unsplash.com/photo-1508098682722-e99c43a406b2?w=600&auto=format&fit=crop&q=80',
-      category: 'Sports',
-      videoTitle: 'Premier League Matchday 28 Live',
-      source: 'Web',
-      privacy: 'Public',
-      duration: '72:10 Live',
-      currentViewers: 42,
-      maxViewers: 100,
-      isLive: true,
-      isPrivate: false,
-      tags: ['Trending', 'Sports', 'Live'],
-      participantAvatars: [
-        'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=80&auto=format&fit=crop&q=60',
-        'https://images.unsplash.com/photo-1522075469751-3a6694fb2f61?w=80&auto=format&fit=crop&q=60',
-        'https://images.unsplash.com/photo-1492562080023-ab3db95bfbce?w=80&auto=format&fit=crop&q=60',
-        'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=80&auto=format&fit=crop&q=60'
-      ]
-    },
-    {
-      id: 'party-4',
-      roomCode: '772910',
-      title: 'Lo-Fi Chill & Code Late Night',
-      hostName: 'Elena Rostova',
-      hostUsername: 'elena_r',
-      hostAvatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=120&auto=format&fit=crop&q=80',
-      thumbnailUrl: 'https://images.unsplash.com/photo-1518709268805-4e9042af9f23?w=600&auto=format&fit=crop&q=80',
-      category: 'Music',
-      videoTitle: 'Lofi Girl - beats to relax/study to',
-      source: 'YouTube',
-      privacy: 'Private',
-      duration: '24/7 Live Stream',
-      currentViewers: 5,
-      maxViewers: 25,
-      isLive: true,
-      isPrivate: true,
-      tags: ['Invited', 'Music', 'Chill'],
-      participantAvatars: [
-        'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=80&auto=format&fit=crop&q=60',
-        'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=80&auto=format&fit=crop&q=60'
-      ]
-    },
-    {
-      id: 'party-5',
-      roomCode: '901234',
-      title: 'Spider-Man: Spider-Verse Watch Along',
-      hostName: 'David Kim',
-      hostUsername: 'david_k',
-      hostAvatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=120&auto=format&fit=crop&q=80',
-      thumbnailUrl: 'https://images.unsplash.com/photo-1635805737707-575885ab0820?w=600&auto=format&fit=crop&q=80',
-      category: 'Movies',
-      videoTitle: 'Across the Spider-Verse • 4K',
-      source: 'Netflix',
-      privacy: 'Friends Only',
-      duration: '48:30 / 02:20:00',
-      currentViewers: 31,
-      maxViewers: 60,
-      isLive: true,
-      isPrivate: false,
-      tags: ['Friends', 'Movies', 'Animation'],
-      participantAvatars: [
-        'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=80&auto=format&fit=crop&q=60',
-        'https://images.unsplash.com/photo-1570295999919-56ceb5ecca61?w=80&auto=format&fit=crop&q=60',
-        'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=80&auto=format&fit=crop&q=60'
-      ]
-    }
-  ];
+  // Strict projection of active WachyRooms -> WatchPartyData
+  // PRIVATE rooms are NEVER projected for unauthorized users.
+  const visibleWatchParties: WatchPartyData[] = useMemo(() => {
+    return rooms
+      .filter((r) => r.status === 'ACTIVE')
+      .map((room, idx): WatchPartyData | null => {
+        const pendingInvite = invitations.find(
+          (inv) =>
+            inv.roomId === room.internalId &&
+            inv.targetUserId === currentUserId &&
+            inv.status === 'PENDING'
+        );
+        const approvedPrivate = hasApprovedRequestForUser(
+          joinRequests,
+          room.internalId,
+          currentUserId
+        );
+        const isOwnerOrMember =
+          room.ownerId === currentUserId ||
+          room.participants.some((p) => p.userId === currentUserId);
 
-  // Filtering by search query (dynamic multi-entity) and category
+        if (
+          room.privacy === 'PRIVATE' &&
+          !pendingInvite &&
+          !approvedPrivate &&
+          !isOwnerOrMember
+        ) {
+          return null;
+        }
+
+        return {
+          id: room.internalId,
+          roomCode: room.roomCode,
+          title: room.title,
+          hostName: room.ownerName,
+          hostUsername: room.ownerUsername,
+          hostAvatar: room.ownerAvatarUrl || '',
+          thumbnailUrl:
+            room.videoSource?.thumbnailUrl ||
+            room.thumbnailUrl ||
+            FALLBACK_THUMBS[idx % FALLBACK_THUMBS.length],
+          category: room.category,
+          videoTitle: room.videoSource?.title || `${room.title} (Hangout)`,
+          source: room.videoSource?.platform || 'Hangout',
+          privacy: room.privacy === 'PRIVATE' ? 'Private' : 'Public',
+          roomType: room.roomType,
+          currentViewers: Math.max(1, room.participants.length),
+          isLive: true,
+          isPrivate: room.privacy === 'PRIVATE',
+          hasFriendInside: room.hasFriendInside,
+          isTrending: room.isTrending,
+          isInvited: Boolean(pendingInvite) || approvedPrivate,
+          isApprovedPrivate: approvedPrivate,
+          invitationId: pendingInvite?.id,
+          participants: room.participants
+        };
+      })
+      .filter((item): item is WatchPartyData => item !== null);
+  }, [rooms, invitations, joinRequests, currentUserId]);
+
+  const userPendingRequests = useMemo(() => {
+    const activeIds = new Set(rooms.filter((r) => r.status === 'ACTIVE').map((r) => r.internalId));
+    return joinRequests.filter(
+      (req) =>
+        req.requesterId === currentUserId &&
+        req.status === 'PENDING' &&
+        activeIds.has(req.roomId)
+    );
+  }, [rooms, joinRequests, currentUserId]);
+
   const matchesSearch = useCallback(
     (party: WatchPartyData) => {
       const trimmed = searchQuery.trim();
@@ -384,50 +383,49 @@ export const HomeScreenPreview: React.FC<HomeScreenPreviewProps> = ({
       }
 
       const q = trimmed.toLowerCase();
-      const cleanCodeQuery = q.replace(/^wachy-?/i, '').trim();
-
-      const hostNameLower = party.hostName.toLowerCase();
-      const hostUserLower = (party.hostUsername || '').toLowerCase();
-      const titleLower = party.title.toLowerCase();
-      const videoTitleLower = party.videoTitle.toLowerCase();
-      const categoryLower = party.category.toLowerCase();
-      const sourceLower = party.source.toLowerCase();
-      const roomCodeLower = party.roomCode.toLowerCase();
-      const fullCodeLower = `wachy-${roomCodeLower}`;
+      const cleanCodeQuery = normalizeRoomCode(trimmed).toLowerCase();
 
       return (
-        hostNameLower.includes(q) ||
-        hostUserLower.includes(q) ||
-        titleLower.includes(q) ||
-        videoTitleLower.includes(q) ||
-        categoryLower.includes(q) ||
-        sourceLower.includes(q) ||
-        roomCodeLower.includes(q) ||
-        (cleanCodeQuery.length > 0 && roomCodeLower.includes(cleanCodeQuery)) ||
-        fullCodeLower.includes(q)
+        party.hostName.toLowerCase().includes(q) ||
+        (party.hostUsername || '').toLowerCase().includes(q) ||
+        party.title.toLowerCase().includes(q) ||
+        party.videoTitle.toLowerCase().includes(q) ||
+        party.category.toLowerCase().includes(q) ||
+        party.source.toLowerCase().includes(q) ||
+        party.roomCode.toLowerCase().includes(q) ||
+        (cleanCodeQuery.length > 0 && party.roomCode.toLowerCase().includes(cleanCodeQuery))
       );
     },
     [searchQuery]
   );
 
   const searchMatchedParties = useMemo(
-    () => watchParties.filter(matchesSearch),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [matchesSearch]
+    () => visibleWatchParties.filter(matchesSearch),
+    [visibleWatchParties, matchesSearch]
   );
 
+  const searchCodeLookup = useMemo(() => {
+    if (!searchQuery.trim()) return null;
+    return onLookupRoomByCode(searchQuery);
+  }, [searchQuery, onLookupRoomByCode]);
+
   const invitedParties = useMemo(
-    () => searchMatchedParties.filter((party) => party.tags.includes('Invited') || party.isPrivate),
+    () => searchMatchedParties.filter((p) => p.isInvited || p.isApprovedPrivate),
     [searchMatchedParties]
   );
 
   const friendsParties = useMemo(
-    () => searchMatchedParties.filter((party) => party.tags.includes('Friends')),
+    () => searchMatchedParties.filter((p) => !p.isPrivate && p.hasFriendInside && !p.isInvited),
     [searchMatchedParties]
   );
 
   const trendingParties = useMemo(
-    () => searchMatchedParties.filter((party) => party.currentViewers >= 20),
+    () => searchMatchedParties.filter((p) => !p.isPrivate && (p.isTrending || p.currentViewers >= 20)),
+    [searchMatchedParties]
+  );
+
+  const discoverParties = useMemo(
+    () => searchMatchedParties.filter((p) => !p.isPrivate),
     [searchMatchedParties]
   );
 
@@ -440,20 +438,18 @@ export const HomeScreenPreview: React.FC<HomeScreenPreviewProps> = ({
       { id: 'Invited', title: 'Invited', parties: invitedParties },
       { id: 'Friends', title: 'Friends', parties: friendsParties },
       { id: 'Trending', title: 'Trending', parties: trendingParties },
-      { id: 'All', title: 'All Watch Parties', parties: searchMatchedParties }
+      { id: 'All', title: 'All Watch Parties', parties: discoverParties }
     ];
     return allSections.filter((section) => section.parties.length > 0);
-  }, [invitedParties, friendsParties, trendingParties, searchMatchedParties]);
+  }, [invitedParties, friendsParties, trendingParties, discoverParties]);
 
   const filteredParties = useMemo(() => {
-    return searchMatchedParties.filter((party) => {
-      if (selectedCategory === 'All') return true;
-      if (selectedCategory === 'Invited') return party.tags.includes('Invited') || party.isPrivate;
-      if (selectedCategory === 'Friends') return party.tags.includes('Friends');
-      if (selectedCategory === 'Trending') return party.currentViewers >= 20;
-      return true;
-    });
-  }, [searchMatchedParties, selectedCategory]);
+    if (selectedCategory === 'All') return discoverParties;
+    if (selectedCategory === 'Invited') return invitedParties;
+    if (selectedCategory === 'Friends') return friendsParties;
+    if (selectedCategory === 'Trending') return trendingParties;
+    return discoverParties;
+  }, [selectedCategory, discoverParties, invitedParties, friendsParties, trendingParties]);
 
   const hasTrimmedSearch = searchQuery.trim().length > 0;
 
@@ -604,7 +600,8 @@ export const HomeScreenPreview: React.FC<HomeScreenPreviewProps> = ({
         const containerRect = container.getBoundingClientRect();
         const stickyHeight = stickyTabsRef.current?.getBoundingClientRect().height ?? 44;
         const targetRect = targetEl.getBoundingClientRect();
-        const desiredTop = container.scrollTop + (targetRect.top - containerRect.top) - stickyHeight - 6;
+        const desiredTop =
+          container.scrollTop + (targetRect.top - containerRect.top) - stickyHeight - 6;
         container.scrollTo({
           top: Math.max(0, desiredTop),
           behavior: 'smooth'
@@ -620,7 +617,6 @@ export const HomeScreenPreview: React.FC<HomeScreenPreviewProps> = ({
     [hasTrimmedSearch, feedSections, emptyCategoryFilter]
   );
 
-  // Sync initial active category and resync when clearing search
   useEffect(() => {
     if (hasTrimmedSearch || emptyCategoryFilter || programmaticTargetRef.current !== null) return;
     if (!lastScrollWasManualRef.current) return;
@@ -631,7 +627,6 @@ export const HomeScreenPreview: React.FC<HomeScreenPreviewProps> = ({
     return () => cancelAnimationFrame(frameId);
   }, [hasTrimmedSearch, emptyCategoryFilter, computeVisibleCategory]);
 
-  // Clean up any pending animation frames or timers on unmount
   useEffect(() => {
     return () => {
       if (rafIdRef.current !== null) cancelAnimationFrame(rafIdRef.current);
@@ -639,42 +634,6 @@ export const HomeScreenPreview: React.FC<HomeScreenPreviewProps> = ({
       if (scrollSettleTimerRef.current) clearTimeout(scrollSettleTimerRef.current);
     };
   }, []);
-
-  const handleJoinParty = (party: WatchPartyData) => {
-    // Silent Join: Mic is MUTED by default upon room entry.
-    // Do NOT trigger system microphone permission dialog on room entry.
-    setIsMicMuted(true);
-    setActiveRoomParty(party);
-    onShowToast(`Joined "${party.title}" hosted by ${party.hostName}!`);
-  };
-
-  const handleToggleMic = () => {
-    if (isMicMuted) {
-      if (!grantedPermissions.has('microphone')) {
-        setPendingUnmute(true);
-        onRequestPermission('microphone');
-        return;
-      }
-      setIsMicMuted(false);
-      onShowToast('Microphone unmuted - Voice active');
-    } else {
-      setIsMicMuted(true);
-      onShowToast('Microphone muted');
-    }
-  };
-
-  useEffect(() => {
-    if (pendingUnmute) {
-      if (grantedPermissions.has('microphone')) {
-        setIsMicMuted(false);
-        onShowToast('Microphone unmuted - Voice active');
-      } else {
-        setIsMicMuted(true);
-        onShowToast('Microphone permission is required to speak in party rooms.');
-      }
-      setPendingUnmute(false);
-    }
-  }, [grantedPermissions, pendingUnmute, onShowToast]);
 
   const handleHistoryClick = () => {
     if (onNavigateToHistory) {
@@ -691,11 +650,165 @@ export const HomeScreenPreview: React.FC<HomeScreenPreviewProps> = ({
       if (route === 'global_chat') onNavigateToGlobalChat();
       else if (route === 'chat' && onNavigateToChat) onNavigateToChat();
       else if (route === 'recents' && onNavigateToRecents) onNavigateToRecents();
-      else if (route === 'home') { /* already here */ }
     }
   };
 
+  const openPasswordPromptForCode = (roomCode: string) => {
+    setPrivatePasswordTargetCode(roomCode);
+    setPrivatePasswordInput('');
+    setPrivatePasswordVisible(false);
+    setPrivatePasswordError(null);
+  };
+
+  const handleCodeLookupSubmit = () => {
+    const res = onLookupRoomByCode(codeLookupInput);
+    if (res.kind === 'public_or_authorized') {
+      setIsCodeLookupOpen(false);
+      setCodeLookupInput('');
+      setCodeLookupError(null);
+      onEnterRoom(res.room.internalId);
+    } else if (res.kind === 'requires_password') {
+      setIsCodeLookupOpen(false);
+      setCodeLookupInput('');
+      setCodeLookupError(null);
+      openPasswordPromptForCode(res.roomCode);
+    } else if (res.kind === 'already_pending') {
+      setIsCodeLookupOpen(false);
+      setCodeLookupInput('');
+      setCodeLookupError(null);
+      setPendingApprovalModalCode(res.roomCode);
+    } else if (res.kind === 'unavailable') {
+      setCodeLookupError(res.reason);
+    } else {
+      setCodeLookupError(`No active room found for code '${res.queryCode}'.`);
+    }
+  };
+
+  const handlePasswordSubmit = () => {
+    if (!privatePasswordTargetCode) return;
+    const pwCheck = validateNumericPassword(privatePasswordInput);
+    if (!pwCheck.valid) {
+      setPrivatePasswordError(
+        'errorMessage' in pwCheck ? pwCheck.errorMessage : 'Invalid password.'
+      );
+      return;
+    }
+
+    const res = onSubmitPrivatePassword(privatePasswordTargetCode, privatePasswordInput);
+    if (res.kind === 'error') {
+      setPrivatePasswordError(res.message);
+      return;
+    }
+
+    const targetCode = privatePasswordTargetCode;
+    setPrivatePasswordTargetCode(null);
+    setPrivatePasswordInput('');
+    setPrivatePasswordError(null);
+    setPendingApprovalModalCode(targetCode);
+  };
+
   const currentCategoryObj = categories.find((c) => c.id === selectedCategory) || categories[3];
+
+  const renderPartyCard = (party: WatchPartyData, keyPrefix: string) => (
+    <div
+      key={`${keyPrefix}-${party.id}`}
+      onClick={() => setConfirmJoinParty(party)}
+      className={`relative w-full h-[148px] rounded-2xl overflow-hidden border transition shadow-xs hover:border-[#6C5CE7]/50 cursor-pointer ${
+        themeMode === 'light'
+          ? 'border-slate-200/80 bg-slate-900'
+          : 'border-[#242438] bg-[#161626]'
+      }`}
+    >
+      <img
+        src={party.thumbnailUrl}
+        alt={party.videoTitle}
+        referrerPolicy="no-referrer"
+        className="absolute inset-0 w-full h-full object-cover object-center transform hover:scale-105 transition-transform duration-300"
+      />
+      <div className="absolute inset-0 bg-gradient-to-t from-black/55 via-transparent to-black/40 pointer-events-none" />
+
+      <div className="absolute inset-0 p-2.5 flex flex-col justify-between pointer-events-none">
+        {/* TOP ROW */}
+        <div className="flex items-center justify-between gap-2">
+          <div className="max-w-[70%] px-2.5 py-0.5 rounded-md bg-black/30 backdrop-blur-xs text-white text-[11px] font-medium truncate pointer-events-auto border border-white/10 drop-shadow-sm">
+            {party.videoTitle}
+          </div>
+
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              setSelectedPartyViewers(party);
+            }}
+            className="flex items-center space-x-1 text-[11px] font-semibold px-2 py-0.5 rounded-md bg-black/30 backdrop-blur-xs text-white border border-white/10 drop-shadow-sm pointer-events-auto hover:bg-black/45 transition cursor-pointer"
+            title="View active room members"
+          >
+            <Users className="w-3 h-3 text-slate-200" />
+            <span>{party.currentViewers}</span>
+          </button>
+        </div>
+
+        {/* BOTTOM ROW */}
+        <div className="flex items-end justify-between gap-2">
+          <div className="min-w-0 flex-1 space-y-1.5 pointer-events-auto">
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onNavigateToProfile();
+              }}
+              className="relative shrink-0 group focus:outline-none cursor-pointer block"
+              title={`View ${party.hostName}'s profile`}
+            >
+              {party.hostAvatar ? (
+                <img
+                  src={party.hostAvatar}
+                  alt={party.hostName}
+                  referrerPolicy="no-referrer"
+                  className="w-[44px] h-[44px] rounded-full object-cover border-1.5 border-white/80 shadow-md group-hover:scale-105 transition-transform duration-200"
+                />
+              ) : (
+                <div className="w-[44px] h-[44px] rounded-full bg-[#6C5CE7]/60 border-1.5 border-white/80 flex items-center justify-center shadow-md">
+                  <span className="text-[17px] font-bold text-white">
+                    {party.hostName.charAt(0).toUpperCase()}
+                  </span>
+                </div>
+              )}
+            </button>
+
+            <div className="flex items-center space-x-1.5">
+              <span
+                className="inline-flex items-center justify-center p-1.5 rounded-lg bg-black/40 backdrop-blur-xs text-slate-100 border border-white/15"
+                title={party.privacy}
+              >
+                {party.privacy === 'Public' ? (
+                  <Globe className="w-[18px] h-[18px] opacity-90" />
+                ) : (
+                  <Lock className="w-[18px] h-[18px] opacity-90" />
+                )}
+              </span>
+
+              <PlatformLogoBadge source={party.source} />
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              navigator.clipboard?.writeText(party.roomCode);
+              onShowToast(`Room code copied: ${party.roomCode}`);
+            }}
+            title="Tap to copy room code"
+            className="pointer-events-auto inline-flex items-center space-x-1 px-2.5 py-1 rounded-lg bg-black/35 hover:bg-black/55 backdrop-blur-xs border border-white/20 text-white text-[10.5px] font-mono font-semibold drop-shadow-sm transition active:scale-95 cursor-pointer shrink-0"
+          >
+            <Copy className="w-3 h-3 text-slate-200" />
+            <span>{party.roomCode}</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  );
 
   return (
     <div
@@ -703,24 +816,18 @@ export const HomeScreenPreview: React.FC<HomeScreenPreviewProps> = ({
         themeMode === 'light' ? 'wachy-gradient-bg-light text-slate-900' : 'bg-[#0E0E12] text-white'
       }`}
     >
-      {/* Moving Ambient Atmospheric Background */}
+      {/* Ambient Background */}
       <div className="absolute inset-0 pointer-events-none overflow-hidden z-0">
         {themeMode === 'light' ? (
           <>
-            {/* Light Mode Soft Lavender Glow */}
             <div className="absolute -top-[15%] -left-[15%] w-[85%] h-[60%] rounded-full bg-[#EFEAFF]/70 blur-3xl" />
-            {/* Light Mode Subtle Pastel Blue */}
             <div className="absolute top-[40%] -right-[15%] w-[80%] h-[55%] rounded-full bg-[#E2EAFF]/55 blur-3xl" />
-            {/* Light Mode Soft Warm Peach */}
             <div className="absolute -bottom-[10%] left-[10%] w-[75%] h-[45%] rounded-full bg-[#FFF0EA]/45 blur-3xl" />
           </>
         ) : (
           <>
-            {/* Dark Mode Subtle Violet Glow */}
             <div className="absolute -top-[15%] -left-[15%] w-[85%] h-[60%] rounded-full bg-[#231A42]/50 blur-3xl" />
-            {/* Dark Mode Deep Sapphire Glow */}
             <div className="absolute top-[40%] -right-[15%] w-[80%] h-[55%] rounded-full bg-[#151B33]/45 blur-3xl" />
-            {/* Dark Mode Warm Plum Glow */}
             <div className="absolute -bottom-[10%] left-[10%] w-[75%] h-[45%] rounded-full bg-[#22142E]/35 blur-3xl" />
           </>
         )}
@@ -734,7 +841,6 @@ export const HomeScreenPreview: React.FC<HomeScreenPreviewProps> = ({
             : 'bg-[#12101A]/60 backdrop-blur-md border-white/10 text-white'
         }`}
       >
-        {/* LEFT: Hamburger Drawer Trigger + "WACHY" Bold Brand Wordmark */}
         <div className="flex items-center space-x-2">
           <button
             type="button"
@@ -751,9 +857,7 @@ export const HomeScreenPreview: React.FC<HomeScreenPreviewProps> = ({
           <WachyWordmark size="md" themeMode={themeMode} />
         </div>
 
-        {/* RIGHT: 1. Home Settings (⚙️), 2. Notifications (🔔), 3. User Avatar */}
         <div className="flex items-center space-x-1.5">
-          {/* 1. Home Settings Icon */}
           <button
             type="button"
             onClick={onNavigateToSettings}
@@ -761,12 +865,10 @@ export const HomeScreenPreview: React.FC<HomeScreenPreviewProps> = ({
               themeMode === 'light' ? 'hover:bg-slate-100 text-slate-600' : 'hover:bg-white/10 text-slate-300'
             }`}
             title="Home Settings"
-            aria-label="Home Settings"
           >
             <Settings className="w-4 h-4" />
           </button>
 
-          {/* 2. Global Notifications Bell */}
           <button
             type="button"
             onClick={onNavigateToNotifications}
@@ -774,19 +876,16 @@ export const HomeScreenPreview: React.FC<HomeScreenPreviewProps> = ({
               themeMode === 'light' ? 'hover:bg-slate-100 text-slate-600' : 'hover:bg-white/10 text-slate-300'
             }`}
             title="Notifications"
-            aria-label="Notifications"
           >
             <Bell className="w-4 h-4" />
             <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-[#FF4757] ring-2 ring-white dark:ring-[#151522]" />
           </button>
 
-          {/* 3. User Profile Avatar */}
           <button
             type="button"
             onClick={onNavigateToProfile}
             className="w-8 h-8 rounded-full border-2 border-[#6C5CE7] bg-[#6C5CE7]/15 flex items-center justify-center ml-0.5 active:scale-95 transition cursor-pointer overflow-hidden"
             title="My Profile"
-            aria-label="My Profile"
           >
             <User className="w-4 h-4 text-[#6C5CE7]" />
           </button>
@@ -808,9 +907,8 @@ export const HomeScreenPreview: React.FC<HomeScreenPreviewProps> = ({
         }}
         className="flex-1 overflow-y-auto custom-scrollbar px-4 pt-2.5 pb-28 space-y-3.5"
       >
-        {/* Search Bar + Dedicated History Button Row */}
+        {/* Search Bar + History Button */}
         <div className="flex items-center space-x-2">
-          {/* Search Bar */}
           <div
             className={`flex-1 flex items-center px-3.5 h-11 rounded-[24px] transition-all ${
               themeMode === 'light'
@@ -830,14 +928,13 @@ export const HomeScreenPreview: React.FC<HomeScreenPreviewProps> = ({
               <button
                 type="button"
                 onClick={() => handleSearchChange('')}
-                className="text-slate-400 hover:text-white p-0.5"
+                className="text-slate-400 hover:text-white p-0.5 cursor-pointer"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
             )}
           </div>
 
-          {/* Dedicated History Button beside Search */}
           <button
             type="button"
             onClick={handleHistoryClick}
@@ -853,7 +950,7 @@ export const HomeScreenPreview: React.FC<HomeScreenPreviewProps> = ({
           </button>
         </div>
 
-        {/* Category Filters: Strictly Invited | Friends | Trending | All (Sticky on scroll) */}
+        {/* Sticky Category Filters */}
         <div
           ref={stickyTabsRef}
           className={`sticky top-0 z-20 -mx-4 px-4 py-1.5 flex items-center space-x-2 overflow-x-auto no-scrollbar backdrop-blur-md transition-colors ${
@@ -881,361 +978,235 @@ export const HomeScreenPreview: React.FC<HomeScreenPreviewProps> = ({
           })}
         </div>
 
-        {/* Watch Parties Feed (Sectioned by category when browsing, filtered when searching/empty-category) */}
+        {/* Feed */}
         {!hasTrimmedSearch && !emptyCategoryFilter ? (
-          feedSections.length === 0 ? (
-            <div
-              className={`rounded-2xl p-8 text-center border ${
-                themeMode === 'light' ? 'bg-white border-slate-200' : 'bg-[#151524] border-[#222238]'
-              }`}
-            >
-              <Users className="w-10 h-10 mx-auto text-slate-400 mb-2 opacity-50" />
-              <p className="text-xs font-bold text-slate-700 dark:text-slate-300">
-                No live parties in this category
-              </p>
-              <p className="text-[11px] text-slate-400 mt-1">
-                Be the first to host a party and invite your friends!
-              </p>
-              <button
-                type="button"
-                onClick={() => setIsCreatePartyModalOpen(true)}
-                className="mt-4 px-4 py-2 rounded-xl bg-[#6C5CE7] hover:bg-[#5849DF] text-white text-xs font-semibold shadow-md shadow-[#6C5CE7]/30 transition active:scale-95 cursor-pointer"
-              >
-                Start Watch Party
-              </button>
-            </div>
-          ) : (
-            <div className="space-y-4">
-              {feedSections.map((section) => (
-                <div
-                  key={section.id}
-                  ref={(el) => {
-                    sectionRefs.current[section.id] = el;
-                  }}
-                  className="space-y-2.5"
-                >
-                  <div className="flex items-center justify-between pt-1">
-                    <div className="flex items-center space-x-2">
-                      <span className="w-2 h-2 rounded-full bg-emerald-500" />
-                      <h3 className="text-xs font-bold tracking-tight text-slate-800 dark:text-slate-100">
-                        {section.title}
-                      </h3>
-                    </div>
-                    <span className="text-[11px] font-medium text-slate-400">
-                      {section.parties.length} Live
-                    </span>
-                  </div>
-
-                  <div className="space-y-2.5">
-                    {section.parties.map((party) => (
-                      <div
-                        key={`${section.id}-${party.id}`}
-                        onClick={() => setConfirmJoinParty(party)}
-                        className={`relative w-full h-[148px] rounded-2xl overflow-hidden border transition shadow-xs hover:border-[#6C5CE7]/50 cursor-pointer ${
-                          themeMode === 'light'
-                            ? 'border-slate-200/80 bg-slate-900'
-                            : 'border-[#242438] bg-[#161626]'
-                        }`}
-                      >
-                        {/* 1. Full-bleed Video Thumbnail (visual background of the ENTIRE card) */}
-                        <img
-                          src={party.thumbnailUrl}
-                          alt={party.videoTitle}
-                          referrerPolicy="no-referrer"
-                          className="absolute inset-0 w-full h-full object-cover object-center transform hover:scale-105 transition-transform duration-300"
-                        />
-
-                        {/* 2. Soft, ultra-subtle Gradient Scrim for gentle legibility without hiding thumbnail */}
-                        <div className="absolute inset-0 bg-gradient-to-t from-black/50 via-transparent to-black/40 pointer-events-none" />
-
-                        {/* 3. Overlaid Content Container */}
-                        <div className="absolute inset-0 p-2.5 flex flex-col justify-between pointer-events-none">
-                          {/* TOP ROW: Video Title (Left) & Current Viewer Count (Right) */}
-                          <div className="flex items-center justify-between gap-2">
-                            {/* Top-Left: Video Title with subtle translucent glass backing */}
-                            <div className="max-w-[70%] px-2.5 py-0.5 rounded-md bg-black/30 backdrop-blur-xs text-white text-[11px] font-medium truncate pointer-events-auto border border-white/10 drop-shadow-sm">
-                              {party.videoTitle}
-                            </div>
-
-                            {/* Top-Right: Current Viewer Count (👥 count only) - Opens Room Viewers List */}
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setSelectedPartyViewers(party);
-                              }}
-                              className="flex items-center space-x-1 text-[11px] font-semibold px-2 py-0.5 rounded-md bg-black/30 backdrop-blur-xs text-white border border-white/10 drop-shadow-sm pointer-events-auto hover:bg-black/45 transition cursor-pointer"
-                              title="View active room members"
-                            >
-                              <Users className="w-3 h-3 text-slate-200" />
-                              <span>{party.currentViewers}</span>
-                            </button>
-                          </div>
-
-                          {/* BOTTOM ROW: Host Info, Privacy, Source, & Room Code */}
-                          <div className="flex items-end justify-between gap-2">
-                            {/* Bottom-Left: Host Avatar, Privacy & Generic Source */}
-                            <div className="min-w-0 flex-1 space-y-1.5 pointer-events-auto">
-                              {/* Host Profile Picture (Interactive Touch Target -> Navigates to Host Profile) */}
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  onNavigateToProfile();
-                                }}
-                                className="relative shrink-0 group focus:outline-none cursor-pointer block"
-                                title={`View ${party.hostName}'s profile`}
-                                aria-label={`View ${party.hostName}'s profile`}
-                              >
-                                {party.hostAvatar ? (
-                                  <img
-                                    src={party.hostAvatar}
-                                    alt={party.hostName}
-                                    referrerPolicy="no-referrer"
-                                    className="w-[44px] h-[44px] rounded-full object-cover border-1.5 border-white/80 shadow-md group-hover:scale-105 group-active:scale-95 transition-transform duration-200"
-                                  />
-                                ) : (
-                                  <div className="w-[44px] h-[44px] rounded-full bg-[#6C5CE7]/60 border-1.5 border-white/80 flex items-center justify-center shadow-md group-hover:scale-105 group-active:scale-95 transition-transform duration-200">
-                                    <span className="text-[17px] font-bold text-white">
-                                      {party.hostName.charAt(0).toUpperCase()}
-                                    </span>
-                                  </div>
-                                )}
-                              </button>
-
-                              {/* Chips: Privacy & Source */}
-                              <div className="flex items-center space-x-1.5">
-                                {/* Privacy Chip (Icon-Only Badge) */}
-                                <span className="inline-flex items-center justify-center p-1.5 rounded-lg bg-black/40 backdrop-blur-xs text-slate-100 border border-white/15 drop-shadow-xs" title={party.privacy}>
-                                  {party.privacy === 'Public' && <Globe className="w-[19px] h-[19px] opacity-90" />}
-                                  {party.privacy === 'Friends Only' && <Users className="w-[19px] h-[19px] opacity-90" />}
-                                  {party.privacy === 'Private' && <Lock className="w-[19px] h-[19px] opacity-90" />}
-                                </span>
-
-                                {/* Official Colored Platform Logo Badge (Icon-Only) */}
-                                <PlatformLogoBadge source={party.source} />
-                              </div>
-                            </div>
-
-                            {/* Bottom-Right: Room Code (Copy on Tap instead of Join Button) */}
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                navigator.clipboard?.writeText(`WACHY-${party.roomCode}`);
-                                onShowToast(`Room code copied: WACHY-${party.roomCode}`);
-                              }}
-                              title="Tap to copy room code"
-                              className="pointer-events-auto inline-flex items-center space-x-1 px-2.5 py-1 rounded-lg bg-black/35 hover:bg-black/55 backdrop-blur-xs border border-white/20 text-white text-[10.5px] font-mono font-semibold drop-shadow-sm transition active:scale-95 cursor-pointer shrink-0"
-                            >
-                              <Copy className="w-3 h-3 text-slate-200" />
-                              <span>WACHY-{party.roomCode}</span>
-                            </button>
-                          </div>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              ))}
-            </div>
-          )
-        ) : (
           <>
-            {/* Dynamic Category Section Heading (Search or Empty Category) */}
-            <div className="flex items-center justify-between pt-1">
-              <div className="flex items-center space-x-2">
-                <span className="w-2 h-2 rounded-full bg-emerald-500" />
-                <h3 className="text-xs font-bold tracking-tight text-slate-800 dark:text-slate-100">
-                  {hasTrimmedSearch ? 'Search Results' : (currentCategoryObj.id === 'All' ? 'All Watch Parties' : currentCategoryObj.label)}
-                </h3>
-              </div>
-              <span className="text-[11px] font-medium text-slate-400">
-                {emptyCategoryFilter ? 0 : filteredParties.length} Live
-              </span>
-            </div>
-
-            {emptyCategoryFilter || filteredParties.length === 0 ? (
-              <div
-                className={`rounded-2xl p-8 text-center border ${
-                  themeMode === 'light' ? 'bg-white border-slate-200' : 'bg-[#151524] border-[#222238]'
-                }`}
-              >
-                {hasTrimmedSearch ? (
-                  <Search className="w-10 h-10 mx-auto text-slate-400 mb-2 opacity-50" />
-                ) : (
-                  <Users className="w-10 h-10 mx-auto text-slate-400 mb-2 opacity-50" />
-                )}
-                <p className="text-xs font-bold text-slate-700 dark:text-slate-300">
-                  {hasTrimmedSearch ? `No rooms or users found matching '${searchQuery}'` : 'No live parties in this category'}
-                </p>
-                <p className="text-[11px] text-slate-400 mt-1">
-                  {hasTrimmedSearch
-                    ? 'Try searching for a different @username, room title, or party code.'
-                    : 'Be the first to host a party and invite your friends!'}
-                </p>
-                {hasTrimmedSearch ? (
-                  <button
-                    type="button"
-                    onClick={() => handleSearchChange('')}
-                    className="mt-4 px-4 py-2 rounded-xl bg-[#6C5CE7] hover:bg-[#5849DF] text-white text-xs font-semibold shadow-md shadow-[#6C5CE7]/30 transition active:scale-95 cursor-pointer"
-                  >
-                    Clear search
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => setIsCreatePartyModalOpen(true)}
-                    className="mt-4 px-4 py-2 rounded-xl bg-[#6C5CE7] hover:bg-[#5849DF] text-white text-xs font-semibold shadow-md shadow-[#6C5CE7]/30 transition active:scale-95 cursor-pointer"
-                  >
-                    Start Watch Party
-                  </button>
-                )}
-              </div>
-            ) : (
-              <div className="space-y-2.5">
-                {filteredParties.map((party) => (
+            {/* Pending Private Join Requests Banner */}
+            {userPendingRequests.length > 0 && (
+              <div className="space-y-1.5">
+                {userPendingRequests.map((req) => (
                   <div
-                    key={party.id}
-                    onClick={() => setConfirmJoinParty(party)}
-                    className={`relative w-full h-[148px] rounded-2xl overflow-hidden border transition shadow-xs hover:border-[#6C5CE7]/50 cursor-pointer ${
+                    key={req.id}
+                    className={`p-3 rounded-xl border flex items-center space-x-2.5 ${
                       themeMode === 'light'
-                        ? 'border-slate-200/80 bg-slate-900'
-                        : 'border-[#242438] bg-[#161626]'
+                        ? 'bg-[#6C5CE7]/10 border-[#6C5CE7]/30 text-slate-900'
+                        : 'bg-[#6C5CE7]/15 border-[#6C5CE7]/35 text-white'
                     }`}
                   >
-                    {/* 1. Full-bleed Video Thumbnail (visual background of the ENTIRE card) */}
-                    <img
-                      src={party.thumbnailUrl}
-                      alt={party.videoTitle}
-                      referrerPolicy="no-referrer"
-                      className="absolute inset-0 w-full h-full object-cover object-center transform hover:scale-105 transition-transform duration-300"
-                    />
-
-                    {/* 2. Soft, ultra-subtle Gradient Scrim for gentle legibility without hiding thumbnail */}
-                    <div className="absolute inset-0 bg-gradient-to-t from-black/50 via-transparent to-black/40 pointer-events-none" />
-
-                    {/* 3. Overlaid Content Container */}
-                    <div className="absolute inset-0 p-2.5 flex flex-col justify-between pointer-events-none">
-                      {/* TOP ROW: Video Title (Left) & Current Viewer Count (Right) */}
-                      <div className="flex items-center justify-between gap-2">
-                        {/* Top-Left: Video Title with subtle translucent glass backing */}
-                        <div className="max-w-[70%] px-2.5 py-0.5 rounded-md bg-black/30 backdrop-blur-xs text-white text-[11px] font-medium truncate pointer-events-auto border border-white/10 drop-shadow-sm">
-                          {party.videoTitle}
-                        </div>
-
-                        {/* Top-Right: Current Viewer Count (👥 count only) - Opens Room Viewers List */}
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setSelectedPartyViewers(party);
-                          }}
-                          className="flex items-center space-x-1 text-[11px] font-semibold px-2 py-0.5 rounded-md bg-black/30 backdrop-blur-xs text-white border border-white/10 drop-shadow-sm pointer-events-auto hover:bg-black/45 transition cursor-pointer"
-                          title="View active room members"
-                        >
-                          <Users className="w-3 h-3 text-slate-200" />
-                          <span>{party.currentViewers}</span>
-                        </button>
+                    <Hourglass className="w-4 h-4 text-[#6C5CE7] shrink-0" />
+                    <div className="min-w-0 flex-1">
+                      <div className="text-xs font-bold">
+                        Pending Approval • Room {req.roomCode}
                       </div>
-
-                      {/* BOTTOM ROW: Host Info, Privacy, Source, & Room Code */}
-                      <div className="flex items-end justify-between gap-2">
-                        {/* Bottom-Left: Host Avatar, Privacy & Generic Source */}
-                        <div className="min-w-0 flex-1 space-y-1.5 pointer-events-auto">
-                          {/* Host Profile Picture (Interactive Touch Target -> Navigates to Host Profile) */}
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              onNavigateToProfile();
-                            }}
-                            className="relative shrink-0 group focus:outline-none cursor-pointer block"
-                            title={`View ${party.hostName}'s profile`}
-                            aria-label={`View ${party.hostName}'s profile`}
-                          >
-                            {party.hostAvatar ? (
-                              <img
-                                src={party.hostAvatar}
-                                alt={party.hostName}
-                                referrerPolicy="no-referrer"
-                                className="w-[44px] h-[44px] rounded-full object-cover border-1.5 border-white/80 shadow-md group-hover:scale-105 group-active:scale-95 transition-transform duration-200"
-                              />
-                            ) : (
-                              <div className="w-[44px] h-[44px] rounded-full bg-[#6C5CE7]/60 border-1.5 border-white/80 flex items-center justify-center shadow-md group-hover:scale-105 group-active:scale-95 transition-transform duration-200">
-                                <span className="text-[17px] font-bold text-white">
-                                  {party.hostName.charAt(0).toUpperCase()}
-                                </span>
-                              </div>
-                            )}
-                          </button>
-
-                          {/* Chips: Privacy & Source */}
-                          <div className="flex items-center space-x-1.5">
-                            {/* Privacy Chip (Icon-Only Badge) */}
-                            <span className="inline-flex items-center justify-center p-1.5 rounded-lg bg-black/40 backdrop-blur-xs text-slate-100 border border-white/15 drop-shadow-xs" title={party.privacy}>
-                              {party.privacy === 'Public' && <Globe className="w-[19px] h-[19px] opacity-90" />}
-                              {party.privacy === 'Friends Only' && <Users className="w-[19px] h-[19px] opacity-90" />}
-                              {party.privacy === 'Private' && <Lock className="w-[19px] h-[19px] opacity-90" />}
-                            </span>
-
-                            {/* Official Colored Platform Logo Badge (Icon-Only) */}
-                            <PlatformLogoBadge source={party.source} />
-                          </div>
-                        </div>
-
-                        {/* Bottom-Right: Room Code (Copy on Tap instead of Join Button) */}
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            navigator.clipboard?.writeText(`WACHY-${party.roomCode}`);
-                            onShowToast(`Room code copied: WACHY-${party.roomCode}`);
-                          }}
-                          title="Tap to copy room code"
-                          className="pointer-events-auto inline-flex items-center space-x-1 px-2.5 py-1 rounded-lg bg-black/35 hover:bg-black/55 backdrop-blur-xs border border-white/20 text-white text-[10.5px] font-mono font-semibold drop-shadow-sm transition active:scale-95 cursor-pointer shrink-0"
-                        >
-                          <Copy className="w-3 h-3 text-slate-200" />
-                          <span>WACHY-{party.roomCode}</span>
-                        </button>
+                      <div className="text-[10.5px] text-slate-400">
+                        Waiting for owner or authorized admin approval
                       </div>
                     </div>
                   </div>
                 ))}
               </div>
             )}
+
+            {feedSections.length === 0 ? (
+              <div
+                className={`rounded-2xl p-8 text-center border ${
+                  themeMode === 'light' ? 'bg-white border-slate-200' : 'bg-[#151524] border-[#222238]'
+                }`}
+              >
+                <Users className="w-10 h-10 mx-auto text-slate-400 mb-2 opacity-50" />
+                <p className="text-xs font-bold text-slate-700 dark:text-slate-300">
+                  No live parties in this category
+                </p>
+                <p className="text-[11px] text-slate-400 mt-1">
+                  Be the first to host a party and invite your friends!
+                </p>
+                <button
+                  type="button"
+                  onClick={onNavigateToCreateRoom}
+                  className="mt-4 px-4 py-2 rounded-xl bg-[#6C5CE7] hover:bg-[#5849DF] text-white text-xs font-semibold shadow-md shadow-[#6C5CE7]/30 transition active:scale-95 cursor-pointer"
+                >
+                  Create Room
+                </button>
+              </div>
+            ) : (
+              <div className="space-y-4">
+                {feedSections.map((section) => (
+                  <div
+                    key={section.id}
+                    ref={(el) => {
+                      sectionRefs.current[section.id] = el;
+                    }}
+                    className="space-y-2.5"
+                  >
+                    <div className="flex items-center justify-between pt-1">
+                      <div className="flex items-center space-x-2">
+                        <span className="w-2 h-2 rounded-full bg-emerald-500" />
+                        <h3 className="text-xs font-bold tracking-tight text-slate-800 dark:text-slate-100">
+                          {section.title}
+                        </h3>
+                      </div>
+                      <span className="text-[11px] font-medium text-slate-400">
+                        {section.parties.length} Live
+                      </span>
+                    </div>
+
+                    <div className="space-y-2.5">
+                      {section.parties.map((party) => renderPartyCard(party, section.id))}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </>
+        ) : (
+          <>
+            {/* Protected Private Room Code Match (hides private room details before approval) */}
+            {hasTrimmedSearch && searchCodeLookup?.kind === 'requires_password' && (
+              <div
+                className={`p-3.5 rounded-2xl border flex items-center justify-between ${
+                  themeMode === 'light'
+                    ? 'bg-white border-[#6C5CE7]/40 text-slate-900'
+                    : 'bg-[#17172A] border-[#6C5CE7]/40 text-white'
+                }`}
+              >
+                <div className="flex items-center space-x-3">
+                  <div className="w-9 h-9 rounded-full bg-[#6C5CE7]/15 text-[#6C5CE7] flex items-center justify-center">
+                    <Lock className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <div className="text-xs font-bold">
+                      Private Room • {searchCodeLookup.roomCode}
+                    </div>
+                    <div className="text-[10.5px] text-slate-400">
+                      Password & owner approval required
+                    </div>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => openPasswordPromptForCode(searchCodeLookup.roomCode)}
+                  className="px-3 py-1.5 rounded-xl bg-[#6C5CE7] text-white text-xs font-bold cursor-pointer"
+                >
+                  Unlock
+                </button>
+              </div>
+            )}
+
+            {hasTrimmedSearch && searchCodeLookup?.kind === 'already_pending' && (
+              <div
+                className={`p-3 rounded-xl border flex items-center space-x-2.5 ${
+                  themeMode === 'light'
+                    ? 'bg-[#6C5CE7]/10 border-[#6C5CE7]/30'
+                    : 'bg-[#6C5CE7]/15 border-[#6C5CE7]/35'
+                }`}
+              >
+                <Hourglass className="w-4 h-4 text-[#6C5CE7]" />
+                <div className="text-xs font-semibold">
+                  Pending Approval • Room {searchCodeLookup.roomCode}
+                </div>
+              </div>
+            )}
+
+            {hasTrimmedSearch && searchCodeLookup?.kind === 'unavailable' && (
+              <p className="text-xs text-slate-400 px-1">{searchCodeLookup.reason}</p>
+            )}
+
+            {(emptyCategoryFilter || filteredParties.length === 0) ? (
+              !(
+                hasTrimmedSearch &&
+                (searchCodeLookup?.kind === 'requires_password' ||
+                  searchCodeLookup?.kind === 'already_pending' ||
+                  searchCodeLookup?.kind === 'unavailable')
+              ) && (
+                <div
+                  className={`rounded-2xl p-8 text-center border ${
+                    themeMode === 'light' ? 'bg-white border-slate-200' : 'bg-[#151524] border-[#222238]'
+                  }`}
+                >
+                  {hasTrimmedSearch ? (
+                    <Search className="w-10 h-10 mx-auto text-slate-400 mb-2 opacity-50" />
+                  ) : (
+                    <Users className="w-10 h-10 mx-auto text-slate-400 mb-2 opacity-50" />
+                  )}
+                  <p className="text-xs font-bold text-slate-700 dark:text-slate-300">
+                    {hasTrimmedSearch
+                      ? `No rooms or users found matching '${searchQuery}'`
+                      : 'No live parties in this category'}
+                  </p>
+                  <p className="text-[11px] text-slate-400 mt-1">
+                    {hasTrimmedSearch
+                      ? 'Try searching for a different @username, room title, or party code.'
+                      : 'Be the first to host a party and invite your friends!'}
+                  </p>
+                  {hasTrimmedSearch ? (
+                    <button
+                      type="button"
+                      onClick={() => handleSearchChange('')}
+                      className="mt-4 px-4 py-2 rounded-xl bg-[#6C5CE7] hover:bg-[#5849DF] text-white text-xs font-semibold cursor-pointer"
+                    >
+                      Clear search
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={onNavigateToCreateRoom}
+                      className="mt-4 px-4 py-2 rounded-xl bg-[#6C5CE7] hover:bg-[#5849DF] text-white text-xs font-semibold cursor-pointer"
+                    >
+                      Create Room
+                    </button>
+                  )}
+                </div>
+              )
+            ) : (
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between pt-1">
+                  <div className="flex items-center space-x-2">
+                    <span className="w-2 h-2 rounded-full bg-emerald-500" />
+                    <h3 className="text-xs font-bold tracking-tight text-slate-800 dark:text-slate-100">
+                      {hasTrimmedSearch
+                        ? 'Search Results'
+                        : currentCategoryObj.id === 'All'
+                        ? 'All Watch Parties'
+                        : currentCategoryObj.label}
+                    </h3>
+                  </div>
+                  <span className="text-[11px] font-medium text-slate-400">
+                    {filteredParties.length} Live
+                  </span>
+                </div>
+                {filteredParties.map((party) => renderPartyCard(party, 'filtered'))}
+              </div>
+            )}
           </>
         )}
       </div>
 
-      {/* Floating Double-Tap Back Exit Confirmation Pill Badge */}
+      {/* Double-Tap Exit Badge */}
       {showExitToast && (
-        <div className="absolute bottom-24 left-1/2 -translate-x-1/2 z-50 pointer-events-none transition-all duration-300 animate-in fade-in slide-in-from-bottom-2">
-          <div className={`px-4 py-2 rounded-full shadow-2xl flex items-center space-x-2 border text-xs font-semibold select-none ${
-            themeMode === 'light'
-              ? 'bg-slate-900/95 text-white border-slate-700/80 shadow-black/30'
-              : 'bg-[#181824]/95 text-white border-white/15 shadow-black/50'
-          }`}>
+        <div className="absolute bottom-24 left-1/2 -translate-x-1/2 z-50 pointer-events-none">
+          <div className="px-4 py-2 rounded-full shadow-2xl flex items-center space-x-2 border text-xs font-semibold bg-[#181824]/95 text-white border-white/15">
             <span className="w-2 h-2 rounded-full bg-[#6C5CE7] animate-pulse" />
             <span>Press back again to exit</span>
           </div>
         </div>
       )}
 
-      {/* 3. FLOATING TRANSLUCENT GLASS BOTTOM NAVIGATION BAR */}
+      {/* 3. BOTTOM NAVIGATION */}
       <WachyBottomNav
         currentRoute="home"
         themeMode={themeMode}
         onNavigate={handleBottomNavNavigate}
-        onCreateParty={() => setIsCreatePartyModalOpen(true)}
+        onCreateParty={onNavigateToCreateRoom}
       />
 
-      {/* 4. SLIDING DRAWER / HAMBURGER MENU */}
+      {/* 4. SLIDING HAMBURGER DRAWER */}
       {isDrawerOpen && (
         <div className="absolute inset-0 bg-black/70 backdrop-blur-xs z-50 flex">
           <div
-            className={`w-64 h-full p-4 flex flex-col justify-between border-r shadow-2xl animate-in slide-in-from-left duration-200 ${
-              themeMode === 'light' ? 'bg-white border-slate-200 text-slate-900' : 'bg-[#131324] border-[#222238] text-white'
+            className={`w-64 h-full p-4 flex flex-col justify-between border-r shadow-2xl ${
+              themeMode === 'light'
+                ? 'bg-white border-slate-200 text-slate-900'
+                : 'bg-[#131324] border-[#222238] text-white'
             }`}
           >
             <div>
@@ -1244,14 +1215,27 @@ export const HomeScreenPreview: React.FC<HomeScreenPreviewProps> = ({
                 <button
                   type="button"
                   onClick={() => setIsDrawerOpen(false)}
-                  className="w-7 h-7 rounded-full flex items-center justify-center text-slate-400 hover:text-white"
+                  className="w-7 h-7 rounded-full flex items-center justify-center text-slate-400 hover:text-white cursor-pointer"
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
 
-              {/* Navigation Items */}
               <div className="space-y-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsDrawerOpen(false);
+                    setIsCodeLookupOpen(true);
+                    setCodeLookupInput('');
+                    setCodeLookupError(null);
+                  }}
+                  className="w-full p-2.5 rounded-xl text-left hover:bg-[#6C5CE7]/10 flex items-center space-x-2.5 text-xs font-semibold cursor-pointer"
+                >
+                  <KeyRound className="w-4 h-4 text-[#6C5CE7]" />
+                  <span>Enter Room Code</span>
+                </button>
+
                 <button
                   type="button"
                   onClick={() => {
@@ -1321,93 +1305,23 @@ export const HomeScreenPreview: React.FC<HomeScreenPreviewProps> = ({
         </div>
       )}
 
-      {/* 5. CREATE PARTY MODAL */}
-      {isCreatePartyModalOpen && (
-        <div className="absolute inset-0 bg-black/75 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-          <div
-            className={`w-full max-w-xs rounded-3xl p-5 border shadow-2xl ${
-              themeMode === 'light' ? 'bg-white border-slate-200 text-slate-900' : 'bg-[#151528] border-[#2A2A44] text-white'
-            }`}
-          >
-            <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-white/10 mb-3">
-              <h4 className="text-sm font-bold">Create Watch Party</h4>
-              <button
-                type="button"
-                onClick={() => setIsCreatePartyModalOpen(false)}
-                className="text-slate-400 hover:text-white"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="space-y-3">
-              <div>
-                <label className="text-[11px] font-semibold text-slate-400 mb-1 block">Party Title / Movie</label>
-                <input
-                  type="text"
-                  value={newPartyTitle}
-                  onChange={(e) => setNewPartyTitle(e.target.value)}
-                  placeholder="e.g. Interstellar Watch Party"
-                  className={`w-full h-10 px-3 rounded-xl border text-xs font-medium outline-none ${
-                    themeMode === 'light'
-                      ? 'bg-slate-50 border-slate-200 text-slate-900'
-                      : 'bg-[#1E1E34] border-[#2E2E4E] text-white'
-                  }`}
-                />
-              </div>
-
-              <div className="flex items-center justify-between p-2.5 rounded-xl bg-black/5 dark:bg-white/5">
-                <div>
-                  <div className="text-xs font-semibold">Friends Only</div>
-                  <div className="text-[10px] text-slate-400">Only invited friends can enter</div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setIsFriendsOnlyParty(!isFriendsOnlyParty)}
-                  className={`w-9 h-5 rounded-full transition-colors relative cursor-pointer ${
-                    isFriendsOnlyParty ? 'bg-[#6C5CE7]' : 'bg-slate-600'
-                  }`}
-                >
-                  <span
-                    className={`w-3.5 h-3.5 rounded-full bg-white absolute top-0.75 transition-transform ${
-                      isFriendsOnlyParty ? 'right-0.75' : 'left-0.75'
-                    }`}
-                  />
-                </button>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setIsCreatePartyModalOpen(false);
-                  onShowToast(`Created party "${newPartyTitle || 'My Watch Party'}"!`);
-                }}
-                className="w-full h-10 rounded-xl bg-[#6C5CE7] hover:bg-[#5849DF] text-white text-xs font-bold shadow-md shadow-[#6C5CE7]/30 transition active:scale-95 cursor-pointer"
-              >
-                Start Watch Party
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* 6. PREMIUM PREVIEW MODAL */}
+      {/* PREMIUM MODAL */}
       {isPremiumModalOpen && (
         <div className="absolute inset-0 bg-black/75 backdrop-blur-xs z-50 flex items-center justify-center p-4">
           <div
             className={`w-full max-w-xs rounded-3xl p-5 border shadow-2xl text-center ${
-              themeMode === 'light' ? 'bg-white border-slate-200 text-slate-900' : 'bg-[#151528] border-[#2A2A44] text-white'
+              themeMode === 'light'
+                ? 'bg-white border-slate-200 text-slate-900'
+                : 'bg-[#151528] border-[#2A2A44] text-white'
             }`}
           >
-            <div className="w-12 h-12 rounded-2xl bg-[#6C5CE7]/20 mx-auto mb-3 flex items-center justify-center text-[#6C5CE7] shadow-md">
+            <div className="w-12 h-12 rounded-2xl bg-[#6C5CE7]/20 mx-auto mb-3 flex items-center justify-center text-[#6C5CE7]">
               <Crown className="w-6 h-6" />
             </div>
-
             <h4 className="text-base font-bold mb-1">Wachy Premium</h4>
             <p className="text-xs text-slate-400 mb-4">
               Enjoy an ad-free watch party experience with high-fidelity audio sync and custom party badges.
             </p>
-
             <div className="space-y-2 mb-5 text-left text-xs">
               <div className="flex items-center space-x-2 text-slate-300">
                 <CheckCircle className="w-4 h-4 text-[#6C5CE7]" />
@@ -1417,142 +1331,72 @@ export const HomeScreenPreview: React.FC<HomeScreenPreviewProps> = ({
                 <CheckCircle className="w-4 h-4 text-[#6C5CE7]" />
                 <span>Priority Sub-second Room Sync</span>
               </div>
-              <div className="flex items-center space-x-2 text-slate-300">
-                <CheckCircle className="w-4 h-4 text-[#6C5CE7]" />
-                <span>Zero Interruptions & Exclusive Badges</span>
-              </div>
             </div>
-
             <button
               type="button"
               onClick={() => {
                 setIsPremiumModalOpen(false);
                 onShowToast('Premium subscriptions will be available in future release!');
               }}
-              className="w-full h-11 rounded-xl bg-[#6C5CE7] hover:bg-[#5849DF] text-white text-xs font-bold shadow-lg shadow-[#6C5CE7]/20 transition active:scale-95 cursor-pointer"
+              className="w-full h-11 rounded-xl bg-[#6C5CE7] text-white text-xs font-bold cursor-pointer"
             >
               Get Premium (Preview)
             </button>
             <button
               type="button"
               onClick={() => setIsPremiumModalOpen(false)}
-              className="w-full mt-2 h-9 text-xs text-slate-400 hover:text-white cursor-pointer"
+              className="w-full mt-2 h-9 text-xs text-slate-400 cursor-pointer"
             >
               Maybe Later
             </button>
           </div>
         </div>
       )}
-      {/* ACTIVE WATCH PARTY ROOM BAR */}
-      {activeRoomParty && (
-        <div className="fixed bottom-20 inset-x-4 z-40 max-w-md mx-auto bg-slate-900/95 dark:bg-[#1A1A2E]/95 backdrop-blur-md border border-purple-500/30 rounded-2xl p-3 shadow-2xl flex items-center justify-between text-white animate-in slide-in-from-bottom-4">
-          <div className="flex items-center space-x-3 overflow-hidden">
-            <div className="relative shrink-0">
-              {activeRoomParty.hostAvatar ? (
-                <img
-                  src={activeRoomParty.hostAvatar}
-                  alt={activeRoomParty.hostName}
-                  referrerPolicy="no-referrer"
-                  className="w-10 h-10 rounded-full object-cover border border-purple-400/40"
-                />
-              ) : (
-                <div className="w-10 h-10 rounded-full bg-purple-600 flex items-center justify-center font-bold text-xs text-white">
-                  {activeRoomParty.hostName.charAt(0)}
-                </div>
-              )}
-              <div className={`absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-slate-900 ${isMicMuted ? 'bg-rose-500' : 'bg-emerald-500'}`} />
-            </div>
-            <div className="min-w-0">
-              <div className="flex items-center space-x-1.5">
-                <span className="text-xs font-semibold truncate text-slate-100">{activeRoomParty.title}</span>
-                <span className={`text-[10px] px-1.5 py-0.5 rounded font-mono font-medium ${
-                  isMicMuted ? 'bg-rose-500/20 text-rose-300' : 'bg-emerald-500/20 text-emerald-300'
-                }`}>
-                  {isMicMuted ? 'Mic Muted' : 'Voice Active'}
-                </span>
-              </div>
-              <p className="text-[11px] text-slate-400 truncate">Host: {activeRoomParty.hostName}</p>
-            </div>
-          </div>
 
-          <div className="flex items-center space-x-2 shrink-0 ml-2">
-            <button
-              type="button"
-              onClick={handleToggleMic}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center space-x-1.5 cursor-pointer ${
-                isMicMuted
-                  ? 'bg-rose-500/20 text-rose-300 border border-rose-500/30 hover:bg-rose-500/30'
-                  : 'bg-emerald-500 text-slate-950 hover:bg-emerald-400'
-              }`}
-            >
-              {isMicMuted ? (
-                <>
-                  <MicOff className="w-3.5 h-3.5 text-rose-400" />
-                  <span>Unmute Mic</span>
-                </>
-              ) : (
-                <>
-                  <Mic className="w-3.5 h-3.5 text-slate-950" />
-                  <span>Mute Mic</span>
-                </>
-              )}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setActiveRoomParty(null);
-                setIsMicMuted(true);
-                onShowToast('Left watch party room.');
-              }}
-              className="p-1.5 rounded-xl bg-slate-800 text-slate-400 hover:text-white hover:bg-slate-700 transition-colors cursor-pointer"
-              title="Leave Room"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* 7. JOIN ROOM CONFIRMATION MODAL */}
+      {/* JOIN ROOM CONFIRMATION MODAL (Handles both regular rooms & Invited Join Room / Decline) */}
       {confirmJoinParty && (
         <div className="absolute inset-0 bg-black/75 backdrop-blur-xs z-50 flex items-center justify-center p-4">
           <div
             className={`w-full max-w-xs rounded-3xl p-5 border shadow-2xl text-center ${
-              themeMode === 'light' ? 'bg-white border-slate-200 text-slate-900' : 'bg-[#151528] border-[#2A2A44] text-white'
+              themeMode === 'light'
+                ? 'bg-white border-slate-200 text-slate-900'
+                : 'bg-[#151528] border-[#2A2A44] text-white'
             }`}
           >
-            <div className="w-12 h-12 rounded-2xl bg-[#6C5CE7]/20 mx-auto mb-3 flex items-center justify-center text-[#6C5CE7] shadow-md">
-              <Tv className="w-6 h-6" />
+            <div className="w-12 h-12 rounded-2xl bg-[#6C5CE7]/20 mx-auto mb-3 flex items-center justify-center text-[#6C5CE7]">
+              {confirmJoinParty.roomType === 'HANGOUT' ? (
+                <Headphones className="w-6 h-6" />
+              ) : (
+                <Tv className="w-6 h-6" />
+              )}
             </div>
 
-            <h4 className="text-base font-bold mb-1">Join Watch Party?</h4>
+            <h4 className="text-base font-bold mb-1">
+              {confirmJoinParty.invitationId
+                ? 'Room Invitation'
+                : confirmJoinParty.roomType === 'HANGOUT'
+                ? 'Join Hangout Room?'
+                : 'Join Watch Party?'}
+            </h4>
             <p className="text-xs text-slate-400 mb-3">
-              Do you want to join <span className="font-semibold text-slate-700 dark:text-slate-200">"{confirmJoinParty.videoTitle}"</span> hosted by {confirmJoinParty.hostName}?
+              {confirmJoinParty.invitationId
+                ? `${confirmJoinParty.hostName} invited you to "${confirmJoinParty.videoTitle}". Enter directly without password.`
+                : `Do you want to join "${confirmJoinParty.videoTitle}" hosted by ${confirmJoinParty.hostName}?`}
             </p>
 
-            {/* Currently Watching Users Preview */}
-            <div className={`p-2.5 rounded-2xl mb-4 text-left border ${
-              themeMode === 'light' ? 'bg-slate-50 border-slate-200/80' : 'bg-white/5 border-white/5'
-            }`}>
-              <div className="flex items-center justify-between text-[11px] mb-2">
-                <span className="font-medium text-slate-500 dark:text-slate-400">Watching Now</span>
-                <span className="font-bold text-[#6C5CE7]">{confirmJoinParty.currentViewers} viewers</span>
-              </div>
-              <div className="flex items-center space-x-2">
-                <div className="flex items-center -space-x-1.5 overflow-hidden">
-                  {confirmJoinParty.participantAvatars.slice(0, 4).map((avatar, idx) => (
-                    <img
-                      key={idx}
-                      src={avatar}
-                      alt="Viewer"
-                      referrerPolicy="no-referrer"
-                      className="inline-block w-5 h-5 rounded-full ring-2 ring-white dark:ring-[#151528] object-cover"
-                    />
-                  ))}
-                </div>
-                <span className="text-[10px] font-medium text-slate-400">
-                  +{Math.max(0, confirmJoinParty.currentViewers - Math.min(4, confirmJoinParty.participantAvatars.length))} in room
+            <div
+              className={`p-2.5 rounded-2xl mb-4 text-left border ${
+                themeMode === 'light'
+                  ? 'bg-slate-50 border-slate-200/80'
+                  : 'bg-white/5 border-white/5'
+              }`}
+            >
+              <div className="flex items-center justify-between text-[11px]">
+                <span className="font-medium text-slate-500 dark:text-slate-400">
+                  In Room ({confirmJoinParty.roomCode})
+                </span>
+                <span className="font-bold text-[#6C5CE7]">
+                  {confirmJoinParty.currentViewers} active
                 </span>
               </div>
             </div>
@@ -1561,35 +1405,50 @@ export const HomeScreenPreview: React.FC<HomeScreenPreviewProps> = ({
               <button
                 type="button"
                 onClick={() => {
-                  const partyToJoin = confirmJoinParty;
+                  const target = confirmJoinParty;
                   setConfirmJoinParty(null);
-                  handleJoinParty(partyToJoin);
+                  onEnterRoom(target.id);
                 }}
-                className="w-full h-11 rounded-xl bg-[#6C5CE7] hover:bg-[#5849DF] text-white text-xs font-bold shadow-lg shadow-[#6C5CE7]/20 transition active:scale-95 cursor-pointer"
+                className="w-full h-11 rounded-xl bg-[#6C5CE7] hover:bg-[#5849DF] text-white text-xs font-bold cursor-pointer"
               >
                 Join Room
               </button>
-              <button
-                type="button"
-                onClick={() => setConfirmJoinParty(null)}
-                className="w-full h-9 text-xs text-slate-400 hover:text-slate-200 cursor-pointer"
-              >
-                Cancel
-              </button>
+              {confirmJoinParty.invitationId ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const invId = confirmJoinParty.invitationId!;
+                    setConfirmJoinParty(null);
+                    onDeclineInvitation(invId);
+                  }}
+                  className="w-full h-9 text-xs font-semibold text-rose-500 cursor-pointer"
+                >
+                  Decline
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setConfirmJoinParty(null)}
+                  className="w-full h-9 text-xs text-slate-400 cursor-pointer"
+                >
+                  Cancel
+                </button>
+              )}
             </div>
           </div>
         </div>
       )}
 
-      {/* 8. ROOM VIEWERS / ACTIVE PARTICIPANTS MODAL */}
+      {/* ROOM VIEWERS MODAL */}
       {selectedPartyViewers && (
-        <div className="absolute inset-0 bg-black/75 backdrop-blur-xs z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in duration-200">
+        <div className="absolute inset-0 bg-black/75 backdrop-blur-xs z-50 flex items-end sm:items-center justify-center p-0 sm:p-4">
           <div
-            className={`w-full max-w-xs rounded-t-3xl sm:rounded-3xl p-5 border shadow-2xl animate-in slide-in-from-bottom-5 duration-200 ${
-              themeMode === 'light' ? 'bg-white border-slate-200 text-slate-900' : 'bg-[#151528] border-[#2A2A44] text-white'
+            className={`w-full max-w-xs rounded-t-3xl sm:rounded-3xl p-5 border shadow-2xl ${
+              themeMode === 'light'
+                ? 'bg-white border-slate-200 text-slate-900'
+                : 'bg-[#151528] border-[#2A2A44] text-white'
             }`}
           >
-            {/* Header */}
             <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-white/10 mb-4">
               <div>
                 <h4 className="text-sm font-bold flex items-center gap-1.5">
@@ -1603,79 +1462,200 @@ export const HomeScreenPreview: React.FC<HomeScreenPreviewProps> = ({
               <button
                 type="button"
                 onClick={() => setSelectedPartyViewers(null)}
-                className="w-7 h-7 rounded-full flex items-center justify-center text-slate-400 hover:text-white hover:bg-white/10 transition cursor-pointer"
+                className="w-7 h-7 rounded-full flex items-center justify-center text-slate-400 hover:text-white cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            {/* Viewers List */}
             <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
-              {/* Host Entry */}
-              <div
-                onClick={() => {
-                  setSelectedPartyViewers(null);
-                  onNavigateToProfile();
-                }}
-                className="flex items-center justify-between p-2 rounded-xl hover:bg-[#6C5CE7]/10 transition cursor-pointer group"
-              >
-                <div className="flex items-center space-x-2.5">
-                  {selectedPartyViewers.hostAvatar ? (
-                    <img
-                      src={selectedPartyViewers.hostAvatar}
-                      alt={selectedPartyViewers.hostName}
-                      referrerPolicy="no-referrer"
-                      className="w-9 h-9 rounded-full object-cover border border-[#6C5CE7]"
-                    />
-                  ) : (
-                    <div className="w-9 h-9 rounded-full bg-[#6C5CE7]/40 flex items-center justify-center text-white font-bold text-xs">
-                      {selectedPartyViewers.hostName.charAt(0).toUpperCase()}
-                    </div>
-                  )}
-                  <div>
-                    <div className="text-xs font-semibold group-hover:text-[#6C5CE7] transition">
-                      {selectedPartyViewers.hostName}
-                    </div>
-                    <div className="text-[10px] text-slate-400">
-                      @{selectedPartyViewers.hostUsername || selectedPartyViewers.hostName.toLowerCase().replace(/\s+/g, '_')}
-                    </div>
-                  </div>
-                </div>
-                <span className="px-2 py-0.5 rounded-md bg-[#6C5CE7]/20 text-[#6C5CE7] text-[10px] font-bold border border-[#6C5CE7]/30">
-                  Host
-                </span>
-              </div>
-
-              {/* Other Active Viewers */}
-              {selectedPartyViewers.participantAvatars.map((avatar, idx) => (
+              {selectedPartyViewers.participants.map((p) => (
                 <div
-                  key={idx}
+                  key={p.userId}
                   onClick={() => {
                     setSelectedPartyViewers(null);
                     onNavigateToProfile();
                   }}
-                  className="flex items-center justify-between p-2 rounded-xl hover:bg-white/5 dark:hover:bg-white/5 transition cursor-pointer group"
+                  className="flex items-center justify-between p-2 rounded-xl hover:bg-[#6C5CE7]/10 transition cursor-pointer"
                 >
                   <div className="flex items-center space-x-2.5">
-                    <img
-                      src={avatar}
-                      alt="Viewer"
-                      referrerPolicy="no-referrer"
-                      className="w-9 h-9 rounded-full object-cover border border-slate-300 dark:border-slate-700"
-                    />
+                    {p.avatarUrl ? (
+                      <img
+                        src={p.avatarUrl}
+                        alt={p.displayName}
+                        referrerPolicy="no-referrer"
+                        className="w-9 h-9 rounded-full object-cover border border-[#6C5CE7]"
+                      />
+                    ) : (
+                      <div className="w-9 h-9 rounded-full bg-[#6C5CE7]/40 flex items-center justify-center text-white font-bold text-xs">
+                        {p.displayName.charAt(0).toUpperCase()}
+                      </div>
+                    )}
                     <div>
-                      <div className="text-xs font-semibold group-hover:text-[#6C5CE7] transition">
-                        {['Kenji Sato', 'Elena Rostova', 'Marcus Vance', 'Chloe Bennett'][idx % 4]}
-                      </div>
-                      <div className="text-[10px] text-slate-400">
-                        {['@kenji_s', '@elena_chill', '@marcus_v', '@chloe_b'][idx % 4]}
-                      </div>
+                      <div className="text-xs font-semibold">{p.displayName}</div>
+                      <div className="text-[10px] text-slate-400">@{p.username}</div>
                     </div>
                   </div>
-                  <span className="w-2 h-2 rounded-full bg-emerald-500" title="Online" />
+                  {p.isOwner ? (
+                    <span className="px-2 py-0.5 rounded-md bg-[#6C5CE7]/20 text-[#6C5CE7] text-[10px] font-bold">
+                      Host
+                    </span>
+                  ) : (
+                    <span className="w-2 h-2 rounded-full bg-emerald-500" />
+                  )}
                 </div>
               ))}
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* ENTER ROOM CODE MODAL */}
+      {isCodeLookupOpen && (
+        <div className="absolute inset-0 bg-black/75 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+          <div
+            className={`w-full max-w-xs rounded-3xl p-5 border shadow-2xl space-y-3 ${
+              themeMode === 'light'
+                ? 'bg-white border-slate-200 text-slate-900'
+                : 'bg-[#151528] border-[#2A2A44] text-white'
+            }`}
+          >
+            <h4 className="text-sm font-bold">Enter Room Code</h4>
+            <p className="text-xs text-slate-400">
+              Enter a room code such as <span className="font-mono font-bold">W0014</span> to look up a public or private room.
+            </p>
+            <input
+              type="text"
+              value={codeLookupInput}
+              onChange={(e) => {
+                setCodeLookupInput(e.target.value.toUpperCase());
+                setCodeLookupError(null);
+              }}
+              placeholder="e.g. W0014"
+              className={`w-full h-10 px-3 rounded-xl border text-xs font-mono uppercase outline-none ${
+                themeMode === 'light'
+                  ? 'bg-slate-50 border-slate-200'
+                  : 'bg-[#1E1E34] border-[#2E2E4E]'
+              }`}
+            />
+            {codeLookupError && <p className="text-[11px] text-rose-500">{codeLookupError}</p>}
+            <div className="flex space-x-2">
+              <button
+                type="button"
+                onClick={() => setIsCodeLookupOpen(false)}
+                className="flex-1 h-10 rounded-xl text-xs font-semibold text-slate-400 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={!codeLookupInput.trim()}
+                onClick={handleCodeLookupSubmit}
+                className="flex-1 h-10 rounded-xl bg-[#6C5CE7] text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+              >
+                Continue
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* PRIVATE ROOM NUMERIC PASSWORD MODAL */}
+      {privatePasswordTargetCode && (
+        <div className="absolute inset-0 bg-black/75 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+          <div
+            className={`w-full max-w-xs rounded-3xl p-5 border shadow-2xl space-y-3 ${
+              themeMode === 'light'
+                ? 'bg-white border-slate-200 text-slate-900'
+                : 'bg-[#151528] border-[#2A2A44] text-white'
+            }`}
+          >
+            <div className="flex items-center space-x-2">
+              <Lock className="w-4 h-4 text-[#6C5CE7]" />
+              <h4 className="text-sm font-bold">Private Room {privatePasswordTargetCode}</h4>
+            </div>
+            <p className="text-xs text-slate-400">
+              Enter the numeric password to submit a join request. Entering does not auto-join until approved.
+            </p>
+            <div
+              className={`flex items-center px-3 h-10 rounded-xl border ${
+                privatePasswordError
+                  ? 'border-rose-500'
+                  : themeMode === 'light'
+                  ? 'bg-slate-50 border-slate-200'
+                  : 'bg-[#1E1E34] border-[#2E2E4E]'
+              }`}
+            >
+              <input
+                type={privatePasswordVisible ? 'text' : 'password'}
+                inputMode="numeric"
+                pattern="[0-9]*"
+                value={privatePasswordInput}
+                onChange={(e) => {
+                  setPrivatePasswordInput(e.target.value.replace(/\D/g, '').slice(0, 8));
+                  setPrivatePasswordError(null);
+                }}
+                placeholder="Numeric password"
+                className="w-full bg-transparent text-xs font-mono outline-none"
+              />
+              <button
+                type="button"
+                onClick={() => setPrivatePasswordVisible((v) => !v)}
+                className="p-1 text-slate-400 cursor-pointer"
+              >
+                {privatePasswordVisible ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+              </button>
+            </div>
+            {privatePasswordError && (
+              <p className="text-[11px] text-rose-500">{privatePasswordError}</p>
+            )}
+            <div className="flex space-x-2">
+              <button
+                type="button"
+                onClick={() => setPrivatePasswordTargetCode(null)}
+                className="flex-1 h-10 rounded-xl text-xs font-semibold text-slate-400 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={!privatePasswordInput}
+                onClick={handlePasswordSubmit}
+                className="flex-1 h-10 rounded-xl bg-[#6C5CE7] text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+              >
+                Request Join
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* PENDING APPROVAL MODAL */}
+      {pendingApprovalModalCode && (
+        <div className="absolute inset-0 bg-black/75 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+          <div
+            className={`w-full max-w-xs rounded-3xl p-5 border shadow-2xl text-center space-y-3 ${
+              themeMode === 'light'
+                ? 'bg-white border-slate-200 text-slate-900'
+                : 'bg-[#151528] border-[#2A2A44] text-white'
+            }`}
+          >
+            <div className="w-11 h-11 rounded-full bg-[#6C5CE7]/15 text-[#6C5CE7] mx-auto flex items-center justify-center">
+              <Hourglass className="w-5 h-5" />
+            </div>
+            <h4 className="text-sm font-bold">Pending Approval</h4>
+            <p className="text-xs text-slate-400 leading-relaxed">
+              Your join request for private room{' '}
+              <span className="font-mono font-bold text-white">{pendingApprovalModalCode}</span>{' '}
+              was submitted. You can enter once the room owner or an authorized admin approves your request.
+            </p>
+            <button
+              type="button"
+              onClick={() => setPendingApprovalModalCode(null)}
+              className="w-full h-10 rounded-xl bg-[#6C5CE7] text-white text-xs font-bold cursor-pointer"
+            >
+              OK
+            </button>
           </div>
         </div>
       )}

@@ -18,6 +18,7 @@ interface ProfileScreenPreviewProps {
   onNavigateBack: () => void;
   onNavigateSettings: () => void;
   onRequestPermission: (type: PermissionType) => void;
+  showOnlineStatus?: boolean;
   onShowToast: (msg: string) => void;
 }
 
@@ -26,6 +27,7 @@ export const ProfileScreenPreview: React.FC<ProfileScreenPreviewProps> = ({
   onNavigateBack,
   onNavigateSettings,
   onRequestPermission,
+  showOnlineStatus = true,
   onShowToast
 }) => {
   const [isEditing, setIsEditing] = useState(false);
@@ -170,7 +172,24 @@ export const ProfileScreenPreview: React.FC<ProfileScreenPreviewProps> = ({
 
           <div className="flex items-center justify-between text-xs py-1">
             <span className="text-slate-400">App Language</span>
-            <span className="font-semibold text-slate-300">🇺🇸 English</span>
+            <span className={`font-semibold ${themeMode === 'light' ? 'text-slate-700' : 'text-slate-300'}`}>
+              🇺🇸 English
+            </span>
+          </div>
+
+          <div className="flex items-center justify-between text-xs py-1">
+            <span className="text-slate-400">Online Status</span>
+            <span
+              className={`font-semibold ${
+                showOnlineStatus
+                  ? 'text-[#72B58A]'
+                  : themeMode === 'light'
+                  ? 'text-slate-600'
+                  : 'text-slate-400'
+              }`}
+            >
+              {showOnlineStatus ? 'Visible' : 'Hidden'}
+            </span>
           </div>
         </div>
       </div>

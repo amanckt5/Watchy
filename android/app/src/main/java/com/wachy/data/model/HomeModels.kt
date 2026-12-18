@@ -28,6 +28,7 @@ data class WatchPartyCardData(
     val currentParticipants: Int,
     val maxParticipants: Int = 50,
     val privacy: RoomPrivacy = RoomPrivacy.PUBLIC,
+    val roomType: RoomType = RoomType.WATCH_PARTY,
     val source: String = "YouTube",
     val category: String = "All",
     val isLive: Boolean = true,
@@ -37,7 +38,9 @@ data class WatchPartyCardData(
     @DrawableRes val thumbnailResId: Int? = null,
     val isInvited: Boolean = false,
     val hasFriendInside: Boolean = false,
-    val isTrending: Boolean = false
+    val isTrending: Boolean = false,
+    val invitationId: String? = null,
+    val isApprovedPrivate: Boolean = false
 )
 
 data class WatchedHistoryItem(

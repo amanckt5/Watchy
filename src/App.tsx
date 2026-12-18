@@ -53,14 +53,64 @@ import {
   MessageSquareText,
   Home as HomeIcon,
   Crown,
-  Clock
+  Clock,
+  PlusCircle,
+  KeyRound
 } from 'lucide-react';
-import { HomeScreenPreview } from './components/HomeScreenPreview';
+import {
+  HomeScreenPreview,
+  PrivatePasswordSubmitResult,
+  RoomCodeLookupResult
+} from './components/HomeScreenPreview';
+import { CreateRoomScreen, RoomScreen } from './components/CreateAndRoomViews';
 import { SettingsScreenPreview } from './components/SettingsScreenPreview';
 import { ProfileScreenPreview } from './components/ProfileScreenPreview';
 import { PermissionDialogPreview, PermissionType } from './components/PermissionDialogPreview';
 import { WachyBottomNav, MainNavRoute } from './components/WachyBottomNav';
 import { WachyWordmark } from './components/WachyWordmark';
+import {
+  DmContactProfileModal,
+  DmListScreen,
+  DmRequestsScreen,
+  DmThreadScreen
+} from './components/DmChatViews';
+import {
+  ConnectionRequest,
+  DmContactProfile,
+  DmConversation,
+  DmDeleteMode,
+  DmDeletionRecord,
+  DmMessage,
+  DmMessageType,
+  INITIAL_CONNECTION_REQUESTS,
+  INITIAL_DM_CONVERSATIONS,
+  INITIAL_DM_MESSAGES
+} from './types/dm';
+import {
+  PrivateJoinRequest,
+  RoomChatMessage,
+  RoomCodeCooldownRecord,
+  RoomInvitation,
+  RoomPermissionSet,
+  RoomPrivacyOption,
+  WachyRoom
+} from './types/room';
+import {
+  allocateRoomCode,
+  canEnterRoomDirectly,
+  canUserApproveRequests,
+  canUserInvite,
+  canUserManageVideo,
+  createInitialInvitations,
+  createInitialRooms,
+  CURRENT_PREVIEW_USER,
+  DEFAULT_ROOM_CODE_CONFIG,
+  DIRECTORY_PEERS,
+  isRoomOwner,
+  normalizeRoomCode,
+  validateNumericPassword,
+  validateVideoLink
+} from './utils/roomLifecycle';
 
 interface ScreenDef {
   id: string;
@@ -164,9 +214,53 @@ const SCREENS: ScreenDef[] = [
     category: 'App'
   },
   {
+    id: 'create_party',
+    name: 'Create Room',
+    order: 8,
+    route: 'create_party',
+    title: 'Create Room',
+    subtitle: 'Watch Party or Hangout Room',
+    description: 'Create a Watch Party (with supported video URL) or Hangout Room (empty video source) with Public or numeric-password Private privacy.',
+    icon: PlusCircle,
+    category: 'App'
+  },
+  {
+    id: 'watch_room',
+    name: 'Watch / Hangout Room',
+    order: 8,
+    route: 'watch_room',
+    title: 'Active Room',
+    subtitle: 'Watch Party & Hangout Experience',
+    description: 'Unified room experience supporting Hangout-to-Watch-Party transitions, JIT mic permissions, room chat, invitations, join approvals, and owner/admin controls.',
+    icon: Tv,
+    category: 'App'
+  },
+  {
+    id: 'chat',
+    name: 'Chats (DM)',
+    order: 9,
+    route: 'chat',
+    title: 'Direct Messages',
+    subtitle: '1-on-1 Chats & Requests',
+    description: 'Clean one-to-one messaging list with activity sorting, outgoing Sent/Read ticks, subtle online ring privacy indicator, and unified Connection Requests.',
+    icon: MessageCircle,
+    category: 'App'
+  },
+  {
+    id: 'dm_requests',
+    name: 'Connection Requests',
+    order: 10,
+    route: 'dm_requests',
+    title: 'Connection Requests',
+    subtitle: 'Unified Friend & DM Requests',
+    description: 'Unified connection requests where accepting establishes friendship and enables one-to-one direct messaging, with Decline and Block confirmation.',
+    icon: UserPlus,
+    category: 'App'
+  },
+  {
     id: 'global_chat',
     name: 'Global Chat',
-    order: 9,
+    order: 11,
     route: 'global_chat',
     title: 'Global Chat',
     subtitle: 'Unified Public Cinema Lounge',
@@ -1091,7 +1185,7 @@ fun HomeScreen(
   },
   'WachyBottomNavigationBar.kt': {
     path: 'app/src/main/java/com/wachy/ui/components/WachyBottomNavigationBar.kt',
-    description: 'Modular floating translucent bottom navigation bar with rounded corners and balanced touch targets for Home, Global Chat, +, Chat, Recents',
+    description: 'Modular floating translucent bottom navigation bar with rounded corners and balanced touch targets for Home, Chat, +, Global Chat, Recents',
     content: `package com.wachy.ui.components
 
 import androidx.compose.foundation.background
@@ -1144,7 +1238,7 @@ fun WachyBottomNavigationBar(
                 horizontalArrangement = Arrangement.SpaceAround
             ) {
                 BottomNavItem(Icons.Default.Home, "Home", currentRoute == Screen.Home.route) { onNavigateToRoute(Screen.Home.route) }
-                BottomNavItem(Icons.Default.Forum, "Global Chat", currentRoute == Screen.GlobalChat.route) { onNavigateToRoute(Screen.GlobalChat.route) }
+                BottomNavItem(Icons.Default.Chat, "Chat", currentRoute == Screen.Chat.route) { onNavigateToRoute(Screen.Chat.route) }
 
                 // Central '+' Party Action
                 Box(
@@ -1156,7 +1250,7 @@ fun WachyBottomNavigationBar(
                     Icon(Icons.Default.Add, "Create Party Room", tint = Color.White, modifier = Modifier.size(24.dp))
                 }
 
-                BottomNavItem(Icons.Default.Chat, "Chat", currentRoute == Screen.Chat.route) { onNavigateToRoute(Screen.Chat.route) }
+                BottomNavItem(Icons.Default.Forum, "Global Chat", currentRoute == Screen.GlobalChat.route) { onNavigateToRoute(Screen.GlobalChat.route) }
                 BottomNavItem(Icons.Default.Schedule, "Recents", currentRoute == Screen.Recents.route) { onNavigateToRoute(Screen.Recents.route) }
             }
         }
@@ -1595,6 +1689,807 @@ export default function App() {
     setGrantedPermissions((prev) => new Set([...prev, type]));
     setActivePermissionType(null);
     showNotification(`${type.charAt(0).toUpperCase() + type.slice(1)} permission granted!`);
+  };
+
+  // Privacy Setting: Show my online status (persisted in localStorage)
+  const [showOnlineStatus, setShowOnlineStatus] = useState<boolean>(() => {
+    try {
+      const saved = localStorage.getItem('wachy_show_online_status');
+      return saved === null ? true : saved === 'true';
+    } catch {
+      return true;
+    }
+  });
+
+  const handleToggleShowOnlineStatus = () => {
+    setShowOnlineStatus((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem('wachy_show_online_status', String(next));
+      } catch {
+        // Ignore storage errors
+      }
+      return next;
+    });
+  };
+
+  // One-to-One DM State (isolated from Global Chat; Friend = DM Contact)
+  const [dmConversations, setDmConversations] = useState<DmConversation[]>(INITIAL_DM_CONVERSATIONS);
+  const [dmMessagesByConv, setDmMessagesByConv] = useState<Record<string, DmMessage[]>>(INITIAL_DM_MESSAGES);
+  // Simulated peer-side visibility for mock representation of single-side vs both-sides deletion.
+  // In production, both-sides deletion must be executed authoritatively by the backend server.
+  const [peerVisibleConversationIds, setPeerVisibleConversationIds] = useState<string[]>(() =>
+    INITIAL_DM_CONVERSATIONS.map((c) => c.id)
+  );
+  const [dmDeletionHistory, setDmDeletionHistory] = useState<DmDeletionRecord[]>([]);
+  const [connectionRequests, setConnectionRequests] = useState<ConnectionRequest[]>(
+    INITIAL_CONNECTION_REQUESTS
+  );
+  const [dmFriendIds, setDmFriendIds] = useState<string[]>([
+    'user_elena',
+    'user_kai',
+    'user_sneha',
+    'user_aryan',
+    'user_marcus',
+    'user_kenji'
+  ]);
+  const [blockedUserIds, setBlockedUserIds] = useState<string[]>([]);
+  const [activeDmConversationId, setActiveDmConversationId] = useState<string>('dm_elena');
+  const [selectedDmProfile, setSelectedDmProfile] = useState<DmContactProfile | null>(null);
+
+  // Centralized Room Lifecycle State (Watch Party & Hangout Rooms)
+  const [rooms, setRooms] = useState<WachyRoom[]>(() => createInitialRooms());
+  const [invitations, setInvitations] = useState<RoomInvitation[]>(() => createInitialInvitations());
+  const [joinRequests, setJoinRequests] = useState<PrivateJoinRequest[]>([]);
+  const [cooldownCodes, setCooldownCodes] = useState<RoomCodeCooldownRecord[]>([]);
+  const [roomCodeCursor, setRoomCodeCursor] = useState<number>(15);
+  const [activeRoomId, setActiveRoomId] = useState<string>('room_internal_001');
+  const [roomChatByRoomId, setRoomChatByRoomId] = useState<Record<string, RoomChatMessage[]>>({});
+
+  const appendRoomSystemMessage = (roomId: string, content: string) => {
+    const sysMsg: RoomChatMessage = {
+      id: `room_sys_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      senderId: 'system',
+      senderName: 'Room System',
+      content,
+      timestampLabel: 'Just now'
+    };
+    setRoomChatByRoomId((prev) => ({
+      ...prev,
+      [roomId]: [...(prev[roomId] || []), sysMsg].slice(-120)
+    }));
+  };
+
+  const handleCreateRoom = (params: {
+    videoUrlInput: string;
+    customTitle: string;
+    privacy: RoomPrivacyOption;
+    numericPassword: string;
+  }): { ok: true; roomId: string } | { ok: false; error: string } => {
+    const videoRes = validateVideoLink(params.videoUrlInput);
+    if (videoRes.kind === 'invalid') {
+      return { ok: false, error: videoRes.errorMessage };
+    }
+    if (params.privacy === 'PRIVATE') {
+      const pwRes = validateNumericPassword(params.numericPassword);
+      if (!pwRes.valid) {
+        return {
+          ok: false,
+          error: 'errorMessage' in pwRes ? pwRes.errorMessage : 'Invalid password.'
+        };
+      }
+    }
+
+    const nowMs = Date.now();
+    const activeCodes = rooms.filter((r) => r.status === 'ACTIVE').map((r) => r.roomCode);
+    const { code, nextCursorSlot, activeCooldowns } = allocateRoomCode(
+      activeCodes,
+      cooldownCodes,
+      roomCodeCursor,
+      DEFAULT_ROOM_CODE_CONFIG,
+      nowMs
+    );
+
+    const internalId = `room_${nowMs}`;
+    const roomType = videoRes.kind === 'valid' ? 'WATCH_PARTY' : 'HANGOUT';
+    const videoSource = videoRes.kind === 'valid' ? videoRes.metadata : null;
+    const cleanedTitle = params.customTitle.trim();
+    const title =
+      cleanedTitle ||
+      videoSource?.title ||
+      `${CURRENT_PREVIEW_USER.displayName}'s ${roomType === 'WATCH_PARTY' ? 'Watch Party' : 'Hangout Room'}`;
+
+    const newRoom: WachyRoom = {
+      internalId,
+      roomCode: code,
+      title,
+      roomType,
+      videoSource,
+      privacy: params.privacy,
+      numericPassword: params.privacy === 'PRIVATE' ? params.numericPassword : null,
+      ownerId: CURRENT_PREVIEW_USER.userId,
+      ownerName: CURRENT_PREVIEW_USER.displayName,
+      ownerUsername: CURRENT_PREVIEW_USER.username,
+      ownerAvatarUrl: CURRENT_PREVIEW_USER.avatarUrl,
+      admins: [],
+      participants: [
+        {
+          userId: CURRENT_PREVIEW_USER.userId,
+          displayName: CURRENT_PREVIEW_USER.displayName,
+          username: CURRENT_PREVIEW_USER.username,
+          avatarUrl: CURRENT_PREVIEW_USER.avatarUrl,
+          isOwner: true,
+          isOnline: true
+        }
+      ],
+      status: 'ACTIVE',
+      hasFriendInside: false,
+      isTrending: false,
+      category: roomType === 'WATCH_PARTY' ? 'Watch Party' : 'Hangout',
+      thumbnailUrl: videoSource?.thumbnailUrl,
+      createdAtMs: nowMs
+    };
+
+    setRooms((prev) => [newRoom, ...prev]);
+    setCooldownCodes(activeCooldowns);
+    setRoomCodeCursor(nextCursorSlot);
+    setActiveRoomId(internalId);
+    setRoomChatByRoomId((prev) => ({
+      ...prev,
+      [internalId]: [
+        {
+          id: `room_sys_${nowMs}`,
+          senderId: 'system',
+          senderName: 'Room System',
+          content: `${
+            roomType === 'WATCH_PARTY' ? 'Watch Party' : 'Hangout Room'
+          } ${code} created (${params.privacy === 'PRIVATE' ? 'Private' : 'Public'}).`,
+          timestampLabel: 'Now'
+        }
+      ]
+    }));
+    setCurrentScreenId('watch_room');
+    showNotification(`Created room ${code}`);
+    return { ok: true, roomId: internalId };
+  };
+
+  const handleLookupRoomByCode = (rawCode: string): RoomCodeLookupResult => {
+    const normalized = normalizeRoomCode(rawCode);
+    if (!normalized) {
+      return { kind: 'not_found', queryCode: rawCode };
+    }
+    const target = rooms.find((r) => normalizeRoomCode(r.roomCode) === normalized);
+    if (!target) {
+      return { kind: 'not_found', queryCode: normalized };
+    }
+    if (target.status !== 'ACTIVE') {
+      return { kind: 'unavailable', reason: 'This room has ended and is no longer active.' };
+    }
+    if (canEnterRoomDirectly(target, CURRENT_PREVIEW_USER.userId, invitations, joinRequests)) {
+      return { kind: 'public_or_authorized', room: target };
+    }
+    const existingPending = joinRequests.find(
+      (req) =>
+        req.roomId === target.internalId &&
+        req.requesterId === CURRENT_PREVIEW_USER.userId &&
+        req.status === 'PENDING'
+    );
+    if (existingPending) {
+      return { kind: 'already_pending', roomCode: target.roomCode, request: existingPending };
+    }
+    return {
+      kind: 'requires_password',
+      roomCode: target.roomCode,
+      hostDisplayName: target.ownerName
+    };
+  };
+
+  const handleSubmitPrivatePassword = (
+    roomCode: string,
+    password: string
+  ): PrivatePasswordSubmitResult => {
+    const normalized = normalizeRoomCode(roomCode);
+    const pwRes = validateNumericPassword(password);
+    if (!pwRes.valid) {
+      return {
+        kind: 'error',
+        message: 'errorMessage' in pwRes ? pwRes.errorMessage : 'Invalid password.'
+      };
+    }
+    const target = rooms.find(
+      (r) => normalizeRoomCode(r.roomCode) === normalized && r.status === 'ACTIVE'
+    );
+    if (!target) {
+      return { kind: 'error', message: 'This room is no longer active.' };
+    }
+    if (target.numericPassword !== password) {
+      return { kind: 'error', message: 'Incorrect room password. Please try again.' };
+    }
+
+    const existingPending = joinRequests.find(
+      (req) =>
+        req.roomId === target.internalId &&
+        req.requesterId === CURRENT_PREVIEW_USER.userId &&
+        req.status === 'PENDING'
+    );
+    if (existingPending) {
+      return { kind: 'already_pending', request: existingPending };
+    }
+
+    const nowMs = Date.now();
+    const newReq: PrivateJoinRequest = {
+      id: `req_${nowMs}`,
+      roomId: target.internalId,
+      roomCode: target.roomCode,
+      requesterId: CURRENT_PREVIEW_USER.userId,
+      requesterName: CURRENT_PREVIEW_USER.displayName,
+      requesterUsername: CURRENT_PREVIEW_USER.username,
+      status: 'PENDING',
+      createdAtMs: nowMs,
+      updatedAtMs: nowMs
+    };
+    setJoinRequests((prev) => [...prev, newReq]);
+    showNotification(`Password verified. Join request sent for ${target.roomCode}.`);
+    return { kind: 'request_submitted', request: newReq };
+  };
+
+  const handleEnterRoom = (roomId: string) => {
+    const target = rooms.find((r) => r.internalId === roomId && r.status === 'ACTIVE');
+    if (!target) {
+      showNotification('This room has ended or is no longer available.');
+      return;
+    }
+    if (!canEnterRoomDirectly(target, CURRENT_PREVIEW_USER.userId, invitations, joinRequests)) {
+      showNotification('Authorization required to join this Private room.');
+      return;
+    }
+    setInvitations((prev) =>
+      prev.map((inv) =>
+        inv.roomId === roomId &&
+        inv.targetUserId === CURRENT_PREVIEW_USER.userId &&
+        inv.status === 'PENDING'
+          ? { ...inv, status: 'ACCEPTED' }
+          : inv
+      )
+    );
+    setRooms((prev) =>
+      prev.map((r) => {
+        if (r.internalId !== roomId) return r;
+        const alreadyIn = r.participants.some((p) => p.userId === CURRENT_PREVIEW_USER.userId);
+        if (alreadyIn) return r;
+        return {
+          ...r,
+          participants: [
+            ...r.participants,
+            {
+              userId: CURRENT_PREVIEW_USER.userId,
+              displayName: CURRENT_PREVIEW_USER.displayName,
+              username: CURRENT_PREVIEW_USER.username,
+              avatarUrl: CURRENT_PREVIEW_USER.avatarUrl,
+              isOwner: false,
+              isOnline: true
+            }
+          ]
+        };
+      })
+    );
+    setActiveRoomId(roomId);
+    setCurrentScreenId('watch_room');
+  };
+
+  const handleDeclineInvitation = (invitationId: string) => {
+    setInvitations((prev) =>
+      prev.map((inv) => (inv.id === invitationId ? { ...inv, status: 'DECLINED' } : inv))
+    );
+    showNotification('Invitation declined');
+  };
+
+  const handleApproveJoinRequest = (requestId: string, actorUserId: string = CURRENT_PREVIEW_USER.userId) => {
+    const req = joinRequests.find((r) => r.id === requestId);
+    if (!req) return;
+    const targetRoom = rooms.find((r) => r.internalId === req.roomId && r.status === 'ACTIVE');
+    if (!targetRoom || !canUserApproveRequests(targetRoom, actorUserId)) {
+      showNotification('Missing permission to approve join requests.');
+      return;
+    }
+    setJoinRequests((prev) =>
+      prev.map((r) => (r.id === requestId ? { ...r, status: 'APPROVED', updatedAtMs: Date.now() } : r))
+    );
+    setRooms((prev) =>
+      prev.map((r) => {
+        if (r.internalId !== req.roomId) return r;
+        if (r.participants.some((p) => p.userId === req.requesterId)) return r;
+        return {
+          ...r,
+          participants: [
+            ...r.participants,
+            {
+              userId: req.requesterId,
+              displayName: req.requesterName,
+              username: req.requesterUsername,
+              isOwner: false,
+              isOnline: true
+            }
+          ]
+        };
+      })
+    );
+    showNotification(`Approved ${req.requesterName} for ${targetRoom.roomCode}`);
+  };
+
+  const handleRejectJoinRequest = (requestId: string, actorUserId: string = CURRENT_PREVIEW_USER.userId) => {
+    const req = joinRequests.find((r) => r.id === requestId);
+    if (!req) return;
+    const targetRoom = rooms.find((r) => r.internalId === req.roomId && r.status === 'ACTIVE');
+    if (!targetRoom || !canUserApproveRequests(targetRoom, actorUserId)) {
+      showNotification('Missing permission to reject join requests.');
+      return;
+    }
+    setJoinRequests((prev) =>
+      prev.map((r) => (r.id === requestId ? { ...r, status: 'REJECTED', updatedAtMs: Date.now() } : r))
+    );
+    showNotification(`Rejected ${req.requesterName}'s request`);
+  };
+
+  const handleSimulateJoinRequest = (roomId: string) => {
+    const room = rooms.find((r) => r.internalId === roomId && r.status === 'ACTIVE');
+    if (!room) return;
+    const candidate =
+      DIRECTORY_PEERS.find(
+        (p) =>
+          p.userId !== room.ownerId &&
+          !joinRequests.some(
+            (req) => req.roomId === roomId && req.requesterId === p.userId && req.status === 'PENDING'
+          )
+      ) || DIRECTORY_PEERS[0];
+    const nowMs = Date.now();
+    setJoinRequests((prev) => [
+      ...prev,
+      {
+        id: `req_sim_${nowMs}`,
+        roomId: room.internalId,
+        roomCode: room.roomCode,
+        requesterId: candidate.userId,
+        requesterName: candidate.displayName,
+        requesterUsername: candidate.username,
+        status: 'PENDING',
+        createdAtMs: nowMs,
+        updatedAtMs: nowMs
+      }
+    ]);
+    showNotification(`Incoming request from ${candidate.displayName}`);
+  };
+
+  const handleSendRoomInvite = (roomId: string, peerId: string) => {
+    const room = rooms.find((r) => r.internalId === roomId && r.status === 'ACTIVE');
+    const peer = DIRECTORY_PEERS.find((p) => p.userId === peerId);
+    if (!room || !peer) return;
+    if (!canUserInvite(room, CURRENT_PREVIEW_USER.userId)) {
+      showNotification('You do not have permission to invite users to this room.');
+      return;
+    }
+    const alreadyPending = invitations.some(
+      (i) => i.roomId === roomId && i.targetUserId === peerId && i.status === 'PENDING'
+    );
+    if (alreadyPending) return;
+    const nowMs = Date.now();
+    const newInvite: RoomInvitation = {
+      id: `inv_${nowMs}`,
+      roomId: room.internalId,
+      roomCode: room.roomCode,
+      roomTitle: room.title,
+      roomType: room.roomType,
+      hostName: room.ownerName,
+      targetUserId: peer.userId,
+      targetUsername: peer.username,
+      invitedByUserId: CURRENT_PREVIEW_USER.userId,
+      status: 'PENDING',
+      createdAtMs: nowMs
+    };
+    setInvitations((prev) => [newInvite, ...prev]);
+    showNotification(`Invited ${peer.displayName} to ${room.roomCode}`);
+  };
+
+  const handleRevokeRoomInvite = (invitationId: string) => {
+    setInvitations((prev) =>
+      prev.map((inv) => (inv.id === invitationId ? { ...inv, status: 'REVOKED' } : inv))
+    );
+    showNotification('Invitation revoked');
+  };
+
+  const handleTransitionVideoSource = (
+    roomId: string,
+    rawUrl: string
+  ): { ok: true } | { ok: false; error: string } => {
+    const room = rooms.find((r) => r.internalId === roomId && r.status === 'ACTIVE');
+    if (!room) return { ok: false, error: 'Room is no longer active.' };
+    if (!canUserManageVideo(room, CURRENT_PREVIEW_USER.userId)) {
+      return { ok: false, error: 'Only the owner or a video-authorized admin can update the video.' };
+    }
+    const res = validateVideoLink(rawUrl);
+    if (res.kind !== 'valid') {
+      return {
+        ok: false,
+        error: res.kind === 'invalid' ? res.errorMessage : 'Paste a valid playable video URL.'
+      };
+    }
+    setRooms((prev) =>
+      prev.map((r) =>
+        r.internalId === roomId
+          ? {
+              ...r,
+              roomType: 'WATCH_PARTY',
+              videoSource: res.metadata,
+              thumbnailUrl: res.metadata.thumbnailUrl || r.thumbnailUrl
+            }
+          : r
+      )
+    );
+    appendRoomSystemMessage(
+      roomId,
+      `Started Watch Party video (${res.metadata.platform}: ${res.metadata.title}).`
+    );
+    showNotification(`Room ${room.roomCode} transitioned to Watch Party`);
+    return { ok: true };
+  };
+
+  const handleUpdateAdminPermissions = (
+    roomId: string,
+    peerId: string,
+    perms: RoomPermissionSet
+  ) => {
+    const room = rooms.find((r) => r.internalId === roomId);
+    const peer = DIRECTORY_PEERS.find((p) => p.userId === peerId);
+    if (!room || !peer || !isRoomOwner(room, CURRENT_PREVIEW_USER.userId)) return;
+
+    const hasAnyPerm =
+      perms.canApproveJoinRequests || perms.canInviteUsers || perms.canManageVideo;
+
+    setRooms((prev) =>
+      prev.map((r) => {
+        if (r.internalId !== roomId) return r;
+        const filtered = r.admins.filter((a) => a.userId !== peerId);
+        return {
+          ...r,
+          admins: hasAnyPerm
+            ? [
+                ...filtered,
+                {
+                  userId: peer.userId,
+                  displayName: peer.displayName,
+                  username: peer.username,
+                  permissions: perms,
+                  assignedByOwnerId: r.ownerId
+                }
+              ]
+            : filtered
+        };
+      })
+    );
+  };
+
+  const handleDestroyRoom = (roomId: string) => {
+    const room = rooms.find((r) => r.internalId === roomId);
+    if (!room || !isRoomOwner(room, CURRENT_PREVIEW_USER.userId)) return;
+    const nowMs = Date.now();
+    setRooms((prev) =>
+      prev.map((r) => (r.internalId === roomId ? { ...r, status: 'DESTROYED' } : r))
+    );
+    setInvitations((prev) =>
+      prev.map((inv) =>
+        inv.roomId === roomId && inv.status === 'PENDING'
+          ? { ...inv, status: 'EXPIRED' }
+          : inv
+      )
+    );
+    setJoinRequests((prev) =>
+      prev.map((req) =>
+        req.roomId === roomId && req.status === 'PENDING'
+          ? { ...req, status: 'EXPIRED', updatedAtMs: nowMs }
+          : req
+      )
+    );
+    setCooldownCodes((prev) => [
+      ...prev.filter((c) => nowMs < c.availableAtMs),
+      {
+        roomCode: room.roomCode,
+        releasedAtMs: nowMs,
+        availableAtMs: nowMs + DEFAULT_ROOM_CODE_CONFIG.cooldownDurationMs
+      }
+    ]);
+    setCurrentScreenId('home');
+    showNotification(`Room ${room.roomCode} destroyed • Code placed in cooldown`);
+  };
+
+  const handleSendRoomChatMessage = (roomId: string, text: string) => {
+    const clean = text.trim();
+    if (!clean) return;
+    const msg: RoomChatMessage = {
+      id: `room_msg_${Date.now()}`,
+      senderId: CURRENT_PREVIEW_USER.userId,
+      senderName: CURRENT_PREVIEW_USER.displayName,
+      content: clean,
+      timestampLabel: 'Now',
+      isSelf: true
+    };
+    setRoomChatByRoomId((prev) => ({
+      ...prev,
+      [roomId]: [...(prev[roomId] || []), msg].slice(-120)
+    }));
+  };
+
+  const handleOpenDmConversation = (conversationId: string) => {
+    setDmConversations((prev) =>
+      prev.map((c) => (c.id === conversationId ? { ...c, unreadCount: 0 } : c))
+    );
+    setActiveDmConversationId(conversationId);
+    setCurrentScreenId('dm_thread');
+  };
+
+  const handleSendDmMessage = (
+    conversationId: string,
+    content: string,
+    type: DmMessageType = 'text',
+    attachmentLabel?: string
+  ) => {
+    const cleanText = content.trim();
+    if (type === 'text' && !cleanText) return;
+    const nowMs = Date.now();
+    const newMsg: DmMessage = {
+      id: `dm_msg_${nowMs}`,
+      conversationId,
+      senderId: 'me',
+      isOutgoing: true,
+      type,
+      content: cleanText,
+      attachmentLabel,
+      timestampLabel: 'Just now',
+      timestampMs: nowMs,
+      status: 'sent'
+    };
+
+    setDmMessagesByConv((prev) => {
+      const existing = prev[conversationId] || [];
+      return {
+        ...prev,
+        [conversationId]: [...existing, newMsg].slice(-200)
+      };
+    });
+
+    setDmConversations((prev) =>
+      prev.map((c) =>
+        c.id === conversationId
+          ? {
+              ...c,
+              latestMessageText: cleanText,
+              latestMessageType: type,
+              latestMessageAttachmentLabel: attachmentLabel,
+              latestMessageTimeLabel: 'Just now',
+              latestMessageTimestampMs: nowMs,
+              unreadCount: 0,
+              isLatestOutgoing: true,
+              latestMessageStatus: 'sent'
+            }
+          : c
+      )
+    );
+
+    setPeerVisibleConversationIds((prev) =>
+      prev.includes(conversationId) ? prev : [...prev, conversationId]
+    );
+  };
+
+  const handleToggleDmMute = (conversationId: string) => {
+    setDmConversations((prev) =>
+      prev.map((c) => {
+        if (c.id !== conversationId) return c;
+        const nextMuted = !c.isMuted;
+        showNotification(nextMuted ? `Muted ${c.participantName}` : `Unmuted ${c.participantName}`);
+        return { ...c, isMuted: nextMuted };
+      })
+    );
+  };
+
+  const handleDeleteDmConversation = (
+    conversationId: string,
+    mode: DmDeleteMode = 'self_only'
+  ) => {
+    const target = dmConversations.find((c) => c.id === conversationId);
+    setDmConversations((prev) => prev.filter((c) => c.id !== conversationId));
+    setDmMessagesByConv((prev) => {
+      const next = { ...prev };
+      delete next[conversationId];
+      return next;
+    });
+    if (mode === 'both_sides') {
+      setPeerVisibleConversationIds((prev) => prev.filter((id) => id !== conversationId));
+    }
+    if (target) {
+      setDmDeletionHistory((prev) =>
+        [
+          ...prev,
+          {
+            conversationId,
+            participantId: target.participantId,
+            mode,
+            deletedAtMs: Date.now()
+          }
+        ].slice(-50)
+      );
+      showNotification(
+        mode === 'both_sides'
+          ? `Deleted chat with ${target.participantName} for both sides`
+          : `Deleted chat with ${target.participantName} from your side`
+      );
+    }
+  };
+
+  const handleAcceptConnectionRequest = (requestId: string) => {
+    const req = connectionRequests.find((r) => r.id === requestId);
+    if (!req) return;
+    setConnectionRequests((prev) => prev.filter((r) => r.id !== requestId));
+    setDmFriendIds((prev) => (prev.includes(req.senderId) ? prev : [...prev, req.senderId]));
+
+    const nowMs = Date.now();
+    const introText = req.introMessage?.trim();
+    const existing = dmConversations.find((c) => c.participantId === req.senderId);
+
+    if (existing) {
+      setDmConversations((prev) =>
+        prev.map((c) =>
+          c.id === existing.id
+            ? {
+                ...c,
+                isFriend: true,
+                ...(introText
+                  ? {
+                      latestMessageText: introText,
+                      latestMessageType: 'text' as const,
+                      latestMessageTimeLabel: 'Just now',
+                      latestMessageTimestampMs: nowMs,
+                      isLatestOutgoing: false,
+                      unreadCount: c.unreadCount + 1
+                    }
+                  : {})
+              }
+            : c
+        )
+      );
+      if (introText) {
+        const introMsg: DmMessage = {
+          id: `dm_msg_req_${nowMs}`,
+          conversationId: existing.id,
+          senderId: req.senderId,
+          isOutgoing: false,
+          type: 'text',
+          content: introText,
+          timestampLabel: 'Just now',
+          timestampMs: nowMs
+        };
+        setDmMessagesByConv((prev) => ({
+          ...prev,
+          [existing.id]: [...(prev[existing.id] || []), introMsg].slice(-200)
+        }));
+      }
+      showNotification(`Connected with ${req.displayName}`);
+      return;
+    }
+
+    const newConvId = `dm_${req.senderId}`;
+    const firstMsgs: DmMessage[] = introText
+      ? [
+          {
+            id: `dm_msg_req_${nowMs}`,
+            conversationId: newConvId,
+            senderId: req.senderId,
+            isOutgoing: false,
+            type: 'text',
+            content: introText,
+            timestampLabel: 'Just now',
+            timestampMs: nowMs
+          }
+        ]
+      : [];
+
+    const newConv: DmConversation = {
+      id: newConvId,
+      participantId: req.senderId,
+      participantName: req.displayName,
+      participantUsername: req.username,
+      participantAvatar: req.avatar,
+      participantBio: req.bio,
+      isFriend: true,
+      isOnline: req.isOnline,
+      participantAllowsOnlineStatus: req.allowsOnlineStatus,
+      latestMessageText: introText || 'Connected — say hello!',
+      latestMessageType: 'text',
+      latestMessageTimeLabel: 'Just now',
+      latestMessageTimestampMs: nowMs,
+      unreadCount: introText ? 1 : 0,
+      isLatestOutgoing: false,
+      isMuted: false
+    };
+    setDmConversations((prev) => [newConv, ...prev]);
+    setDmMessagesByConv((prev) => ({ ...prev, [newConvId]: firstMsgs }));
+    setPeerVisibleConversationIds((prev) =>
+      prev.includes(newConvId) ? prev : [...prev, newConvId]
+    );
+    showNotification(`Connected with ${req.displayName}`);
+  };
+
+  const handleDeclineConnectionRequest = (requestId: string) => {
+    const req = connectionRequests.find((r) => r.id === requestId);
+    setConnectionRequests((prev) => prev.filter((r) => r.id !== requestId));
+    if (req) {
+      showNotification(`Declined request from ${req.displayName}`);
+    }
+  };
+
+  const handleBlockDmUser = (userId: string, username: string) => {
+    const removedConvIds = dmConversations
+      .filter((c) => c.participantId === userId)
+      .map((c) => c.id);
+
+    setBlockedUserIds((prev) => (prev.includes(userId) ? prev : [...prev, userId]));
+    setDmFriendIds((prev) => prev.filter((id) => id !== userId));
+    setDmConversations((prev) => prev.filter((c) => c.participantId !== userId));
+    setDmMessagesByConv((prev) => {
+      const next = { ...prev };
+      removedConvIds.forEach((id) => delete next[id]);
+      return next;
+    });
+    setPeerVisibleConversationIds((prev) =>
+      prev.filter((id) => !removedConvIds.includes(id))
+    );
+    setConnectionRequests((prev) => prev.filter((r) => r.senderId !== userId));
+    setSelectedDmProfile(null);
+    if (
+      currentScreenId === 'dm_thread' &&
+      dmConversations.find((c) => c.id === activeDmConversationId)?.participantId === userId
+    ) {
+      setCurrentScreenId('chat');
+    }
+    showNotification(`Blocked @${username}`);
+  };
+
+  const handleMessageDmProfile = (profile: DmContactProfile) => {
+    if (blockedUserIds.includes(profile.userId)) return;
+    const existing = dmConversations.find((c) => c.participantId === profile.userId);
+    if (existing) {
+      setSelectedDmProfile(null);
+      handleOpenDmConversation(existing.id);
+      return;
+    }
+    const newConvId = `dm_${profile.userId}`;
+    const newConv: DmConversation = {
+      id: newConvId,
+      participantId: profile.userId,
+      participantName: profile.displayName,
+      participantUsername: profile.username,
+      participantAvatar: profile.avatar,
+      participantBio: profile.bio,
+      isFriend: true,
+      isOnline: profile.isOnline,
+      participantAllowsOnlineStatus: profile.allowsOnlineStatus,
+      latestMessageText: 'Say hello!',
+      latestMessageType: 'text',
+      latestMessageTimeLabel: 'Now',
+      latestMessageTimestampMs: Date.now(),
+      unreadCount: 0,
+      isLatestOutgoing: false,
+      isMuted: false
+    };
+    setDmConversations((prev) => [newConv, ...prev]);
+    setDmFriendIds((prev) =>
+      prev.includes(profile.userId) ? prev : [...prev, profile.userId]
+    );
+    setDmMessagesByConv((prev) => ({ ...prev, [newConvId]: [] }));
+    setPeerVisibleConversationIds((prev) =>
+      prev.includes(newConvId) ? prev : [...prev, newConvId]
+    );
+    setSelectedDmProfile(null);
+    setActiveDmConversationId(newConvId);
+    setCurrentScreenId('dm_thread');
   };
 
   // Splash animation step
@@ -2097,6 +2992,66 @@ export default function App() {
                 <p className="text-xs text-slate-400">
                   The Welcome & Terms consent screen automatically follows Wachy's centralized system theme tokens.
                 </p>
+              </div>
+
+              {/* Private Room Code & Approval Testing Helper (Simulator Column Only) */}
+              <div className="bg-[#0E0E1B] border border-[#202035] rounded-2xl p-5 shadow-xl space-y-3">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-sm font-bold text-white uppercase tracking-wider flex items-center space-x-2">
+                    <KeyRound className="w-4 h-4 text-[#00CEC9]" />
+                    <span>Room Code & Approval Tester</span>
+                  </h3>
+                  <span className="text-[10px] font-mono text-[#00CEC9] bg-[#00CEC9]/15 px-2 py-0.5 rounded border border-[#00CEC9]/30">
+                    {rooms.filter((r) => r.status === 'ACTIVE').length} Active
+                  </span>
+                </div>
+                <div className="p-3 rounded-xl bg-[#141424] border border-[#222238] text-xs space-y-1">
+                  <div className="flex items-center justify-between">
+                    <span className="text-slate-400">Unlisted Private Room:</span>
+                    <span className="font-mono font-bold text-[#A29BFE]">W0014</span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-slate-400">Numeric Password:</span>
+                    <span className="font-mono font-bold text-emerald-400">1234</span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-slate-400">Cooldown Codes:</span>
+                    <span className="font-mono text-slate-300">
+                      {cooldownCodes.filter((c) => Date.now() < c.availableAtMs).length}
+                    </span>
+                  </div>
+                </div>
+                {joinRequests
+                  .filter(
+                    (req) =>
+                      req.requesterId === CURRENT_PREVIEW_USER.userId && req.status === 'PENDING'
+                  )
+                  .map((req) => (
+                    <div
+                      key={req.id}
+                      className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 space-y-2"
+                    >
+                      <div className="text-[11px] font-semibold text-amber-300">
+                        Pending Private Join Request for {req.roomCode}
+                      </div>
+                      <div className="flex items-center space-x-2">
+                        <button
+                          type="button"
+                          onClick={() => handleApproveJoinRequest(req.id, 'user-david')}
+                          className="flex-1 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-600 text-white text-[11px] font-bold transition"
+                        >
+                          Simulate Host Approve
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleRejectJoinRequest(req.id, 'user-david')}
+                          className="flex-1 py-1.5 rounded-lg bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 border border-rose-500/40 text-[11px] font-bold transition"
+                        >
+                          Reject
+                        </button>
+                      </div>
+                    </div>
+                  ))}
               </div>
             </div>
 
@@ -3130,6 +4085,10 @@ export default function App() {
                   {currentScreenId === 'home' && (
                     <HomeScreenPreview
                       themeMode={themeMode}
+                      rooms={rooms}
+                      invitations={invitations}
+                      joinRequests={joinRequests}
+                      currentUserId={CURRENT_PREVIEW_USER.userId}
                       onNavigateToGlobalChat={() => setCurrentScreenId('global_chat')}
                       onNavigateToNotifications={() => setCurrentScreenId('notifications')}
                       onNavigateToSettings={() => setCurrentScreenId('settings')}
@@ -3138,6 +4097,11 @@ export default function App() {
                       onNavigateToChat={() => setCurrentScreenId('chat')}
                       onNavigateToRecents={() => setCurrentScreenId('recents')}
                       onNavigateToRoute={(route) => setCurrentScreenId(route)}
+                      onNavigateToCreateRoom={() => setCurrentScreenId('create_party')}
+                      onEnterRoom={handleEnterRoom}
+                      onDeclineInvitation={handleDeclineInvitation}
+                      onLookupRoomByCode={handleLookupRoomByCode}
+                      onSubmitPrivatePassword={handleSubmitPrivatePassword}
                       onRequestPermission={(type) => setActivePermissionType(type)}
                       grantedPermissions={grantedPermissions}
                       onShowToast={showNotification}
@@ -3145,47 +4109,109 @@ export default function App() {
                   )}
 
                   {/* ======================================================== */}
-                  {/* MAIN TAB PLACEHOLDER: CHAT / DIRECT MESSAGES */}
+                  {/* CREATE ROOM SCREEN (WATCH PARTY OR HANGOUT) */}
+                  {/* ======================================================== */}
+                  {currentScreenId === 'create_party' && (
+                    <CreateRoomScreen
+                      themeMode={themeMode}
+                      onCreateRoom={handleCreateRoom}
+                      onNavigateBack={() => setCurrentScreenId('home')}
+                    />
+                  )}
+
+                  {/* ======================================================== */}
+                  {/* ACTIVE WATCH PARTY / HANGOUT ROOM SCREEN */}
+                  {/* ======================================================== */}
+                  {currentScreenId === 'watch_room' && (
+                    <RoomScreen
+                      themeMode={themeMode}
+                      room={rooms.find((r) => r.internalId === activeRoomId) || null}
+                      currentUserId={CURRENT_PREVIEW_USER.userId}
+                      chatMessages={roomChatByRoomId[activeRoomId] || []}
+                      joinRequests={joinRequests}
+                      invitations={invitations}
+                      grantedPermissions={grantedPermissions}
+                      onRequestPermission={(type) => setActivePermissionType(type)}
+                      onShowToast={showNotification}
+                      onSendChatMessage={handleSendRoomChatMessage}
+                      onTransitionVideoSource={handleTransitionVideoSource}
+                      onApproveRequest={(reqId) =>
+                        handleApproveJoinRequest(reqId, CURRENT_PREVIEW_USER.userId)
+                      }
+                      onRejectRequest={(reqId) =>
+                        handleRejectJoinRequest(reqId, CURRENT_PREVIEW_USER.userId)
+                      }
+                      onSimulateJoinRequest={handleSimulateJoinRequest}
+                      onSendInvite={handleSendRoomInvite}
+                      onRevokeInvite={handleRevokeRoomInvite}
+                      onUpdateAdminPermissions={handleUpdateAdminPermissions}
+                      onDestroyRoom={handleDestroyRoom}
+                      onLeaveRoom={() => setCurrentScreenId('home')}
+                      onOpenGlobalChat={() => setCurrentScreenId('global_chat')}
+                    />
+                  )}
+
+                  {/* ======================================================== */}
+                  {/* MAIN TAB: CHAT (1-ON-1 DIRECT MESSAGES) */}
                   {/* ======================================================== */}
                   {currentScreenId === 'chat' && (
-                    <div className={`flex-1 flex flex-col justify-between relative select-none h-full overflow-hidden ${
-                      themeMode === 'light' ? 'bg-[#F8F9FD] text-slate-900' : 'bg-[#0E0E12] text-white'
-                    }`}>
-                      <header className={`px-4 py-3 border-b flex items-center justify-between shrink-0 ${
-                        themeMode === 'light' ? 'bg-white border-slate-200' : 'bg-[#151522] border-[#222234]'
-                      }`}>
-                        <div className="flex items-center space-x-2">
-                          <WachyWordmark size="md" themeMode={themeMode} />
-                          <span className="text-xs font-semibold text-slate-400">• Direct Messages</span>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => setCurrentScreenId('notifications')}
-                          className={`w-8 h-8 rounded-xl flex items-center justify-center ${
-                            themeMode === 'light' ? 'hover:bg-slate-100 text-slate-600' : 'hover:bg-white/10 text-slate-300'
-                          }`}
-                        >
-                          <Bell className="w-4 h-4" />
-                        </button>
-                      </header>
+                    <DmListScreen
+                      themeMode={themeMode}
+                      conversations={dmConversations.filter(
+                        (c) =>
+                          !blockedUserIds.includes(c.participantId) &&
+                          (c.isFriend || dmFriendIds.includes(c.participantId))
+                      )}
+                      pendingRequestsCount={connectionRequests.length}
+                      onOpenConversation={handleOpenDmConversation}
+                      onOpenRequests={() => setCurrentScreenId('dm_requests')}
+                      onOpenProfile={(profile) => setSelectedDmProfile(profile)}
+                      onToggleMute={handleToggleDmMute}
+                      onDeleteConversation={handleDeleteDmConversation}
+                      onNavigateRoute={(route: MainNavRoute) => setCurrentScreenId(route)}
+                      onCreateParty={() => setCurrentScreenId('create_party')}
+                    />
+                  )}
 
-                      <div className="flex-1 flex flex-col items-center justify-center p-6 text-center pb-24">
-                        <div className="w-14 h-14 rounded-full bg-[#6C5CE7]/10 flex items-center justify-center mb-3 text-[#6C5CE7]">
-                          <MessageCircle className="w-7 h-7" />
-                        </div>
-                        <h4 className="text-sm font-bold mb-1">Direct Messages</h4>
-                        <p className="text-xs text-slate-400 max-w-xs leading-relaxed">
-                          Direct 1-on-1 and group chats with your friends will appear here in the upcoming roadmap release.
-                        </p>
-                      </div>
-
-                      <WachyBottomNav
-                        currentRoute="chat"
+                  {/* ======================================================== */}
+                  {/* DM THREAD: 1-ON-1 CONVERSATION SCREEN */}
+                  {/* ======================================================== */}
+                  {currentScreenId === 'dm_thread' && (() => {
+                    const activeConv =
+                      dmConversations.find((c) => c.id === activeDmConversationId) ||
+                      dmConversations[0];
+                    if (!activeConv) {
+                      return null;
+                    }
+                    return (
+                      <DmThreadScreen
                         themeMode={themeMode}
-                        onNavigate={(route) => setCurrentScreenId(route)}
-                        onCreateParty={() => showNotification('Party creation modal triggered')}
+                        conversation={activeConv}
+                        messages={dmMessagesByConv[activeConv.id] || []}
+                        onNavigateBack={() => setCurrentScreenId('chat')}
+                        onSendMessage={handleSendDmMessage}
+                        onOpenProfile={(profile) => setSelectedDmProfile(profile)}
+                        onToggleMute={handleToggleDmMute}
+                        onBlockUser={handleBlockDmUser}
+                        onDeleteConversation={handleDeleteDmConversation}
                       />
-                    </div>
+                    );
+                  })()}
+
+                  {/* ======================================================== */}
+                  {/* UNIFIED CONNECTION REQUESTS SCREEN */}
+                  {/* ======================================================== */}
+                  {currentScreenId === 'dm_requests' && (
+                    <DmRequestsScreen
+                      themeMode={themeMode}
+                      connectionRequests={connectionRequests}
+                      friendIds={dmFriendIds}
+                      onNavigateBack={() => setCurrentScreenId('chat')}
+                      onAcceptRequest={handleAcceptConnectionRequest}
+                      onDeclineRequest={handleDeclineConnectionRequest}
+                      onBlockUser={handleBlockDmUser}
+                      onOpenProfile={(profile) => setSelectedDmProfile(profile)}
+                    />
                   )}
 
                   {/* ======================================================== */}
@@ -3227,7 +4253,7 @@ export default function App() {
                         currentRoute="recents"
                         themeMode={themeMode}
                         onNavigate={(route) => setCurrentScreenId(route)}
-                        onCreateParty={() => showNotification('Party creation modal triggered')}
+                        onCreateParty={() => setCurrentScreenId('create_party')}
                       />
                     </div>
                   )}
@@ -3903,6 +4929,8 @@ export default function App() {
                       }}
                       onRequestPermission={(type) => setActivePermissionType(type)}
                       grantedPermissions={grantedPermissions}
+                      showOnlineStatus={showOnlineStatus}
+                      onToggleShowOnlineStatus={handleToggleShowOnlineStatus}
                       onShowToast={showNotification}
                     />
                   )}
@@ -3916,7 +4944,19 @@ export default function App() {
                       onNavigateBack={() => setCurrentScreenId('home')}
                       onNavigateSettings={() => setCurrentScreenId('settings')}
                       onRequestPermission={(type) => setActivePermissionType(type)}
+                      showOnlineStatus={showOnlineStatus}
                       onShowToast={showNotification}
+                    />
+                  )}
+
+                  {/* DM CONTACT PROFILE MODAL */}
+                  {selectedDmProfile && (
+                    <DmContactProfileModal
+                      themeMode={themeMode}
+                      profile={selectedDmProfile}
+                      onDismiss={() => setSelectedDmProfile(null)}
+                      onMessage={handleMessageDmProfile}
+                      onBlock={handleBlockDmUser}
                     />
                   )}
 

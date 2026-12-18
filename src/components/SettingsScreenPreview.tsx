@@ -13,7 +13,8 @@ import {
   CheckCircle,
   AlertTriangle,
   Globe,
-  Bell
+  Bell,
+  Eye
 } from 'lucide-react';
 import { PermissionType } from './PermissionDialogPreview';
 
@@ -42,6 +43,8 @@ interface SettingsScreenPreviewProps {
   onLogout: () => void;
   onRequestPermission: (type: PermissionType) => void;
   grantedPermissions: Set<PermissionType>;
+  showOnlineStatus: boolean;
+  onToggleShowOnlineStatus: () => void;
   onShowToast: (msg: string) => void;
 }
 
@@ -52,6 +55,8 @@ export const SettingsScreenPreview: React.FC<SettingsScreenPreviewProps> = ({
   onLogout,
   onRequestPermission,
   grantedPermissions,
+  showOnlineStatus,
+  onToggleShowOnlineStatus,
   onShowToast
 }) => {
   const [stopInvitations, setStopInvitations] = useState(false);
@@ -229,6 +234,59 @@ export const SettingsScreenPreview: React.FC<SettingsScreenPreviewProps> = ({
                 <span
                   className={`w-4 h-4 rounded-full bg-white absolute top-1 transition-transform ${
                     pipEnabled ? 'right-1' : 'left-1'
+                  }`}
+                />
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {/* SECTION 2B: PRIVACY */}
+        <div>
+          <div className="text-[11px] font-bold text-[#6C5CE7] uppercase tracking-wider mb-2 px-1">
+            Privacy
+          </div>
+          <div
+            className={`rounded-2xl border overflow-hidden ${
+              themeMode === 'light'
+                ? 'bg-white border-slate-200 shadow-xs'
+                : 'bg-[#151526] border-[#25253C]'
+            }`}
+          >
+            <div className="p-3.5 flex items-center justify-between">
+              <div className="flex items-center space-x-3 pr-2">
+                <div className="w-9 h-9 rounded-xl bg-[#72B58A]/15 flex items-center justify-center text-[#72B58A]">
+                  <Eye className="w-5 h-5" />
+                </div>
+                <div>
+                  <div className="text-xs font-bold">Show my online status</div>
+                  <div className="text-[10px] text-slate-400">
+                    {showOnlineStatus
+                      ? 'Visible as a subtle ring on your profile picture'
+                      : 'Online presence hidden from other users'}
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={showOnlineStatus}
+                aria-label="Show my online status"
+                onClick={() => {
+                  onToggleShowOnlineStatus();
+                  onShowToast(
+                    !showOnlineStatus
+                      ? 'Online status indicator visible'
+                      : 'Online status indicator hidden'
+                  );
+                }}
+                className={`w-11 h-6 rounded-full transition-colors relative shrink-0 ${
+                  showOnlineStatus ? 'bg-[#72B58A]' : 'bg-slate-600'
+                }`}
+              >
+                <span
+                  className={`w-4 h-4 rounded-full bg-white absolute top-1 transition-transform ${
+                    showOnlineStatus ? 'right-1' : 'left-1'
                   }`}
                 />
               </button>

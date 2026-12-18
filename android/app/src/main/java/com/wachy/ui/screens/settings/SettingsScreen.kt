@@ -89,6 +89,29 @@ fun SettingsScreen(
                 }
             }
 
+            // PRIVACY SETTINGS
+            item {
+                SettingsSectionHeader("Privacy")
+                Card(
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                ) {
+                    Column {
+                        SettingsToggleRow(
+                            icon = Icons.Outlined.Visibility,
+                            title = "Show my online status",
+                            subtitle = if (uiState.showOnlineStatus) {
+                                "Other users can see when you are online"
+                            } else {
+                                "Your online status is hidden from other users"
+                            },
+                            isChecked = uiState.showOnlineStatus,
+                            onCheckedChange = { viewModel.toggleShowOnlineStatus() }
+                        )
+                    }
+                }
+            }
+
             // SECTION 2: PARTY & SOCIAL PREFERENCES
             item {
                 SettingsSectionHeader("Watch Party Preferences")

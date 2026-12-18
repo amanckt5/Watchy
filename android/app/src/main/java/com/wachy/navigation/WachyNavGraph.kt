@@ -1,5 +1,6 @@
 package com.wachy.navigation
 
+import android.content.Context
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -20,6 +21,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
@@ -36,14 +38,20 @@ import com.wachy.ui.screens.auth.OtpVerificationScreen
 import com.wachy.ui.screens.auth.PhoneInputScreen
 import com.wachy.ui.screens.auth.ProfileInformationScreen
 import com.wachy.ui.screens.auth.WelcomeConsentScreen
+import com.wachy.ui.screens.chat.DmListScreen
+import com.wachy.ui.screens.chat.DmRequestsScreen
+import com.wachy.ui.screens.chat.DmThreadScreen
 import com.wachy.ui.screens.chat.GlobalChatCommentScreen
 import com.wachy.ui.screens.chat.GlobalChatScreen
 import com.wachy.ui.screens.home.HomeScreen
 import com.wachy.ui.screens.notifications.NotificationsScreen
+import com.wachy.ui.screens.party.CreatePartyScreen
 import com.wachy.ui.screens.profile.ProfileScreen
+import com.wachy.ui.screens.room.WatchRoomScreen
 import com.wachy.ui.screens.settings.SettingsScreen
 import com.wachy.ui.screens.splash.SplashScreen
 import com.wachy.viewmodel.AuthViewModel
+import com.wachy.viewmodel.DmViewModel
 import com.wachy.viewmodel.GlobalChatViewModel
 import com.wachy.viewmodel.HomeViewModel
 
@@ -52,11 +60,16 @@ fun WachyNavGraph(
     navController: NavHostController,
     startDestination: String = Screen.Splash.route
 ) {
+    val context = LocalContext.current
+    val appPrefs = remember(context) {
+        context.applicationContext.getSharedPreferences("wachy_settings", Context.MODE_PRIVATE)
+    }
     val wachyRepository = remember { MockWachyRepositoryImpl() }
     val authRepository = remember { MockAuthRepositoryImpl(wachyRepository) }
     val authViewModel = remember { AuthViewModel(authRepository, wachyRepository) }
     val authState by authViewModel.uiState.collectAsState()
-    val homeViewModel = remember { HomeViewModel() }
+    val homeViewModel = remember(appPrefs) { HomeViewModel(appPrefs) }
+    val dmViewModel = remember { DmViewModel() }
     val globalChatViewModel = remember { GlobalChatViewModel() }
 
     NavHost(
@@ -242,6 +255,12 @@ fun WachyNavGraph(
                 },
                 onNavigateToCreateParty = {
                     navController.navigate(Screen.CreateParty.route)
+                },
+                onJoinParty = { roomId ->
+                    val joined = homeViewModel.enterRoomById(roomId)
+                    if (joined != null) {
+                        navController.navigate(Screen.WatchRoom.createRoute(joined.internalId))
+                    }
                 }
             )
         }
@@ -313,10 +332,14 @@ fun WachyNavGraph(
         }
 
         composable(Screen.Chat.route) {
-            MainTabPlaceholderScreen(
-                title = "Chat",
-                subtitle = "Direct messaging and group chats will be designed in a future update.",
-                currentRoute = Screen.Chat.route,
+            DmListScreen(
+                dmViewModel = dmViewModel,
+                onOpenConversation = { conversationId ->
+                    navController.navigate(Screen.DmThread.createRoute(conversationId))
+                },
+                onOpenRequests = {
+                    navController.navigate(Screen.DmRequests.route)
+                },
                 onNavigateToRoute = { route ->
                     if (route == Screen.Home.route) {
                         navController.navigate(Screen.Home.route) {
@@ -328,6 +351,28 @@ fun WachyNavGraph(
                 },
                 onCreateParty = {
                     navController.navigate(Screen.CreateParty.route)
+                }
+            )
+        }
+
+        composable(
+            route = Screen.DmThread.route,
+            arguments = listOf(navArgument("conversationId") { type = NavType.StringType })
+        ) { backStackEntry ->
+            val conversationId = backStackEntry.arguments?.getString("conversationId") ?: return@composable
+            DmThreadScreen(
+                conversationId = conversationId,
+                dmViewModel = dmViewModel,
+                onNavigateBack = { navController.popBackStack() }
+            )
+        }
+
+        composable(Screen.DmRequests.route) {
+            DmRequestsScreen(
+                dmViewModel = dmViewModel,
+                onNavigateBack = { navController.popBackStack() },
+                onOpenConversation = { conversationId ->
+                    navController.navigate(Screen.DmThread.createRoute(conversationId))
                 }
             )
         }
@@ -353,9 +398,26 @@ fun WachyNavGraph(
         }
 
         composable(Screen.CreateParty.route) {
-            MinimalPlaceholderScreen(
-                title = "Create Watch Party",
-                subtitle = "Create Party flow will be designed in a future update.",
+            CreatePartyScreen(
+                homeViewModel = homeViewModel,
+                onRoomCreated = { roomId ->
+                    navController.navigate(Screen.WatchRoom.createRoute(roomId)) {
+                        popUpTo(Screen.CreateParty.route) { inclusive = true }
+                    }
+                },
+                onNavigateBack = { navController.popBackStack() }
+            )
+        }
+
+        composable(
+            route = Screen.WatchRoom.route,
+            arguments = listOf(navArgument("roomId") { type = NavType.StringType })
+        ) { backStackEntry ->
+            val roomId = backStackEntry.arguments?.getString("roomId") ?: return@composable
+            WatchRoomScreen(
+                partyId = roomId,
+                homeViewModel = homeViewModel,
+                onOpenChat = { navController.navigate(Screen.GlobalChat.route) },
                 onNavigateBack = { navController.popBackStack() }
             )
         }

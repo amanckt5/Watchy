@@ -1,26 +1,60 @@
 package com.wachy.viewmodel
 
+import android.content.SharedPreferences
 import androidx.lifecycle.ViewModel
 import com.wachy.R
+import com.wachy.data.manager.RoomCodeManager
 import com.wachy.data.model.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+data class PreviewPeerOption(
+    val userId: String,
+    val displayName: String,
+    val username: String
+)
+
+sealed class RoomCodeLookupResult {
+    data class NotFound(val queryCode: String) : RoomCodeLookupResult()
+    data class Unavailable(val reason: String) : RoomCodeLookupResult()
+    data class PublicOrAuthorized(val room: WachyRoom) : RoomCodeLookupResult()
+    data class AlreadyPending(val roomCode: String, val request: PrivateJoinRequest) : RoomCodeLookupResult()
+    data class RequiresPassword(val roomCode: String, val hostDisplayName: String) : RoomCodeLookupResult()
+}
+
+sealed class PrivatePasswordSubmitResult {
+    data class Error(val message: String) : PrivatePasswordSubmitResult()
+    data class AlreadyPending(val request: PrivateJoinRequest) : PrivatePasswordSubmitResult()
+    data class RequestSubmitted(val request: PrivateJoinRequest) : PrivatePasswordSubmitResult()
+}
 
 data class HomeUiState(
+    val currentUserId: String = "current_user",
+    val currentUserDisplayName: String = "You",
+    val currentUserUsername: String = "alex_wachy",
     val searchQuery: String = "",
     val selectedCategory: CategoryFilter = CategoryFilter.ALL,
+    val rooms: List<WachyRoom> = emptyList(),
+    val joinRequests: List<PrivateJoinRequest> = emptyList(),
+    val invitations: List<RoomInvitation> = emptyList(),
     val partyRooms: List<WatchPartyCardData> = emptyList(),
     val watchedHistory: List<WatchedHistoryItem> = emptyList(),
     val activeFriends: List<FriendActivityItem> = emptyList(),
-    
+    val activeRoomId: String? = null,
+    val roomChatMessagesByRoomId: Map<String, List<RoomChatMessage>> = emptyMap(),
+    val ownerNotifications: List<String> = emptyList(),
+
     // UI Panels / Sheets
     val isHamburgerOpen: Boolean = false,
     val isPremiumSheetOpen: Boolean = false,
     val isCreatePartySheetOpen: Boolean = false,
     val activePermissionRequest: WachyPermissionType? = null,
-    
+
     // Application Settings (Home & Main Wachy Settings)
     val stopInvitations: Boolean = false,
     val nsfwContentEnabled: Boolean = false,
@@ -29,34 +63,56 @@ data class HomeUiState(
     val selectedLanguage: AppLanguage = AppLanguage.ENGLISH,
     val isLanguagePickerOpen: Boolean = false,
     val grantedPermissions: Set<WachyPermissionType> = setOf(WachyPermissionType.NOTIFICATIONS),
-    
+    val showOnlineStatus: Boolean = true,
+
     // Banner / Status
     val toastMessage: String? = null
 ) {
+    /**
+     * Strict visibility rules:
+     * - Invited section: ONLY active rooms where the current user has a PENDING invitation OR an APPROVED private request.
+     * - Friends / Trending / All (Discover): ONLY active PUBLIC rooms (PRIVATE rooms NEVER appear here).
+     */
     val invitedPartyRooms: List<WatchPartyCardData>
         get() = partyRooms.filter { room ->
-            room.isInvited && matchesSearch(room)
+            (room.isInvited || room.isApprovedPrivate) && matchesSearch(room)
         }
 
     val friendsPartyRooms: List<WatchPartyCardData>
         get() = partyRooms.filter { room ->
-            room.hasFriendInside && !room.isInvited && matchesSearch(room)
+            room.privacy != RoomPrivacy.PRIVATE && room.hasFriendInside && !room.isInvited && matchesSearch(room)
         }
 
     val trendingPartyRooms: List<WatchPartyCardData>
         get() = partyRooms.filter { room ->
-            (room.isTrending || room.currentParticipants >= 20) && matchesSearch(room)
+            room.privacy != RoomPrivacy.PRIVATE && (room.isTrending || room.currentParticipants >= 20) && matchesSearch(room)
+        }
+
+    val discoverPartyRooms: List<WatchPartyCardData>
+        get() = partyRooms.filter { room ->
+            room.privacy != RoomPrivacy.PRIVATE && matchesSearch(room)
         }
 
     val filteredPartyRooms: List<WatchPartyCardData>
+        get() = when (selectedCategory) {
+            CategoryFilter.ALL -> discoverPartyRooms
+            CategoryFilter.INVITED -> invitedPartyRooms
+            CategoryFilter.FRIENDS -> friendsPartyRooms
+            CategoryFilter.TRENDING -> trendingPartyRooms
+        }
+
+    val currentUserPendingRequests: List<PrivateJoinRequest>
         get() {
-            return when (selectedCategory) {
-                CategoryFilter.ALL -> partyRooms.filter { matchesSearch(it) }
-                CategoryFilter.INVITED -> invitedPartyRooms
-                CategoryFilter.FRIENDS -> friendsPartyRooms
-                CategoryFilter.TRENDING -> trendingPartyRooms
+            val activeRoomIds = rooms.filter { it.status == RoomStatus.ACTIVE }.map { it.internalId }.toSet()
+            return joinRequests.filter {
+                it.requesterId == currentUserId &&
+                    it.status == JoinRequestStatus.PENDING &&
+                    it.roomId in activeRoomIds
             }
         }
+
+    fun getRoomById(roomId: String): WachyRoom? =
+        rooms.firstOrNull { it.internalId == roomId && it.status == RoomStatus.ACTIVE }
 
     private fun matchesSearch(room: WatchPartyCardData): Boolean {
         val trimmed = searchQuery.trim()
@@ -67,12 +123,10 @@ data class HomeUiState(
             if (userTerm.isBlank()) return true
             val hostNameLower = room.hostName.lowercase()
             val hostUsernameLower = room.hostName.lowercase().replace(" ", "_")
-            val fullHandle1 = "@$hostNameLower"
-            val fullHandle2 = "@$hostUsernameLower"
             return hostNameLower.contains(userTerm) ||
-                    hostUsernameLower.contains(userTerm) ||
-                    fullHandle1.contains(trimmed.lowercase()) ||
-                    fullHandle2.contains(trimmed.lowercase())
+                hostUsernameLower.contains(userTerm) ||
+                "@$hostNameLower".contains(trimmed.lowercase()) ||
+                "@$hostUsernameLower".contains(trimmed.lowercase())
         }
 
         val q = trimmed.lowercase()
@@ -85,32 +139,68 @@ data class HomeUiState(
         val categoryLower = room.category.lowercase()
         val sourceLower = room.source.lowercase()
         val roomCodeLower = room.roomCode.lowercase()
-        val fullRoomCodeLower = "wachy-${roomCodeLower}"
+        val fullRoomCodeLower = "wachy-$roomCodeLower"
         val mediaSubLower = room.mediaSubtitle?.lowercase() ?: ""
 
         return hostNameLower.contains(q) ||
-                hostUsernameLower.contains(q) ||
-                titleLower.contains(q) ||
-                videoTitleLower.contains(q) ||
-                categoryLower.contains(q) ||
-                sourceLower.contains(q) ||
-                roomCodeLower.contains(q) ||
-                (cleanCodeQuery.isNotEmpty() && roomCodeLower.contains(cleanCodeQuery)) ||
-                fullRoomCodeLower.contains(q) ||
-                mediaSubLower.contains(q)
+            hostUsernameLower.contains(q) ||
+            titleLower.contains(q) ||
+            videoTitleLower.contains(q) ||
+            categoryLower.contains(q) ||
+            sourceLower.contains(q) ||
+            roomCodeLower.contains(q) ||
+            (cleanCodeQuery.isNotEmpty() && roomCodeLower.contains(cleanCodeQuery)) ||
+            fullRoomCodeLower.contains(q) ||
+            mediaSubLower.contains(q)
     }
 }
 
-class HomeViewModel : ViewModel() {
+class HomeViewModel(
+    private val prefs: SharedPreferences? = null,
+    val roomCodeManager: RoomCodeManager = RoomCodeManager()
+) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(
-        HomeUiState(
-            partyRooms = createInitialPartyRooms(),
-            watchedHistory = createInitialWatchedHistory(),
-            activeFriends = createInitialActiveFriends()
-        )
+    companion object {
+        private const val KEY_SHOW_ONLINE_STATUS = "show_online_status"
+        private const val MAX_ROOM_CHAT_MESSAGES = 100
+    }
+
+    val peerDirectory: List<PreviewPeerOption> = listOf(
+        PreviewPeerOption("user_aryan", "Aryan", "aryan_k"),
+        PreviewPeerOption("user_sneha", "Sneha", "sneha_r"),
+        PreviewPeerOption("user_kenji", "Kenji", "kenji_s"),
+        PreviewPeerOption("user_elena", "Elena", "elena_r"),
+        PreviewPeerOption("user_maya", "Maya Chen", "maya_chen"),
+        PreviewPeerOption("user_david", "David", "david_w")
     )
+
+    private var roomIdCounter = 100
+    private var requestCounter = 10
+    private var inviteCounter = 10
+
+    private val _uiState = MutableStateFlow(buildInitialUiState())
     val uiState: StateFlow<HomeUiState> = _uiState.asStateFlow()
+
+    private fun buildInitialUiState(): HomeUiState {
+        val currentUserId = "current_user"
+        val initialRooms = createInitialWachyRooms()
+        val initialInvites = createInitialInvitations()
+        val initialCards = projectFeedCards(
+            rooms = initialRooms,
+            invitations = initialInvites,
+            joinRequests = emptyList(),
+            currentUserId = currentUserId
+        )
+        return HomeUiState(
+            currentUserId = currentUserId,
+            rooms = initialRooms,
+            invitations = initialInvites,
+            partyRooms = initialCards,
+            watchedHistory = createInitialWatchedHistory(),
+            activeFriends = createInitialActiveFriends(),
+            showOnlineStatus = prefs?.getBoolean(KEY_SHOW_ONLINE_STATUS, true) ?: true
+        )
+    }
 
     fun onSearchQueryChanged(query: String) {
         _uiState.update { it.copy(searchQuery = query) }
@@ -143,7 +233,9 @@ class HomeViewModel : ViewModel() {
         _uiState.update { state ->
             state.copy(
                 activePermissionRequest = null,
-                toastMessage = if (current == WachyPermissionType.MICROPHONE) "Microphone permission is required to speak in party rooms." else state.toastMessage
+                toastMessage = if (current == WachyPermissionType.MICROPHONE) {
+                    "Microphone permission is required to speak in party rooms."
+                } else state.toastMessage
             )
         }
     }
@@ -175,7 +267,6 @@ class HomeViewModel : ViewModel() {
     fun toggleNsfwContent() {
         val current = _uiState.value.nsfwContentEnabled
         if (!current) {
-            // Opening NSFW requires acknowledgement dialog (modular age-gate preparation)
             _uiState.update { it.copy(isNsfwNoticeOpen = true) }
         } else {
             _uiState.update { it.copy(nsfwContentEnabled = false, toastMessage = "Mature / NSFW content hidden") }
@@ -206,6 +297,17 @@ class HomeViewModel : ViewModel() {
         }
     }
 
+    fun toggleShowOnlineStatus() {
+        _uiState.update { state ->
+            val next = !state.showOnlineStatus
+            prefs?.edit()?.putBoolean(KEY_SHOW_ONLINE_STATUS, next)?.apply()
+            state.copy(
+                showOnlineStatus = next,
+                toastMessage = if (next) "Online status visible to others" else "Online status hidden from others"
+            )
+        }
+    }
+
     fun setLanguagePickerOpen(isOpen: Boolean) {
         _uiState.update { it.copy(isLanguagePickerOpen = isOpen) }
     }
@@ -228,140 +330,872 @@ class HomeViewModel : ViewModel() {
         _uiState.update { it.copy(toastMessage = null) }
     }
 
-    private fun createInitialPartyRooms(): List<WatchPartyCardData> {
+    // -------------------------------------------------------------------------
+    // Room Creation, Lifecycle, Privacy, Code Lookup & In-Room Management
+    // -------------------------------------------------------------------------
+
+    fun createRoom(
+        videoUrlInput: String,
+        privacy: RoomPrivacyOption,
+        numericPassword: String,
+        customTitle: String = ""
+    ): Result<WachyRoom> {
+        val state = _uiState.value
+        val videoValidation = VideoLinkValidator.validate(videoUrlInput)
+        if (videoValidation is VideoLinkValidationResult.Invalid) {
+            return Result.failure(IllegalArgumentException(videoValidation.errorMessage))
+        }
+
+        if (privacy == RoomPrivacyOption.PRIVATE) {
+            val pwResult = NumericPasswordValidator.validate(numericPassword)
+            if (pwResult is NumericPasswordValidationResult.Invalid) {
+                return Result.failure(IllegalArgumentException(pwResult.errorMessage))
+            }
+        }
+
+        val videoMeta = (videoValidation as? VideoLinkValidationResult.Valid)?.metadata
+        val roomType = if (videoMeta != null) RoomType.WATCH_PARTY else RoomType.HANGOUT
+
+        val activeCodes = state.rooms
+            .filter { it.status == RoomStatus.ACTIVE }
+            .map { it.roomCode }
+            .toSet()
+
+        val allocatedCode = roomCodeManager.allocateCode(activeCodes)
+        roomIdCounter += 1
+        val internalId = "room_internal_$roomIdCounter"
+
+        val resolvedTitle = customTitle.trim().ifBlank {
+            videoMeta?.title ?: "${state.currentUserDisplayName}'s Hangout"
+        }
+
+        val newRoom = WachyRoom(
+            internalId = internalId,
+            roomCode = allocatedCode,
+            title = resolvedTitle,
+            roomType = roomType,
+            videoSource = videoMeta,
+            privacy = privacy,
+            numericPassword = if (privacy == RoomPrivacyOption.PRIVATE) numericPassword else null,
+            ownerId = state.currentUserId,
+            ownerName = state.currentUserDisplayName,
+            ownerUsername = state.currentUserUsername,
+            participants = listOf(
+                RoomParticipant(
+                    userId = state.currentUserId,
+                    displayName = state.currentUserDisplayName,
+                    username = state.currentUserUsername,
+                    isOwner = true,
+                    isOnline = true
+                )
+            ),
+            status = RoomStatus.ACTIVE,
+            hasFriendInside = false,
+            isTrending = false,
+            category = if (roomType == RoomType.HANGOUT) "Hangout" else "All"
+        )
+
+        val initialGreeting = RoomChatMessage(
+            id = "rc_${System.currentTimeMillis()}",
+            senderId = "system",
+            senderName = "Wachy",
+            content = if (roomType == RoomType.WATCH_PARTY) {
+                "Watch Party ready (${newRoom.roomCode}). Mic starts muted."
+            } else {
+                "Hangout Room ready (${newRoom.roomCode}). Tap Select Video Source anytime to watch together."
+            },
+            timestampLabel = currentTimeLabel()
+        )
+
+        _uiState.update { current ->
+            val updatedRooms = listOf(newRoom) + current.rooms
+            current.copy(
+                rooms = updatedRooms,
+                activeRoomId = newRoom.internalId,
+                partyRooms = projectFeedCards(
+                    rooms = updatedRooms,
+                    invitations = current.invitations,
+                    joinRequests = current.joinRequests,
+                    currentUserId = current.currentUserId
+                ),
+                roomChatMessagesByRoomId = current.roomChatMessagesByRoomId + (newRoom.internalId to listOf(initialGreeting)),
+                toastMessage = "Created ${roomType.displayName} • Code ${newRoom.roomCode}"
+            )
+        }
+        return Result.success(newRoom)
+    }
+
+    fun lookupRoomByCode(rawCode: String): RoomCodeLookupResult {
+        val state = _uiState.value
+        val normalized = roomCodeManager.normalizeCode(rawCode)
+        if (normalized.isBlank()) {
+            return RoomCodeLookupResult.NotFound(rawCode)
+        }
+
+        val matchingRoom = state.rooms.firstOrNull {
+            roomCodeManager.normalizeCode(it.roomCode) == normalized
+        }
+
+        if (matchingRoom == null) {
+            return if (roomCodeManager.isCodeInCooldown(normalized)) {
+                RoomCodeLookupResult.Unavailable("This room has ended and its code is cooling down.")
+            } else {
+                RoomCodeLookupResult.NotFound(normalized)
+            }
+        }
+
+        if (matchingRoom.status != RoomStatus.ACTIVE) {
+            return RoomCodeLookupResult.Unavailable("This room is no longer active.")
+        }
+
+        if (matchingRoom.privacy == RoomPrivacyOption.PUBLIC) {
+            return RoomCodeLookupResult.PublicOrAuthorized(matchingRoom)
+        }
+
+        // Private room authorization checks
+        val userId = state.currentUserId
+        val isOwnerOrMember = matchingRoom.ownerId == userId ||
+            matchingRoom.participants.any { it.userId == userId }
+        val hasInvite = state.invitations.any {
+            it.roomId == matchingRoom.internalId &&
+                it.targetUserId == userId &&
+                it.status == InvitationStatus.PENDING
+        }
+        val isApproved = state.joinRequests.any {
+            it.roomId == matchingRoom.internalId &&
+                it.requesterId == userId &&
+                it.status == JoinRequestStatus.APPROVED
+        }
+
+        if (isOwnerOrMember || hasInvite || isApproved) {
+            return RoomCodeLookupResult.PublicOrAuthorized(matchingRoom)
+        }
+
+        val existingPending = state.joinRequests.firstOrNull {
+            it.roomId == matchingRoom.internalId &&
+                it.requesterId == userId &&
+                it.status == JoinRequestStatus.PENDING
+        }
+        if (existingPending != null) {
+            return RoomCodeLookupResult.AlreadyPending(matchingRoom.roomCode, existingPending)
+        }
+
+        // Do NOT expose private room details such as title, video, or member list
+        return RoomCodeLookupResult.RequiresPassword(
+            roomCode = matchingRoom.roomCode,
+            hostDisplayName = matchingRoom.ownerName
+        )
+    }
+
+    fun submitPrivateRoomPassword(rawCode: String, passwordInput: String): PrivatePasswordSubmitResult {
+        val state = _uiState.value
+        val pwValidation = NumericPasswordValidator.validate(passwordInput)
+        if (pwValidation is NumericPasswordValidationResult.Invalid) {
+            return PrivatePasswordSubmitResult.Error(pwValidation.errorMessage)
+        }
+
+        val normalized = roomCodeManager.normalizeCode(rawCode)
+        val room = state.rooms.firstOrNull {
+            it.status == RoomStatus.ACTIVE && roomCodeManager.normalizeCode(it.roomCode) == normalized
+        } ?: return PrivatePasswordSubmitResult.Error("Room is unavailable or has ended.")
+
+        if (room.numericPassword != passwordInput) {
+            return PrivatePasswordSubmitResult.Error("Incorrect room password. Please try again.")
+        }
+
+        val existingPending = state.joinRequests.firstOrNull {
+            it.roomId == room.internalId &&
+                it.requesterId == state.currentUserId &&
+                it.status == JoinRequestStatus.PENDING
+        }
+        if (existingPending != null) {
+            return PrivatePasswordSubmitResult.AlreadyPending(existingPending)
+        }
+
+        requestCounter += 1
+        val newRequest = PrivateJoinRequest(
+            id = "req_$requestCounter",
+            roomId = room.internalId,
+            roomCode = room.roomCode,
+            requesterId = state.currentUserId,
+            requesterName = state.currentUserDisplayName,
+            requesterUsername = state.currentUserUsername,
+            status = JoinRequestStatus.PENDING
+        )
+
+        _uiState.update { current ->
+            val updatedRequests = current.joinRequests + newRequest
+            current.copy(
+                joinRequests = updatedRequests,
+                ownerNotifications = listOf(
+                    "Join request from @${state.currentUserUsername} for ${room.roomCode}"
+                ) + current.ownerNotifications,
+                toastMessage = "Password verified. Join request sent to room owner."
+            )
+        }
+        return PrivatePasswordSubmitResult.RequestSubmitted(newRequest)
+    }
+
+    fun approveJoinRequest(requestId: String, actorUserId: String = _uiState.value.currentUserId) {
+        val state = _uiState.value
+        val req = state.joinRequests.firstOrNull { it.id == requestId && it.status == JoinRequestStatus.PENDING } ?: return
+        val room = state.getRoomById(req.roomId) ?: return
+        if (!room.canApproveJoinRequests(actorUserId)) {
+            triggerToast("You do not have permission to approve requests.")
+            return
+        }
+
+        _uiState.update { current ->
+            val updatedRequests = current.joinRequests.map {
+                if (it.id == requestId) it.copy(status = JoinRequestStatus.APPROVED, updatedAtMs = System.currentTimeMillis())
+                else it
+            }
+            val updatedRooms = current.rooms.map { r ->
+                if (r.internalId != room.internalId) r
+                else if (r.participants.any { it.userId == req.requesterId }) r
+                else r.copy(
+                    participants = r.participants + RoomParticipant(
+                        userId = req.requesterId,
+                        displayName = req.requesterName,
+                        username = req.requesterUsername,
+                        isOwner = false,
+                        isOnline = true
+                    )
+                )
+            }
+            current.copy(
+                rooms = updatedRooms,
+                joinRequests = updatedRequests,
+                partyRooms = projectFeedCards(
+                    rooms = updatedRooms,
+                    invitations = current.invitations,
+                    joinRequests = updatedRequests,
+                    currentUserId = current.currentUserId
+                ),
+                toastMessage = "Approved ${req.requesterName} for room ${room.roomCode}"
+            )
+        }
+    }
+
+    fun rejectJoinRequest(requestId: String, actorUserId: String = _uiState.value.currentUserId) {
+        val state = _uiState.value
+        val req = state.joinRequests.firstOrNull { it.id == requestId && it.status == JoinRequestStatus.PENDING } ?: return
+        val room = state.getRoomById(req.roomId) ?: return
+        if (!room.canApproveJoinRequests(actorUserId)) {
+            triggerToast("You do not have permission to reject requests.")
+            return
+        }
+
+        _uiState.update { current ->
+            val updatedRequests = current.joinRequests.map {
+                if (it.id == requestId) it.copy(status = JoinRequestStatus.REJECTED, updatedAtMs = System.currentTimeMillis())
+                else it
+            }
+            current.copy(
+                joinRequests = updatedRequests,
+                toastMessage = "Rejected join request from ${req.requesterName}"
+            )
+        }
+    }
+
+    fun simulateIncomingJoinRequestForRoom(roomId: String) {
+        val state = _uiState.value
+        val room = state.getRoomById(roomId) ?: return
+        val peer = peerDirectory.firstOrNull { p ->
+            room.participants.none { it.userId == p.userId } &&
+                state.joinRequests.none { it.roomId == roomId && it.requesterId == p.userId && it.status == JoinRequestStatus.PENDING }
+        } ?: peerDirectory.first()
+
+        val alreadyPending = state.joinRequests.any {
+            it.roomId == roomId && it.requesterId == peer.userId && it.status == JoinRequestStatus.PENDING
+        }
+        if (alreadyPending) {
+            triggerToast("${peer.displayName} already has a pending request.")
+            return
+        }
+
+        requestCounter += 1
+        val newReq = PrivateJoinRequest(
+            id = "req_$requestCounter",
+            roomId = room.internalId,
+            roomCode = room.roomCode,
+            requesterId = peer.userId,
+            requesterName = peer.displayName,
+            requesterUsername = peer.username,
+            status = JoinRequestStatus.PENDING
+        )
+        _uiState.update { current ->
+            current.copy(
+                joinRequests = listOf(newReq) + current.joinRequests,
+                toastMessage = "${peer.displayName} (@${peer.username}) requested to join ${room.roomCode}"
+            )
+        }
+    }
+
+    fun sendRoomInvitation(
+        roomId: String,
+        targetPeer: PreviewPeerOption,
+        actorUserId: String = _uiState.value.currentUserId
+    ) {
+        val state = _uiState.value
+        val room = state.getRoomById(roomId) ?: return
+        if (!room.canInviteUsers(actorUserId)) {
+            triggerToast("You do not have permission to invite users.")
+            return
+        }
+        val alreadyPending = state.invitations.any {
+            it.roomId == roomId && it.targetUserId == targetPeer.userId && it.status == InvitationStatus.PENDING
+        }
+        if (alreadyPending) {
+            triggerToast("${targetPeer.displayName} is already invited.")
+            return
+        }
+
+        inviteCounter += 1
+        val invitation = RoomInvitation(
+            id = "inv_$inviteCounter",
+            roomId = room.internalId,
+            roomCode = room.roomCode,
+            roomTitle = room.title,
+            roomType = room.roomType,
+            hostName = room.ownerName,
+            targetUserId = targetPeer.userId,
+            targetUsername = targetPeer.username,
+            invitedByUserId = actorUserId,
+            status = InvitationStatus.PENDING
+        )
+
+        _uiState.update { current ->
+            val updatedInvites = listOf(invitation) + current.invitations
+            current.copy(
+                invitations = updatedInvites,
+                partyRooms = projectFeedCards(
+                    rooms = current.rooms,
+                    invitations = updatedInvites,
+                    joinRequests = current.joinRequests,
+                    currentUserId = current.currentUserId
+                ),
+                toastMessage = "Invited @${targetPeer.username} to ${room.roomCode}"
+            )
+        }
+    }
+
+    fun revokeRoomInvitation(invitationId: String, actorUserId: String = _uiState.value.currentUserId) {
+        val state = _uiState.value
+        val invite = state.invitations.firstOrNull { it.id == invitationId && it.status == InvitationStatus.PENDING } ?: return
+        val room = state.getRoomById(invite.roomId) ?: return
+        if (!room.canInviteUsers(actorUserId)) {
+            triggerToast("You do not have permission to revoke invitations.")
+            return
+        }
+        _uiState.update { current ->
+            val updatedInvites = current.invitations.map {
+                if (it.id == invitationId) it.copy(status = InvitationStatus.REVOKED) else it
+            }
+            current.copy(
+                invitations = updatedInvites,
+                partyRooms = projectFeedCards(
+                    rooms = current.rooms,
+                    invitations = updatedInvites,
+                    joinRequests = current.joinRequests,
+                    currentUserId = current.currentUserId
+                ),
+                toastMessage = "Revoked invitation for @${invite.targetUsername}"
+            )
+        }
+    }
+
+    fun acceptInvitationAndEnter(invitationId: String): WachyRoom? {
+        val state = _uiState.value
+        val invite = state.invitations.firstOrNull {
+            it.id == invitationId && it.status == InvitationStatus.PENDING
+        } ?: return null
+        val room = state.getRoomById(invite.roomId) ?: return null
+
+        _uiState.update { current ->
+            val updatedInvites = current.invitations.map {
+                if (it.id == invitationId) it.copy(status = InvitationStatus.ACCEPTED) else it
+            }
+            val updatedRooms = addCurrentUserParticipant(current.rooms, room.internalId, current)
+            current.copy(
+                rooms = updatedRooms,
+                invitations = updatedInvites,
+                activeRoomId = room.internalId,
+                partyRooms = projectFeedCards(
+                    rooms = updatedRooms,
+                    invitations = updatedInvites,
+                    joinRequests = current.joinRequests,
+                    currentUserId = current.currentUserId
+                ),
+                toastMessage = "Joined ${room.title}"
+            )
+        }
+        return _uiState.value.getRoomById(room.internalId)
+    }
+
+    fun declineInvitation(invitationId: String) {
+        _uiState.update { current ->
+            val updatedInvites = current.invitations.map {
+                if (it.id == invitationId && it.status == InvitationStatus.PENDING) {
+                    it.copy(status = InvitationStatus.DECLINED)
+                } else it
+            }
+            current.copy(
+                invitations = updatedInvites,
+                partyRooms = projectFeedCards(
+                    rooms = current.rooms,
+                    invitations = updatedInvites,
+                    joinRequests = current.joinRequests,
+                    currentUserId = current.currentUserId
+                ),
+                toastMessage = "Invitation declined"
+            )
+        }
+    }
+
+    fun enterRoomById(roomId: String): WachyRoom? {
+        val state = _uiState.value
+        val room = state.getRoomById(roomId) ?: return null
+
+        // If user entered via a pending invitation card, consume invitation cleanly
+        val pendingInvite = state.invitations.firstOrNull {
+            it.roomId == room.internalId &&
+                it.targetUserId == state.currentUserId &&
+                it.status == InvitationStatus.PENDING
+        }
+        if (pendingInvite != null) {
+            return acceptInvitationAndEnter(pendingInvite.id)
+        }
+
+        _uiState.update { current ->
+            val updatedRooms = addCurrentUserParticipant(current.rooms, room.internalId, current)
+            current.copy(
+                rooms = updatedRooms,
+                activeRoomId = room.internalId,
+                partyRooms = projectFeedCards(
+                    rooms = updatedRooms,
+                    invitations = current.invitations,
+                    joinRequests = current.joinRequests,
+                    currentUserId = current.currentUserId
+                ),
+                toastMessage = "Entered ${room.title} (Mic Muted)"
+            )
+        }
+        return _uiState.value.getRoomById(roomId)
+    }
+
+    fun transitionHangoutToWatchParty(
+        roomId: String,
+        rawVideoUrl: String,
+        actorUserId: String = _uiState.value.currentUserId
+    ): Result<WachyRoom> {
+        val state = _uiState.value
+        val room = state.getRoomById(roomId)
+            ?: return Result.failure(IllegalStateException("Room is no longer active."))
+        if (!room.canManageVideo(actorUserId)) {
+            return Result.failure(IllegalStateException("Only the owner or an authorized admin can select a video."))
+        }
+        val validation = VideoLinkValidator.validate(rawVideoUrl)
+        if (validation !is VideoLinkValidationResult.Valid) {
+            val msg = (validation as? VideoLinkValidationResult.Invalid)?.errorMessage
+                ?: "Paste a supported video link."
+            return Result.failure(IllegalArgumentException(msg))
+        }
+
+        // Transition SAME room instance: preserves internalId, roomCode, participants, privacy, password, admins, ownerId
+        val updatedRoom = room.copy(
+            roomType = RoomType.WATCH_PARTY,
+            videoSource = validation.metadata
+        )
+
+        _uiState.update { current ->
+            val updatedRooms = current.rooms.map { if (it.internalId == roomId) updatedRoom else it }
+            val existingChat = current.roomChatMessagesByRoomId[roomId].orEmpty()
+            val systemNote = RoomChatMessage(
+                id = "rc_${System.currentTimeMillis()}",
+                senderId = "system",
+                senderName = "Wachy",
+                content = "Room switched to Watch Party: ${validation.metadata.title} (${validation.metadata.platform.displayName})",
+                timestampLabel = currentTimeLabel()
+            )
+            current.copy(
+                rooms = updatedRooms,
+                partyRooms = projectFeedCards(
+                    rooms = updatedRooms,
+                    invitations = current.invitations,
+                    joinRequests = current.joinRequests,
+                    currentUserId = current.currentUserId
+                ),
+                roomChatMessagesByRoomId = current.roomChatMessagesByRoomId + (
+                    roomId to (existingChat + systemNote).takeLast(MAX_ROOM_CHAT_MESSAGES)
+                ),
+                toastMessage = "Switched to Watch Party (${updatedRoom.roomCode})"
+            )
+        }
+        return Result.success(updatedRoom)
+    }
+
+    fun assignAdminPermissions(
+        roomId: String,
+        targetPeer: PreviewPeerOption,
+        permissions: RoomPermissionSet,
+        actorUserId: String = _uiState.value.currentUserId
+    ) {
+        val room = _uiState.value.getRoomById(roomId) ?: return
+        if (!room.isOwner(actorUserId)) {
+            triggerToast("Only the room owner can manage admin permissions.")
+            return
+        }
+        if (targetPeer.userId == room.ownerId) return
+
+        _uiState.update { current ->
+            val updatedRooms = current.rooms.map { r ->
+                if (r.internalId != roomId) r
+                else {
+                    val filtered = r.admins.filterNot { it.userId == targetPeer.userId }
+                    val nextAdmins = if (permissions.hasAnyPermission) {
+                        filtered + RoomAdminAssignment(
+                            userId = targetPeer.userId,
+                            displayName = targetPeer.displayName,
+                            username = targetPeer.username,
+                            permissions = permissions,
+                            assignedByOwnerId = actorUserId
+                        )
+                    } else filtered
+                    r.copy(admins = nextAdmins)
+                }
+            }
+            current.copy(
+                rooms = updatedRooms,
+                toastMessage = if (permissions.hasAnyPermission) {
+                    "Updated admin permissions for ${targetPeer.displayName}"
+                } else {
+                    "Removed admin role for ${targetPeer.displayName}"
+                }
+            )
+        }
+    }
+
+    fun sendRoomChatMessage(roomId: String, text: String) {
+        val trimmed = text.trim()
+        if (trimmed.isEmpty()) return
+        val state = _uiState.value
+        val newMsg = RoomChatMessage(
+            id = "rc_${System.currentTimeMillis()}_${trimmed.hashCode()}",
+            senderId = state.currentUserId,
+            senderName = state.currentUserDisplayName,
+            content = trimmed,
+            timestampLabel = currentTimeLabel(),
+            isSelf = true
+        )
+        _uiState.update { current ->
+            val existing = current.roomChatMessagesByRoomId[roomId].orEmpty()
+            current.copy(
+                roomChatMessagesByRoomId = current.roomChatMessagesByRoomId + (
+                    roomId to (existing + newMsg).takeLast(MAX_ROOM_CHAT_MESSAGES)
+                )
+            )
+        }
+    }
+
+    fun leaveActiveRoom() {
+        _uiState.update { current ->
+            // Ownership NEVER auto-transfers when owner leaves; room remains active under ownerId.
+            current.copy(
+                activeRoomId = null,
+                toastMessage = "Left room"
+            )
+        }
+    }
+
+    fun destroyRoom(roomId: String, actorUserId: String = _uiState.value.currentUserId): Boolean {
+        val state = _uiState.value
+        val room = state.getRoomById(roomId) ?: return false
+        if (!room.isOwner(actorUserId)) {
+            triggerToast("Only the room owner can destroy this room.")
+            return false
+        }
+
+        roomCodeManager.releaseCodeOnDestroy(room.roomCode)
+
+        _uiState.update { current ->
+            val updatedRooms = current.rooms.map {
+                if (it.internalId == roomId) it.copy(status = RoomStatus.DESTROYED) else it
+            }
+            val updatedInvites = current.invitations.map {
+                if (it.roomId == roomId && it.status == InvitationStatus.PENDING) {
+                    it.copy(status = InvitationStatus.EXPIRED)
+                } else it
+            }
+            val updatedRequests = current.joinRequests.map {
+                if (it.roomId == roomId && it.status == JoinRequestStatus.PENDING) {
+                    it.copy(status = JoinRequestStatus.EXPIRED, updatedAtMs = System.currentTimeMillis())
+                } else it
+            }
+            current.copy(
+                rooms = updatedRooms,
+                invitations = updatedInvites,
+                joinRequests = updatedRequests,
+                activeRoomId = if (current.activeRoomId == roomId) null else current.activeRoomId,
+                partyRooms = projectFeedCards(
+                    rooms = updatedRooms,
+                    invitations = updatedInvites,
+                    joinRequests = updatedRequests,
+                    currentUserId = current.currentUserId
+                ),
+                toastMessage = "Room ${room.roomCode} destroyed • Code moved to cooldown"
+            )
+        }
+        return true
+    }
+
+    private fun addCurrentUserParticipant(
+        rooms: List<WachyRoom>,
+        roomId: String,
+        state: HomeUiState
+    ): List<WachyRoom> {
+        return rooms.map { r ->
+            if (r.internalId != roomId) r
+            else if (r.participants.any { it.userId == state.currentUserId }) r
+            else r.copy(
+                participants = r.participants + RoomParticipant(
+                    userId = state.currentUserId,
+                    displayName = state.currentUserDisplayName,
+                    username = state.currentUserUsername,
+                    isOwner = r.ownerId == state.currentUserId,
+                    isOnline = true
+                )
+            )
+        }
+    }
+
+    private fun projectFeedCards(
+        rooms: List<WachyRoom>,
+        invitations: List<RoomInvitation>,
+        joinRequests: List<PrivateJoinRequest>,
+        currentUserId: String
+    ): List<WatchPartyCardData> {
+        return rooms.filter { it.status == RoomStatus.ACTIVE }.mapNotNull { room ->
+            val pendingInvite = invitations.firstOrNull {
+                it.roomId == room.internalId &&
+                    it.targetUserId == currentUserId &&
+                    it.status == InvitationStatus.PENDING
+            }
+            val isApprovedPrivate = joinRequests.any {
+                it.roomId == room.internalId &&
+                    it.requesterId == currentUserId &&
+                    it.status == JoinRequestStatus.APPROVED
+            }
+            val isOwnerOrMember = room.ownerId == currentUserId ||
+                room.participants.any { it.userId == currentUserId }
+
+            // Strict Private Visibility Enforcement:
+            // Private rooms MUST NOT appear in Discover feeds for unauthorized users.
+            if (room.privacy == RoomPrivacyOption.PRIVATE &&
+                pendingInvite == null &&
+                !isApprovedPrivate &&
+                !isOwnerOrMember
+            ) {
+                return@mapNotNull null
+            }
+
+            val cardPrivacy = when (room.privacy) {
+                RoomPrivacyOption.PUBLIC -> RoomPrivacy.PUBLIC
+                RoomPrivacyOption.PRIVATE -> RoomPrivacy.PRIVATE
+            }
+
+            WatchPartyCardData(
+                id = room.internalId,
+                roomCode = room.roomCode,
+                title = room.title,
+                videoTitle = room.videoSource?.title ?: "${room.title} (Hangout)",
+                hostName = room.ownerName,
+                isHostOnline = true,
+                currentParticipants = room.participants.size.coerceAtLeast(1),
+                maxParticipants = 50,
+                privacy = cardPrivacy,
+                roomType = room.roomType,
+                source = room.videoSource?.platform?.displayName ?: "Hangout",
+                category = room.category,
+                isLive = true,
+                thumbnailResId = thumbnailForRoom(room.internalId),
+                isInvited = pendingInvite != null || isApprovedPrivate,
+                hasFriendInside = room.hasFriendInside,
+                isTrending = room.isTrending,
+                invitationId = pendingInvite?.id,
+                isApprovedPrivate = isApprovedPrivate
+            )
+        }
+    }
+
+    private fun thumbnailForRoom(roomId: String): Int? = when (roomId) {
+        "room_interstellar" -> R.drawable.thumb_interstellar
+        "room_stranger_things" -> R.drawable.thumb_stranger_things
+        "room_cyberpunk" -> R.drawable.thumb_cyberpunk
+        "room_lofi" -> R.drawable.thumb_lofi
+        "room_dune" -> R.drawable.thumb_dune
+        else -> null
+    }
+
+    private fun currentTimeLabel(): String {
+        return SimpleDateFormat("h:mm a", Locale.US).format(Date())
+    }
+
+    private fun createInitialWachyRooms(): List<WachyRoom> {
         return listOf(
-            WatchPartyCardData(
-                id = "room_interstellar",
-                roomCode = "849201",
+            WachyRoom(
+                internalId = "room_interstellar",
+                roomCode = "W0001",
                 title = "Interstellar 4K Party",
-                videoTitle = "Interstellar (2014) • 4K HDR",
-                hostName = "Aryan",
-                isHostOnline = true,
-                isHostVip = false,
-                currentParticipants = 13,
-                maxParticipants = 50,
-                privacy = RoomPrivacy.PUBLIC,
-                source = "YouTube",
-                category = "Trending",
-                isLive = true,
-                thumbnailResId = R.drawable.thumb_interstellar,
-                isInvited = false,
+                roomType = RoomType.WATCH_PARTY,
+                videoSource = VideoSourceMetadata(
+                    rawUrl = "https://www.youtube.com/watch?v=zSWdZVtXT7E",
+                    normalizedUrl = "https://www.youtube.com/watch?v=zSWdZVtXT7E",
+                    platform = VideoSourcePlatform.YOUTUBE,
+                    title = "Interstellar (2014) • 4K HDR"
+                ),
+                privacy = RoomPrivacyOption.PUBLIC,
+                ownerId = "user_aryan",
+                ownerName = "Aryan",
+                ownerUsername = "aryan_k",
+                participants = List(13) { idx ->
+                    RoomParticipant("p_int_$idx", if (idx == 0) "Aryan" else "Viewer $idx", "user_$idx", isOwner = idx == 0)
+                },
                 hasFriendInside = true,
-                isTrending = true
+                isTrending = true,
+                category = "Trending"
             ),
-            WatchPartyCardData(
-                id = "room_stranger_things",
-                roomCode = "519342",
-                title = "Stranger Things S4",
-                videoTitle = "Stranger Things 4 • Chapter 8",
-                hostName = "Sneha",
-                isHostOnline = true,
-                isHostVip = false,
-                currentParticipants = 18,
-                maxParticipants = 50,
-                privacy = RoomPrivacy.FRIENDS_ONLY,
-                source = "Netflix",
-                category = "Friends",
-                isLive = true,
-                thumbnailResId = R.drawable.thumb_stranger_things,
-                isInvited = true,
+            WachyRoom(
+                internalId = "room_cyberpunk",
+                roomCode = "W0004",
+                title = "Cyberpunk Hangout Lounge",
+                roomType = RoomType.HANGOUT,
+                videoSource = null,
+                privacy = RoomPrivacyOption.PUBLIC,
+                ownerId = "user_kenji",
+                ownerName = "Kenji",
+                ownerUsername = "kenji_s",
+                participants = List(22) { idx ->
+                    RoomParticipant("p_cyb_$idx", if (idx == 0) "Kenji" else "Member $idx", "member_$idx", isOwner = idx == 0)
+                },
                 hasFriendInside = true,
-                isTrending = false
+                isTrending = true,
+                category = "Hangout"
             ),
-            WatchPartyCardData(
-                id = "room_cyberpunk",
-                roomCode = "392018",
-                title = "Cyberpunk Edgerunners",
-                videoTitle = "Cyberpunk: Edgerunners Ep 4",
-                hostName = "Kenji",
-                isHostOnline = true,
-                isHostVip = false,
-                currentParticipants = 32,
-                maxParticipants = 50,
-                privacy = RoomPrivacy.PUBLIC,
-                source = "Netflix",
-                category = "Trending",
-                isLive = true,
-                thumbnailResId = R.drawable.thumb_cyberpunk,
-                isInvited = false,
-                hasFriendInside = true,
-                isTrending = true
-            ),
-            WatchPartyCardData(
-                id = "room_lofi",
-                roomCode = "772910",
-                title = "Late Night Study & Chill",
-                videoTitle = "Lofi Girl - beats to relax/study to",
-                hostName = "Elena",
-                isHostOnline = true,
-                isHostVip = false,
-                currentParticipants = 5,
-                maxParticipants = 50,
-                privacy = RoomPrivacy.PRIVATE,
-                source = "YouTube",
-                category = "Invited",
-                isLive = true,
-                thumbnailResId = R.drawable.thumb_lofi,
-                isInvited = true,
-                hasFriendInside = true,
-                isTrending = false
-            ),
-            WatchPartyCardData(
-                id = "room_dune",
-                roomCode = "901234",
+            WachyRoom(
+                internalId = "room_dune",
+                roomCode = "W0008",
                 title = "Dune: Part Two Watch Along",
-                videoTitle = "Dune: Part Two • IMAX 4K",
-                hostName = "Maya Chen",
-                isHostOnline = true,
-                isHostVip = false,
-                currentParticipants = 27,
-                maxParticipants = 50,
-                privacy = RoomPrivacy.FRIENDS_ONLY,
-                source = "Web",
-                category = "Friends",
-                isLive = true,
-                thumbnailResId = R.drawable.thumb_dune,
-                isInvited = false,
+                roomType = RoomType.WATCH_PARTY,
+                videoSource = VideoSourceMetadata(
+                    rawUrl = "https://www.twitch.tv/wachy_cinema",
+                    normalizedUrl = "https://www.twitch.tv/wachy_cinema",
+                    platform = VideoSourcePlatform.TWITCH,
+                    title = "Dune: Part Two • IMAX 4K"
+                ),
+                privacy = RoomPrivacyOption.PUBLIC,
+                ownerId = "user_maya",
+                ownerName = "Maya Chen",
+                ownerUsername = "maya_chen",
+                participants = List(27) { idx ->
+                    RoomParticipant("p_dune_$idx", if (idx == 0) "Maya Chen" else "Guest $idx", "guest_$idx", isOwner = idx == 0)
+                },
                 hasFriendInside = true,
-                isTrending = true
+                isTrending = true,
+                category = "Friends"
+            ),
+            // Invited Private Room (only visible in Invited, NEVER in Discover)
+            WachyRoom(
+                internalId = "room_lofi",
+                roomCode = "W0010",
+                title = "Late Night Study & Chill",
+                roomType = RoomType.WATCH_PARTY,
+                videoSource = VideoSourceMetadata(
+                    rawUrl = "https://www.youtube.com/watch?v=jfKfPfyJRdk",
+                    normalizedUrl = "https://www.youtube.com/watch?v=jfKfPfyJRdk",
+                    platform = VideoSourcePlatform.YOUTUBE,
+                    title = "Lofi Girl - beats to relax/study to"
+                ),
+                privacy = RoomPrivacyOption.PRIVATE,
+                numericPassword = "2468",
+                ownerId = "user_elena",
+                ownerName = "Elena",
+                ownerUsername = "elena_r",
+                participants = listOf(
+                    RoomParticipant("user_elena", "Elena", "elena_r", isOwner = true),
+                    RoomParticipant("user_sneha", "Sneha", "sneha_r", isOwner = false)
+                ),
+                hasFriendInside = true,
+                isTrending = false,
+                category = "Invited"
+            ),
+            // Unlisted Private Room for Code Lookup + Password + Approval (W0014, password 1234)
+            WachyRoom(
+                internalId = "room_private_demo",
+                roomCode = "W0014",
+                title = "Directors Cut Screening",
+                roomType = RoomType.WATCH_PARTY,
+                videoSource = VideoSourceMetadata(
+                    rawUrl = "https://vimeo.com/76979871",
+                    normalizedUrl = "https://vimeo.com/76979871",
+                    platform = VideoSourcePlatform.VIMEO,
+                    title = "Indie Short Film Premiere"
+                ),
+                privacy = RoomPrivacyOption.PRIVATE,
+                numericPassword = "1234",
+                ownerId = "user_david",
+                ownerName = "David",
+                ownerUsername = "david_w",
+                admins = listOf(
+                    RoomAdminAssignment(
+                        userId = "user_sneha",
+                        displayName = "Sneha",
+                        username = "sneha_r",
+                        permissions = RoomPermissionSet(canApproveJoinRequests = true),
+                        assignedByOwnerId = "user_david"
+                    )
+                ),
+                participants = listOf(
+                    RoomParticipant("user_david", "David", "david_w", isOwner = true),
+                    RoomParticipant("user_sneha", "Sneha", "sneha_r", isOwner = false)
+                ),
+                hasFriendInside = false,
+                isTrending = false,
+                category = "Private"
+            )
+        )
+    }
+
+    private fun createInitialInvitations(): List<RoomInvitation> {
+        return listOf(
+            RoomInvitation(
+                id = "inv_initial_lofi",
+                roomId = "room_lofi",
+                roomCode = "W0010",
+                roomTitle = "Late Night Study & Chill",
+                roomType = RoomType.WATCH_PARTY,
+                hostName = "Elena",
+                targetUserId = "current_user",
+                targetUsername = "alex_wachy",
+                invitedByUserId = "user_elena",
+                status = InvitationStatus.PENDING
             )
         )
     }
 
     private fun createInitialWatchedHistory(): List<WatchedHistoryItem> {
         return listOf(
-            WatchedHistoryItem(
-                id = "hist_1",
-                title = "Oppenheimer",
-                subtitle = "Watched 1h 42m",
-                lastWatchedTime = "Yesterday",
-                progressPercent = 0.72f,
-                hostName = "Alex"
-            ),
-            WatchedHistoryItem(
-                id = "hist_2",
-                title = "Arcane: League of Legends",
-                subtitle = "Season 1 Ep 6",
-                lastWatchedTime = "3 days ago",
-                progressPercent = 0.95f,
-                hostName = "Sam"
-            ),
-            WatchedHistoryItem(
-                id = "hist_3",
-                title = "Blade Runner 2049",
-                subtitle = "Watched 45m",
-                lastWatchedTime = "Last week",
-                progressPercent = 0.35f,
-                hostName = "Jordan"
-            )
+            WatchedHistoryItem("hist_1", "Oppenheimer", "Watched 1h 42m", "Yesterday", 0.72f, "Alex"),
+            WatchedHistoryItem("hist_2", "Arcane: League of Legends", "Season 1 Ep 6", "3 days ago", 0.95f, "Sam"),
+            WatchedHistoryItem("hist_3", "Blade Runner 2049", "Watched 45m", "Last week", 0.35f, "Jordan")
         )
     }
 
     private fun createInitialActiveFriends(): List<FriendActivityItem> {
         return listOf(
             FriendActivityItem("f1", "Aryan", "@aryan_k", isOnline = true, currentPartyTitle = "Interstellar"),
-            FriendActivityItem("f2", "Sneha", "@sneha_r", isOnline = true, currentPartyTitle = "Stranger Things S4"),
-            FriendActivityItem("f3", "Kenji", "@kenji_s", isOnline = true, currentPartyTitle = "Cyberpunk: Edgerunners"),
+            FriendActivityItem("f2", "Sneha", "@sneha_r", isOnline = true, currentPartyTitle = "Late Night Study"),
+            FriendActivityItem("f3", "Kenji", "@kenji_s", isOnline = true, currentPartyTitle = "Cyberpunk Hangout"),
             FriendActivityItem("f4", "Maya", "@maya_chen", isOnline = true, currentPartyTitle = "Dune: Part Two"),
             FriendActivityItem("f5", "David", "@david_w", isOnline = false, currentPartyTitle = null)
         )

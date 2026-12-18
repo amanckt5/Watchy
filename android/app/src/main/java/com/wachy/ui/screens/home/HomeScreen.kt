@@ -48,8 +48,12 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -69,6 +73,8 @@ import com.wachy.ui.components.WordmarkSize
 import com.wachy.ui.theme.*
 import com.wachy.viewmodel.HomeUiState
 import com.wachy.viewmodel.HomeViewModel
+import com.wachy.viewmodel.PrivatePasswordSubmitResult
+import com.wachy.viewmodel.RoomCodeLookupResult
 
 /**
  * Official Wachy Home Screen
@@ -112,6 +118,9 @@ fun HomeScreen(
 
     var confirmJoinRoom by remember { mutableStateOf<WatchPartyCardData?>(null) }
     var selectedRoomForParticipants by remember { mutableStateOf<WatchPartyCardData?>(null) }
+    var isJoinByCodeDialogOpen by remember { mutableStateOf(false) }
+    var privatePasswordTargetCode by remember { mutableStateOf<String?>(null) }
+    var pendingApprovalCode by remember { mutableStateOf<String?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
     val clipboardManager = LocalClipboardManager.current
     val context = LocalContext.current
@@ -120,7 +129,10 @@ fun HomeScreen(
     val invitedRooms = uiState.invitedPartyRooms
     val friendsRooms = uiState.friendsPartyRooms
     val trendingRooms = uiState.trendingPartyRooms
-    val allRooms = uiState.partyRooms
+    val allRooms = uiState.discoverPartyRooms
+    val searchCodeLookup = remember(uiState.searchQuery, uiState.rooms, uiState.invitations, uiState.joinRequests) {
+        if (uiState.searchQuery.isBlank()) null else viewModel.lookupRoomByCode(uiState.searchQuery)
+    }
 
     // Deterministic LazyColumn item indices for each non-empty category header
     // Indices 0 = top_bar, 1 = search_bar, 2 = category_tabs (stickyHeader)
@@ -270,18 +282,22 @@ fun HomeScreen(
     // Priority 1: If any modal/drawer/overlay is open, back press closes that overlay
     val hasOpenOverlay = confirmJoinRoom != null ||
             selectedRoomForParticipants != null ||
+            isJoinByCodeDialogOpen ||
+            privatePasswordTargetCode != null ||
+            pendingApprovalCode != null ||
             uiState.isHamburgerOpen ||
             uiState.isPremiumSheetOpen ||
-            uiState.isCreatePartySheetOpen ||
             uiState.activePermissionRequest != null
 
     BackHandler(enabled = hasOpenOverlay) {
         when {
             confirmJoinRoom != null -> confirmJoinRoom = null
             selectedRoomForParticipants != null -> selectedRoomForParticipants = null
+            isJoinByCodeDialogOpen -> isJoinByCodeDialogOpen = false
+            privatePasswordTargetCode != null -> privatePasswordTargetCode = null
+            pendingApprovalCode != null -> pendingApprovalCode = null
             uiState.isHamburgerOpen -> viewModel.setHamburgerOpen(false)
             uiState.isPremiumSheetOpen -> viewModel.setPremiumSheetOpen(false)
-            uiState.isCreatePartySheetOpen -> viewModel.setCreatePartySheetOpen(false)
             uiState.activePermissionRequest != null -> viewModel.dismissPermissionDialog()
         }
     }
@@ -521,12 +537,27 @@ fun HomeScreen(
 
                     // 4. Live Party Rooms Feed with Category Section Markers
                     if (uiState.searchQuery.isBlank() && emptyCategoryFilter == null) {
+                        if (uiState.currentUserPendingRequests.isNotEmpty()) {
+                            item(key = "pending_requests_banner") {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    uiState.currentUserPendingRequests.forEach { req ->
+                                        PendingApprovalStatusCard(roomCode = req.roomCode)
+                                    }
+                                }
+                            }
+                        }
+
                         if (invitedRooms.isEmpty() && friendsRooms.isEmpty() && trendingRooms.isEmpty() && allRooms.isEmpty()) {
                             item(key = "empty_feed_placeholder") {
                                 EmptyPartyRoomsPlaceholder(
                                     searchQuery = "",
                                     onClearSearch = { handleSearchQueryChange("") },
-                                    onCreateParty = { viewModel.setCreatePartySheetOpen(true) }
+                                    onCreateParty = onNavigateToCreateParty
                                 )
                             }
                         } else {
@@ -544,8 +575,8 @@ fun HomeScreen(
                                         onThumbnailClick = { confirmJoinRoom = room },
                                         onHostClick = onNavigateToProfile,
                                         onCopyRoomCode = {
-                                            clipboardManager.setText(AnnotatedString("WACHY-${room.roomCode}"))
-                                            viewModel.triggerToast("Room code copied: WACHY-${room.roomCode}")
+                                            clipboardManager.setText(AnnotatedString(room.roomCode))
+                                            viewModel.triggerToast("Room code copied: ${room.roomCode}")
                                         },
                                         onViewerCountClick = { selectedRoomForParticipants = room }
                                     )
@@ -566,8 +597,8 @@ fun HomeScreen(
                                         onThumbnailClick = { confirmJoinRoom = room },
                                         onHostClick = onNavigateToProfile,
                                         onCopyRoomCode = {
-                                            clipboardManager.setText(AnnotatedString("WACHY-${room.roomCode}"))
-                                            viewModel.triggerToast("Room code copied: WACHY-${room.roomCode}")
+                                            clipboardManager.setText(AnnotatedString(room.roomCode))
+                                            viewModel.triggerToast("Room code copied: ${room.roomCode}")
                                         },
                                         onViewerCountClick = { selectedRoomForParticipants = room }
                                     )
@@ -588,8 +619,8 @@ fun HomeScreen(
                                         onThumbnailClick = { confirmJoinRoom = room },
                                         onHostClick = onNavigateToProfile,
                                         onCopyRoomCode = {
-                                            clipboardManager.setText(AnnotatedString("WACHY-${room.roomCode}"))
-                                            viewModel.triggerToast("Room code copied: WACHY-${room.roomCode}")
+                                            clipboardManager.setText(AnnotatedString(room.roomCode))
+                                            viewModel.triggerToast("Room code copied: ${room.roomCode}")
                                         },
                                         onViewerCountClick = { selectedRoomForParticipants = room }
                                     )
@@ -610,8 +641,8 @@ fun HomeScreen(
                                         onThumbnailClick = { confirmJoinRoom = room },
                                         onHostClick = onNavigateToProfile,
                                         onCopyRoomCode = {
-                                            clipboardManager.setText(AnnotatedString("WACHY-${room.roomCode}"))
-                                            viewModel.triggerToast("Room code copied: WACHY-${room.roomCode}")
+                                            clipboardManager.setText(AnnotatedString(room.roomCode))
+                                            viewModel.triggerToast("Room code copied: ${room.roomCode}")
                                         },
                                         onViewerCountClick = { selectedRoomForParticipants = room }
                                     )
@@ -630,36 +661,67 @@ fun HomeScreen(
                             EmptyPartyRoomsPlaceholder(
                                 searchQuery = "",
                                 onClearSearch = { handleSearchQueryChange("") },
-                                onCreateParty = { viewModel.setCreatePartySheetOpen(true) }
-                            )
-                        }
-                    } else if (uiState.filteredPartyRooms.isEmpty()) {
-                        item(key = "empty_search_placeholder") {
-                            EmptyPartyRoomsPlaceholder(
-                                searchQuery = uiState.searchQuery,
-                                onClearSearch = { handleSearchQueryChange("") },
-                                onCreateParty = { viewModel.setCreatePartySheetOpen(true) }
+                                onCreateParty = onNavigateToCreateParty
                             )
                         }
                     } else {
-                        item(key = "sec_filtered_hdr") {
-                            CategorySectionMarker(
-                                title = "Search Results",
-                                count = uiState.filteredPartyRooms.size,
-                                description = "Matching \"${uiState.searchQuery}\""
-                            )
+                        if (searchCodeLookup is RoomCodeLookupResult.RequiresPassword) {
+                            item(key = "private_code_lookup_hit") {
+                                PrivateRoomCodeMatchCard(
+                                    roomCode = searchCodeLookup.roomCode,
+                                    onRequestJoinClick = { privatePasswordTargetCode = searchCodeLookup.roomCode }
+                                )
+                            }
+                        } else if (searchCodeLookup is RoomCodeLookupResult.AlreadyPending) {
+                            item(key = "private_code_pending_hit") {
+                                Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
+                                    PendingApprovalStatusCard(roomCode = searchCodeLookup.roomCode)
+                                }
+                            }
+                        } else if (searchCodeLookup is RoomCodeLookupResult.Unavailable) {
+                            item(key = "code_unavailable_hit") {
+                                Text(
+                                    text = searchCodeLookup.reason,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                                )
+                            }
                         }
-                        items(uiState.filteredPartyRooms, key = { "search_${it.id}" }) { room ->
-                            WatchPartyFeedCard(
-                                room = room,
-                                onThumbnailClick = { confirmJoinRoom = room },
-                                onHostClick = onNavigateToProfile,
-                                onCopyRoomCode = {
-                                    clipboardManager.setText(AnnotatedString("WACHY-${room.roomCode}"))
-                                    viewModel.triggerToast("Room code copied: WACHY-${room.roomCode}")
-                                },
-                                onViewerCountClick = { selectedRoomForParticipants = room }
-                            )
+
+                        if (uiState.filteredPartyRooms.isEmpty()) {
+                            if (searchCodeLookup !is RoomCodeLookupResult.RequiresPassword &&
+                                searchCodeLookup !is RoomCodeLookupResult.AlreadyPending &&
+                                searchCodeLookup !is RoomCodeLookupResult.Unavailable
+                            ) {
+                                item(key = "empty_search_placeholder") {
+                                    EmptyPartyRoomsPlaceholder(
+                                        searchQuery = uiState.searchQuery,
+                                        onClearSearch = { handleSearchQueryChange("") },
+                                        onCreateParty = onNavigateToCreateParty
+                                    )
+                                }
+                            }
+                        } else {
+                            item(key = "sec_filtered_hdr") {
+                                CategorySectionMarker(
+                                    title = "Search Results",
+                                    count = uiState.filteredPartyRooms.size,
+                                    description = "Matching \"${uiState.searchQuery}\""
+                                )
+                            }
+                            items(uiState.filteredPartyRooms, key = { "search_${it.id}" }) { room ->
+                                WatchPartyFeedCard(
+                                    room = room,
+                                    onThumbnailClick = { confirmJoinRoom = room },
+                                    onHostClick = onNavigateToProfile,
+                                    onCopyRoomCode = {
+                                        clipboardManager.setText(AnnotatedString(room.roomCode))
+                                        viewModel.triggerToast("Room code copied: ${room.roomCode}")
+                                    },
+                                    onViewerCountClick = { selectedRoomForParticipants = room }
+                                )
+                            }
                         }
                     }
                 }
@@ -716,9 +778,7 @@ fun HomeScreen(
                             Screen.Recents.route -> onNavigateToRecents()
                         }
                     },
-                    onCreateParty = {
-                        viewModel.setCreatePartySheetOpen(true)
-                    },
+                    onCreateParty = onNavigateToCreateParty,
                     modifier = Modifier.align(Alignment.BottomCenter)
                 )
             }
@@ -778,7 +838,7 @@ confirmJoinRoom?.let { room ->
                 onClick = {
                     val roomToJoin = room
                     confirmJoinRoom = null
-                    onJoinParty(roomToJoin.roomCode)
+                    onJoinParty(roomToJoin.id)
                 },
                 colors = ButtonDefaults.buttonColors(
                     containerColor = WachyPrimary,
@@ -786,14 +846,29 @@ confirmJoinRoom?.let { room ->
                 ),
                 shape = RoundedCornerShape(10.dp)
             ) {
-                Text(text = "Join", fontWeight = FontWeight.Bold)
+                Text(
+                    text = if (room.invitationId != null) "Join Room" else "Join",
+                    fontWeight = FontWeight.Bold
+                )
             }
         },
         dismissButton = {
-            TextButton(
-                onClick = { confirmJoinRoom = null }
-            ) {
-                Text(text = "Cancel")
+            if (room.invitationId != null) {
+                TextButton(
+                    onClick = {
+                        val invId = room.invitationId
+                        confirmJoinRoom = null
+                        viewModel.declineInvitation(invId)
+                    }
+                ) {
+                    Text(text = "Decline", color = WachyError)
+                }
+            } else {
+                TextButton(
+                    onClick = { confirmJoinRoom = null }
+                ) {
+                    Text(text = "Cancel")
+                }
             }
         },
         containerColor = MaterialTheme.colorScheme.surface,
@@ -818,6 +893,10 @@ if (uiState.isHamburgerOpen) {
     HamburgerMenuBottomSheet(
         onDismiss = { viewModel.setHamburgerOpen(false) },
         onNavigateHome = { viewModel.setHamburgerOpen(false) },
+        onJoinByCode = {
+            viewModel.setHamburgerOpen(false)
+            isJoinByCodeDialogOpen = true
+        },
         onNavigateGlobalChat = {
             viewModel.setHamburgerOpen(false)
             onNavigateToGlobalChat()
@@ -848,13 +927,74 @@ if (uiState.isPremiumSheetOpen) {
     )
 }
 
-// Create Party Bottom Sheet
-if (uiState.isCreatePartySheetOpen) {
-    CreatePartyModalSheet(
-        onDismiss = { viewModel.setCreatePartySheetOpen(false) },
-        onPartyCreated = { title, isFriendsOnly ->
-            viewModel.setCreatePartySheetOpen(false)
-            onJoinParty("992810")
+// Join by Room Code Dialog
+if (isJoinByCodeDialogOpen) {
+    JoinRoomByCodeDialog(
+        onDismiss = { isJoinByCodeDialogOpen = false },
+        onLookupCode = { code ->
+            when (val res = viewModel.lookupRoomByCode(code)) {
+                is RoomCodeLookupResult.PublicOrAuthorized -> {
+                    isJoinByCodeDialogOpen = false
+                    onJoinParty(res.room.internalId)
+                    null
+                }
+                is RoomCodeLookupResult.RequiresPassword -> {
+                    isJoinByCodeDialogOpen = false
+                    privatePasswordTargetCode = res.roomCode
+                    null
+                }
+                is RoomCodeLookupResult.AlreadyPending -> {
+                    isJoinByCodeDialogOpen = false
+                    pendingApprovalCode = res.roomCode
+                    null
+                }
+                is RoomCodeLookupResult.Unavailable -> res.reason
+                is RoomCodeLookupResult.NotFound -> "No active room found for code '${res.queryCode}'."
+            }
+        }
+    )
+}
+
+// Private Room Numeric Password Dialog (never auto-enters; submits join request)
+privatePasswordTargetCode?.let { targetCode ->
+    PrivateRoomPasswordDialog(
+        roomCode = targetCode,
+        onDismiss = { privatePasswordTargetCode = null },
+        onSubmitPassword = { password ->
+            when (val res = viewModel.submitPrivateRoomPassword(targetCode, password)) {
+                is PrivatePasswordSubmitResult.Error -> res.message
+                is PrivatePasswordSubmitResult.AlreadyPending -> {
+                    privatePasswordTargetCode = null
+                    pendingApprovalCode = targetCode
+                    null
+                }
+                is PrivatePasswordSubmitResult.RequestSubmitted -> {
+                    privatePasswordTargetCode = null
+                    pendingApprovalCode = targetCode
+                    null
+                }
+            }
+        }
+    )
+}
+
+// Pending Approval Dialog (after correct password or duplicate check)
+pendingApprovalCode?.let { code ->
+    AlertDialog(
+        onDismissRequest = { pendingApprovalCode = null },
+        title = { Text("Pending Approval", fontWeight = FontWeight.Bold) },
+        text = {
+            Text(
+                "Your join request for private room $code has been sent. You will be able to enter once the room owner or an authorized admin approves your request."
+            )
+        },
+        confirmButton = {
+            Button(
+                onClick = { pendingApprovalCode = null },
+                colors = ButtonDefaults.buttonColors(containerColor = WachyPrimary)
+            ) {
+                Text("OK", fontWeight = FontWeight.Bold)
+            }
         }
     )
 }
@@ -1199,7 +1339,7 @@ fun WatchPartyFeedCard(
                                 modifier = Modifier.size(10.dp)
                             )
                             Text(
-                                text = "WACHY-${room.roomCode}",
+                                text = room.roomCode,
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = Color.White
@@ -1680,6 +1820,7 @@ fun EmptyPartyRoomsPlaceholder(
 fun HamburgerMenuBottomSheet(
     onDismiss: () -> Unit,
     onNavigateHome: () -> Unit,
+    onJoinByCode: () -> Unit,
     onNavigateGlobalChat: () -> Unit,
     onNavigateNotifications: () -> Unit,
     onNavigateSettings: () -> Unit,
@@ -1719,6 +1860,7 @@ fun HamburgerMenuBottomSheet(
 
             // Navigation Items
             DrawerMenuItem(icon = Icons.Default.Home, title = "Home Hub", onClick = onNavigateHome)
+            DrawerMenuItem(icon = Icons.Default.Pin, title = "Enter Room Code", subtitle = "Join a public or private room", onClick = onJoinByCode)
             DrawerMenuItem(icon = Icons.Default.Forum, title = "Global Chat Lounge", onClick = onNavigateGlobalChat)
             DrawerMenuItem(icon = Icons.Default.Notifications, title = "Notification Center", onClick = onNavigateNotifications)
             DrawerMenuItem(icon = Icons.Default.Person, title = "User Profile", onClick = onNavigateProfile)
@@ -1836,97 +1978,6 @@ fun PremiumPreviewDialog(onDismiss: () -> Unit) {
                 ) {
                     Text("Got It")
                 }
-            }
-        }
-    }
-}
-
-/**
- * Create Party Modal Sheet
- */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun CreatePartyModalSheet(
-    onDismiss: () -> Unit,
-    onPartyCreated: (String, Boolean) -> Unit
-) {
-    var partyTitle by remember { mutableStateOf("") }
-    var isFriendsOnly by remember { mutableStateOf(false) }
-
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        containerColor = MaterialTheme.colorScheme.surface,
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(20.dp)
-                .padding(bottom = 32.dp)
-        ) {
-            Text(
-                text = "Create Watch Party",
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            OutlinedTextField(
-                value = partyTitle,
-                onValueChange = { partyTitle = it },
-                label = { Text("Party Title / Movie Name") },
-                placeholder = { Text("e.g. Interstellar Watch Party") },
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp),
-                singleLine = true
-            )
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
-                    .padding(14.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column {
-                    Text(
-                        text = "Friends Only",
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Text(
-                        text = "Only users in your friends list can join",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                Switch(
-                    checked = isFriendsOnly,
-                    onCheckedChange = { isFriendsOnly = it }
-                )
-            }
-
-            Spacer(modifier = Modifier.height(24.dp))
-
-            Button(
-                onClick = { onPartyCreated(partyTitle.ifBlank { "My Watch Party" }, isFriendsOnly) },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(48.dp),
-                shape = RoundedCornerShape(12.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = WachyPrimary)
-            ) {
-                Text(
-                    text = "Start Watch Party",
-                    fontWeight = FontWeight.Bold
-                )
             }
         }
     }
@@ -2119,3 +2170,237 @@ private fun CategorySectionMarker(
         )
     }
 }
+
+@Composable
+private fun PrivateRoomCodeMatchCard(
+    roomCode: String,
+    onRequestJoinClick: () -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+        border = BorderStroke(1.dp, WachyPrimary.copy(alpha = 0.35f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 6.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.weight(1f)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(WachyPrimary.copy(alpha = 0.16f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Lock,
+                        contentDescription = "Private Room",
+                        tint = WachyPrimary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+                Column {
+                    Text(
+                        text = "Private Room • $roomCode",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = "Password & owner approval required",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+            Button(
+                onClick = onRequestJoinClick,
+                colors = ButtonDefaults.buttonColors(containerColor = WachyPrimary),
+                shape = RoundedCornerShape(10.dp)
+            ) {
+                Text("Unlock", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun PendingApprovalStatusCard(roomCode: String) {
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = WachyPrimary.copy(alpha = 0.10f),
+        border = BorderStroke(1.dp, WachyPrimary.copy(alpha = 0.30f)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Default.HourglassTop,
+                contentDescription = "Pending Approval",
+                tint = WachyPrimary,
+                modifier = Modifier.size(18.dp)
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Pending Approval • Room $roomCode",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = "Waiting for owner or authorized admin approval",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun JoinRoomByCodeDialog(
+    onDismiss: () -> Unit,
+    onLookupCode: (String) -> String?
+) {
+    var codeInput by remember { mutableStateOf("") }
+    var errorMessage by remember { mutableStateOf<String?>(null) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Enter Room Code", fontWeight = FontWeight.Bold) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = "Enter a room code such as W0014 to look up a public or private room.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                OutlinedTextField(
+                    value = codeInput,
+                    onValueChange = {
+                        codeInput = it.uppercase()
+                        errorMessage = null
+                    },
+                    placeholder = { Text("e.g. W0014") },
+                    singleLine = true,
+                    isError = errorMessage != null,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                if (errorMessage != null) {
+                    Text(
+                        text = errorMessage!!,
+                        color = WachyError,
+                        style = MaterialTheme.typography.labelSmall
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    val err = onLookupCode(codeInput)
+                    if (err != null) errorMessage = err
+                },
+                enabled = codeInput.isNotBlank(),
+                colors = ButtonDefaults.buttonColors(containerColor = WachyPrimary)
+            ) {
+                Text("Continue", fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel")
+            }
+        }
+    )
+}
+
+@Composable
+private fun PrivateRoomPasswordDialog(
+    roomCode: String,
+    onDismiss: () -> Unit,
+    onSubmitPassword: (String) -> String?
+) {
+    var passwordInput by remember { mutableStateOf("") }
+    var passwordVisible by remember { mutableStateOf(false) }
+    var errorMessage by remember { mutableStateOf<String?>(null) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Private Room $roomCode", fontWeight = FontWeight.Bold) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = "Enter the numeric room password to submit a join request.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                OutlinedTextField(
+                    value = passwordInput,
+                    onValueChange = { raw ->
+                        passwordInput = raw.filter { it.isDigit() }.take(NumericPasswordValidator.MAX_LENGTH)
+                        errorMessage = null
+                    },
+                    label = { Text("Numeric Password") },
+                    placeholder = { Text("Numbers only") },
+                    trailingIcon = {
+                        IconButton(onClick = { passwordVisible = !passwordVisible }) {
+                            Icon(
+                                imageVector = if (passwordVisible) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                                contentDescription = if (passwordVisible) "Hide password" else "Show password"
+                            )
+                        }
+                    },
+                    visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                    singleLine = true,
+                    isError = errorMessage != null,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                if (errorMessage != null) {
+                    Text(
+                        text = errorMessage!!,
+                        color = WachyError,
+                        style = MaterialTheme.typography.labelSmall
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    val err = onSubmitPassword(passwordInput)
+                    if (err != null) errorMessage = err
+                },
+                enabled = passwordInput.isNotBlank(),
+                colors = ButtonDefaults.buttonColors(containerColor = WachyPrimary)
+            ) {
+                Text("Request to Join", fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel")
+            }
+        }
+    )
+}
+

@@ -27,7 +27,7 @@ import com.wachy.ui.theme.WachyPrimary
 /**
  * Wachy Floating Translucent Bottom Navigation Bar
  * - Main app navigation for primary Home-level destinations:
- *   [ Home ] [ Global Chat ] [ + ] [ Chat ] [ Recents ]
+ *   [ Home ] [ Chat ] [ + ] [ Global Chat ] [ Recents ]
  * - Floating glass design: separated from left, right, and bottom edges
  * - Rounded outer corners (26.dp)
  * - Translucent glass surface with subtle border highlight
@@ -100,12 +100,12 @@ fun WachyBottomNavigationBar(
                     onClick = { onNavigateToRoute(Screen.Home.route) }
                 )
 
-                // 2. Global Chat
+                // 2. Chat (DM)
                 BottomNavigationItem(
-                    icon = Icons.Default.Forum,
-                    label = "Global Chat",
-                    isSelected = currentRoute == Screen.GlobalChat.route,
-                    onClick = { onNavigateToRoute(Screen.GlobalChat.route) }
+                    icon = Icons.Default.Chat,
+                    label = "Chat",
+                    isSelected = currentRoute == Screen.Chat.route,
+                    onClick = { onNavigateToRoute(Screen.Chat.route) }
                 )
 
                 // 3. Central '+' Prominent Party Creation Action
@@ -130,12 +130,12 @@ fun WachyBottomNavigationBar(
                     )
                 }
 
-                // 4. Chat
+                // 4. Global Chat (Group Chat)
                 BottomNavigationItem(
-                    icon = Icons.Default.Chat,
-                    label = "Chat",
-                    isSelected = currentRoute == Screen.Chat.route,
-                    onClick = { onNavigateToRoute(Screen.Chat.route) }
+                    icon = Icons.Default.Forum,
+                    label = "Global Chat",
+                    isSelected = currentRoute == Screen.GlobalChat.route,
+                    onClick = { onNavigateToRoute(Screen.GlobalChat.route) }
                 )
 
                 // 5. Recents

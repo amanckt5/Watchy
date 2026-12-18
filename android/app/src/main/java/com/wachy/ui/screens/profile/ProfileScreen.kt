@@ -255,6 +255,7 @@ fun ProfileScreen(
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Spacer(modifier = Modifier.height(10.dp))
+                        ProfileSummaryRow("Online Status", if (uiState.showOnlineStatus) "Visible" else "Hidden")
                         ProfileSummaryRow("Invitations", if (uiState.stopInvitations) "Paused" else "Allowed")
                         ProfileSummaryRow("Mature (NSFW)", if (uiState.nsfwContentEnabled) "Visible (18+)" else "Filtered")
                         ProfileSummaryRow("Picture-in-Picture", if (uiState.pipEnabled) "Enabled" else "Disabled")
