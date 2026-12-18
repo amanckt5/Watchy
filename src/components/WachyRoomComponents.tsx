@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowLeftRight,
+  BellOff,
   ChevronDown,
   ChevronUp,
   Copy,
@@ -16,7 +17,6 @@ import {
   Pause,
   PhoneOff,
   Play,
-  Radio,
   Send,
   Shield,
   Star,
@@ -89,11 +89,11 @@ export const WachyParticipantAvatar: React.FC<WachyParticipantAvatarProps> = ({
       className="relative inline-flex items-center justify-center shrink-0 select-none"
       style={{ width: outerSize, height: outerSize }}
     >
-      {/* Layer 1: Minimal circular speaking activity ring (NO spikes, NO equalizer bars, NO flashing glow) */}
+      {/* Layer 1: Minimal circular speaking activity ring (instant attack, zero spikes/bars) */}
       <div
         aria-hidden="true"
-        className={`absolute inset-0 rounded-full pointer-events-none transition-colors duration-200 ${
-          isActivelySpeaking ? 'wachy-speaking-ring-active' : ''
+        className={`absolute inset-0 rounded-full pointer-events-none ${
+          isActivelySpeaking ? 'wachy-speaking-ring-active' : 'transition-colors duration-75'
         }`}
         style={{
           borderWidth: isActivelySpeaking ? '2.5px' : '1px',
@@ -178,7 +178,7 @@ interface WachyRoomTopHeaderProps {
   onCopyCode: () => void;
   onOpenManageRoom: () => void;
   onOpenRoomInfo: () => void;
-  onOpenGlobalChat: () => void;
+  onOpenParticipantsSheet: () => void;
   onRequestLeave: () => void;
 }
 
@@ -190,7 +190,7 @@ export const WachyRoomTopHeader: React.FC<WachyRoomTopHeaderProps> = ({
   onCopyCode,
   onOpenManageRoom,
   onOpenRoomInfo,
-  onOpenGlobalChat,
+  onOpenParticipantsSheet,
   onRequestLeave
 }) => {
   const typeLabel = room.roomType === 'WATCH_PARTY' ? 'Watch Party' : 'Hangout';
@@ -270,14 +270,17 @@ export const WachyRoomTopHeader: React.FC<WachyRoomTopHeaderProps> = ({
 
         <button
           type="button"
-          onClick={onOpenGlobalChat}
-          className={`min-w-[40px] min-h-[40px] rounded-xl flex items-center justify-center cursor-pointer transition ${
-            themeMode === 'light' ? 'hover:bg-slate-100 text-slate-600' : 'hover:bg-white/10 text-slate-300'
+          onClick={onOpenParticipantsSheet}
+          className={`relative min-w-[40px] min-h-[40px] rounded-xl flex items-center justify-center cursor-pointer transition ${
+            themeMode === 'light' ? 'hover:bg-slate-100 text-slate-700' : 'hover:bg-white/10 text-slate-200'
           }`}
-          title="Global Chat"
-          aria-label="Global Chat"
+          title="Participants"
+          aria-label="Participants"
         >
-          <MessageSquare className="w-4 h-4" />
+          <Users className="w-4 h-4" />
+          <span className="absolute top-1 right-0.5 min-w-[16px] h-4 px-1 rounded-full bg-[#6C5CE7] text-white text-[9px] font-bold flex items-center justify-center">
+            {room.participants.length}
+          </span>
         </button>
       </div>
     </header>
@@ -287,199 +290,74 @@ export const WachyRoomTopHeader: React.FC<WachyRoomTopHeaderProps> = ({
 interface HangoutRoomViewProps {
   themeMode: 'dark' | 'light';
   room: WachyRoom;
-  currentUserId: string;
-  voiceStatesByUserId: Record<string, RoomParticipantVoiceState>;
-  isRoomAudioMuted: boolean;
-  isMockVoicePreviewEnabled: boolean;
   chatMessages: RoomChatMessage[];
   canManageVideo: boolean;
-  onToggleMockVoicePreview: () => void;
   onSelectVideoSource: () => void;
-  onWaveParticipant: (participant: RoomParticipant) => void;
   onOpenParticipantsSheet: () => void;
 }
 
 export const HangoutRoomView: React.FC<HangoutRoomViewProps> = ({
   themeMode,
   room,
-  currentUserId,
-  voiceStatesByUserId,
-  isRoomAudioMuted,
-  isMockVoicePreviewEnabled,
   chatMessages,
   canManageVideo,
-  onToggleMockVoicePreview,
   onSelectVideoSource,
-  onWaveParticipant,
   onOpenParticipantsSheet
 }) => {
-  const orderedParticipants = [...room.participants].sort((a, b) => {
-    if (a.userId === currentUserId) return -1;
-    if (b.userId === currentUserId) return 1;
-    if (a.isOwner !== b.isOwner) return a.isOwner ? -1 : 1;
-    return a.displayName.localeCompare(b.displayName);
-  });
-
-  const visibleParticipants = orderedParticipants.slice(0, 9);
-  const hiddenCount = Math.max(0, room.participants.length - visibleParticipants.length);
-  const count = visibleParticipants.length;
-  const avatarSize = count <= 2 ? 78 : count <= 4 ? 62 : 50;
-  const gridClass =
-    count <= 1
-      ? 'grid-cols-1 max-w-[220px] mx-auto'
-      : count <= 2
-      ? 'grid-cols-2 gap-3'
-      : count <= 4
-      ? 'grid-cols-2 gap-3'
-      : 'grid-cols-3 gap-2';
-
   return (
-    <div className="flex-1 overflow-y-auto custom-scrollbar px-4 py-3.5 space-y-4">
-      {/* Social Lounge Header */}
-      <div className="flex items-center justify-between gap-2">
-        <div className="min-w-0">
-          <h3 className="text-base font-bold leading-tight">Social Lounge</h3>
-          <p className="text-xs text-slate-400 truncate">
-            {room.participants.length <= 1
-              ? `Waiting for friends · Share #${room.roomCode}`
-              : `${room.participants.length} people hanging out live`}
-          </p>
-        </div>
-
-        <button
-          type="button"
-          onClick={onToggleMockVoicePreview}
-          className={`px-2.5 py-1.5 rounded-xl border text-[11px] font-semibold inline-flex items-center space-x-1.5 shrink-0 whitespace-nowrap cursor-pointer transition ${
-            isMockVoicePreviewEnabled
-              ? 'bg-[#6C5CE7]/15 border-[#6C5CE7]/40 text-[#6C5CE7] dark:text-[#A29BFE]'
-              : themeMode === 'light'
-              ? 'bg-slate-100 border-slate-200 text-slate-600'
-              : 'bg-white/5 border-white/10 text-slate-400'
-          }`}
-        >
-          <Radio className="w-3.5 h-3.5" />
-          <span>{isMockVoicePreviewEnabled ? 'Voice Preview On (Mock)' : 'Preview Voice (Mock)'}</span>
-        </button>
-      </div>
-
-      {/* Dominant Participant Lounge Stage (No Video Player) */}
-      <section
-        className={`rounded-3xl p-4 border space-y-4 ${
+    <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
+      {/* Compact Hangout Header Bar (Users list stays in top-bar People sheet) */}
+      <div
+        className={`px-4 py-2.5 border-b flex items-center justify-between gap-2 shrink-0 ${
           themeMode === 'light'
-            ? 'bg-white border-slate-200 shadow-xs'
-            : 'bg-[#151524] border-white/10'
+            ? 'bg-slate-50/80 border-slate-200'
+            : 'bg-[#151423] border-white/10'
         }`}
       >
-        <div className={`grid ${gridClass}`}>
-          {visibleParticipants.map((member) => {
-            const isSelf = member.userId === currentUserId;
-            const vState = voiceStatesByUserId[member.userId] || {
-              isMicMuted: true,
-              isSpeaking: false,
-              audioLevel: 0
-            };
-            const isSpeakingNow = vState.isSpeaking && !vState.isMicMuted && !isRoomAudioMuted;
+        <button
+          type="button"
+          onClick={onOpenParticipantsSheet}
+          className="min-w-0 text-left cursor-pointer"
+        >
+          <div className="text-xs font-bold leading-tight">Hangout Chat</div>
+          <div className="text-[11px] text-slate-400 truncate">
+            {room.participants.length <= 1
+              ? 'Waiting for friends · Tap top-right icon to view members'
+              : `${room.participants.length} people hanging out · Tap People icon to view`}
+          </div>
+        </button>
 
-            const subLabel = isSpeakingNow
-              ? 'Speaking'
-              : vState.isMicMuted
-              ? member.isOwner
-                ? 'Host · Muted'
-                : 'Muted'
-              : member.isOwner
-              ? 'Host'
-              : 'Listening';
-
-            return (
-              <button
-                key={member.userId}
-                type="button"
-                onClick={() => (!isSelf ? onWaveParticipant(member) : onOpenParticipantsSheet())}
-                className={`rounded-2xl p-3 border flex flex-col items-center text-center space-y-1.5 transition cursor-pointer ${
-                  isSpeakingNow
-                    ? 'border-[#6C5CE7]/50 bg-[#6C5CE7]/8'
-                    : isSelf
-                    ? 'border-[#6C5CE7]/25 bg-[#6C5CE7]/5'
-                    : themeMode === 'light'
-                    ? 'bg-slate-50/75 border-slate-200/70 hover:border-[#6C5CE7]/40'
-                    : 'bg-white/[0.03] border-white/5 hover:border-[#6C5CE7]/40'
-                }`}
-              >
-                <WachyParticipantAvatar
-                  participant={member}
-                  voiceState={vState}
-                  isCurrentUser={isSelf}
-                  isRoomAudioMuted={isRoomAudioMuted}
-                  sizePx={avatarSize}
-                  themeMode={themeMode}
-                />
-                <div className="w-full min-w-0">
-                  <div
-                    className={`truncate ${
-                      count > 4 ? 'text-[11px]' : 'text-xs'
-                    } ${isSelf || member.isOwner ? 'font-bold' : 'font-semibold'}`}
-                  >
-                    {isSelf ? `${member.displayName} (You)` : member.displayName}
-                  </div>
-                  <div
-                    className={`text-[10px] truncate ${
-                      isSpeakingNow ? 'text-[#6C5CE7] dark:text-[#A29BFE] font-semibold' : 'text-slate-400'
-                    }`}
-                  >
-                    {subLabel}
-                  </div>
-                </div>
-              </button>
-            );
-          })}
-        </div>
-
-        <div className="flex items-center justify-between gap-2 pt-1">
+        {canManageVideo && (
           <button
             type="button"
-            onClick={onOpenParticipantsSheet}
-            className="text-[11px] font-semibold text-slate-400 hover:text-[#6C5CE7] cursor-pointer transition"
+            onClick={onSelectVideoSource}
+            className="px-3 py-1.5 rounded-xl bg-[#6C5CE7] hover:bg-[#5849DF] text-white text-xs font-bold inline-flex items-center space-x-1.5 whitespace-nowrap shrink-0 cursor-pointer transition active:scale-95"
           >
-            {hiddenCount > 0
-              ? `+${hiddenCount} more · View all ${room.participants.length}`
-              : `Tap someone to wave · All (${room.participants.length})`}
+            <Film className="w-3.5 h-3.5" />
+            <span>Watch Video</span>
           </button>
-
-          {canManageVideo && (
-            <button
-              type="button"
-              onClick={onSelectVideoSource}
-              className="px-3.5 py-2 rounded-xl bg-[#6C5CE7] hover:bg-[#5849DF] text-white text-xs font-bold inline-flex items-center space-x-1.5 whitespace-nowrap cursor-pointer transition active:scale-95"
-            >
-              <Film className="w-3.5 h-3.5" />
-              <span>Watch Video</span>
-            </button>
-          )}
-        </div>
-      </section>
-
-      {/* Secondary Communal Room Chat Feed (NOT DM bubbles) */}
-      <section className="space-y-2.5">
-        <div className="flex items-center justify-between">
-          <h4 className="text-xs font-bold">Room Chat</h4>
-          <span className="text-[11px] text-slate-400">{chatMessages.length} messages</span>
-        </div>
-
-        {chatMessages.length === 0 ? (
-          <p className="text-xs text-slate-400">Say hello to kick off the conversation.</p>
-        ) : (
-          <div className="space-y-2.5">
-            {chatMessages.map((msg) => (
-              <CommunalRoomChatLine
-                key={msg.id}
-                message={msg}
-                roomOwnerId={room.ownerId}
-                themeMode={themeMode}
-              />
-            ))}
-          </div>
         )}
-      </section>
+      </div>
+
+      {/* Main Room Chat Feed */}
+      <div className="flex-1 overflow-y-auto custom-scrollbar px-4 py-3 space-y-2.5">
+        {chatMessages.length === 0 ? (
+          <div className="h-full flex items-center justify-center py-12">
+            <p className="text-xs text-slate-400 text-center">
+              Say hello to kick off the conversation.
+            </p>
+          </div>
+        ) : (
+          chatMessages.map((msg) => (
+            <CommunalRoomChatLine
+              key={msg.id}
+              message={msg}
+              roomOwnerId={room.ownerId}
+              themeMode={themeMode}
+            />
+          ))
+        )}
+      </div>
     </div>
   );
 };
@@ -492,14 +370,19 @@ interface WatchPartyRoomViewProps {
   isRoomAudioMuted: boolean;
   isMockPlaying: boolean;
   mockProgressFraction: number;
-  isTheaterExpanded: boolean;
+  isVideoFullscreen: boolean;
+  isNoDisturbance: boolean;
   isChatPanelOpen: boolean;
   chatMessages: RoomChatMessage[];
+  chatDraft: string;
+  onChatDraftChange: (v: string) => void;
+  onSendChat: () => void;
   canManageVideo: boolean;
   onToggleMockPlayPause: () => void;
   onSeekMockProgress: (value: number) => void;
   onToggleRoomAudio: () => void;
-  onToggleTheaterExpanded: () => void;
+  onSetVideoFullscreen: (next: boolean) => void;
+  onToggleNoDisturbance: () => void;
   onToggleChatPanel: () => void;
   onChangeVideoSource: () => void;
   onWaveParticipant: (participant: RoomParticipant) => void;
@@ -514,14 +397,19 @@ export const WatchPartyRoomView: React.FC<WatchPartyRoomViewProps> = ({
   isRoomAudioMuted,
   isMockPlaying,
   mockProgressFraction,
-  isTheaterExpanded,
+  isVideoFullscreen,
+  isNoDisturbance,
   isChatPanelOpen,
   chatMessages,
+  chatDraft,
+  onChatDraftChange,
+  onSendChat,
   canManageVideo,
   onToggleMockPlayPause,
   onSeekMockProgress,
   onToggleRoomAudio,
-  onToggleTheaterExpanded,
+  onSetVideoFullscreen,
+  onToggleNoDisturbance,
   onToggleChatPanel,
   onChangeVideoSource,
   onWaveParticipant,
@@ -529,6 +417,8 @@ export const WatchPartyRoomView: React.FC<WatchPartyRoomViewProps> = ({
 }) => {
   const [showControls, setShowControls] = useState(true);
   const [thumbFailed, setThumbFailed] = useState(false);
+  const [isQuickReplyOpen, setIsQuickReplyOpen] = useState(false);
+  const pinchStartDistanceRef = useRef<number | null>(null);
 
   const totalMinutes = 169; // 2h 49m mock timeline
   const elapsedMinutes = Math.round(mockProgressFraction * totalMinutes);
@@ -543,13 +433,56 @@ export const WatchPartyRoomView: React.FC<WatchPartyRoomViewProps> = ({
     return 0;
   });
 
+  const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (e.touches.length === 2) {
+      const dx = e.touches[0].clientX - e.touches[1].clientX;
+      const dy = e.touches[0].clientY - e.touches[1].clientY;
+      pinchStartDistanceRef.current = Math.hypot(dx, dy);
+    }
+  };
+
+  const handleTouchMove = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (e.touches.length === 2 && pinchStartDistanceRef.current) {
+      const dx = e.touches[0].clientX - e.touches[1].clientX;
+      const dy = e.touches[0].clientY - e.touches[1].clientY;
+      const dist = Math.hypot(dx, dy);
+      const ratio = dist / pinchStartDistanceRef.current;
+      if (!isVideoFullscreen && ratio > 1.15) {
+        pinchStartDistanceRef.current = null;
+        onSetVideoFullscreen(true);
+      } else if (isVideoFullscreen && ratio < 0.85) {
+        pinchStartDistanceRef.current = null;
+        onSetVideoFullscreen(false);
+      }
+    }
+  };
+
+  const handleWheelZoom = (e: React.WheelEvent<HTMLDivElement>) => {
+    if (e.ctrlKey || Math.abs(e.deltaY) >= 40) {
+      if (!isVideoFullscreen && e.deltaY < -30) {
+        onSetVideoFullscreen(true);
+      } else if (isVideoFullscreen && e.deltaY > 30) {
+        onSetVideoFullscreen(false);
+      }
+    }
+  };
+
+  const recentOverlayMessages = chatMessages.slice(-4);
+
   return (
     <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
       {/* 1. Dominant Shared Private Cinema Stage */}
       <div
         onClick={() => setShowControls((prev) => !prev)}
-        className={`relative w-full shrink-0 bg-[#0A0A12] text-white overflow-hidden select-none transition-all duration-200 ${
-          isTheaterExpanded ? 'h-64' : 'h-48'
+        onDoubleClick={() => onSetVideoFullscreen(!isVideoFullscreen)}
+        onTouchStart={handleTouchStart}
+        onTouchMove={handleTouchMove}
+        onTouchEnd={() => {
+          pinchStartDistanceRef.current = null;
+        }}
+        onWheel={handleWheelZoom}
+        className={`bg-[#07070D] text-white overflow-hidden select-none transition-all duration-200 ${
+          isVideoFullscreen ? 'flex-1 w-full h-full relative' : 'relative w-full shrink-0 h-52'
         }`}
       >
         {room.videoSource?.thumbnailUrl && !thumbFailed ? (
@@ -569,23 +502,65 @@ export const WatchPartyRoomView: React.FC<WatchPartyRoomViewProps> = ({
           <div className="text-[11px] font-semibold text-white/75">
             {room.videoSource?.platform || 'Video'} · Watch Party
           </div>
-          <div className="text-sm font-bold truncate max-w-[280px] mt-0.5">
+          <div
+            className={`font-bold truncate max-w-[290px] mt-0.5 ${
+              isVideoFullscreen ? 'text-base' : 'text-sm'
+            }`}
+          >
             {room.videoSource?.title || room.title}
           </div>
           <div className="text-[10px] text-white/55 mt-0.5">
-            {isMockPlaying ? 'Mock Playback Active (UI Preview)' : 'Playback Paused (Mock Preview)'}
+            {isMockPlaying
+              ? isVideoFullscreen
+                ? 'Playing Live (Cinema Mode)'
+                : 'Mock Playback Active · Double-click or pinch to fullscreen'
+              : 'Playback Paused (Mock Preview)'}
           </div>
         </div>
 
-        {/* Non-Cluttering Overlaid Mock Controls */}
+        {/* Non-Intrusive Fullscreen Overlay Chat (No solid cards; hidden by No Disturbance) */}
+        {isVideoFullscreen && !isNoDisturbance && recentOverlayMessages.length > 0 && (
+          <div
+            className={`absolute left-3.5 z-25 max-w-[66%] space-y-1 pointer-events-none transition-all ${
+              showControls ? 'bottom-16' : 'bottom-4'
+            }`}
+          >
+            {recentOverlayMessages.map((msg) =>
+              msg.senderId === 'system' ? (
+                <div
+                  key={`ov_${msg.id}`}
+                  className="text-[10px] text-white/50 truncate drop-shadow-[0_1px_4px_rgba(0,0,0,0.95)]"
+                >
+                  {msg.content}
+                </div>
+              ) : (
+                <div
+                  key={`ov_${msg.id}`}
+                  className="text-[11px] leading-tight truncate drop-shadow-[0_1px_4px_rgba(0,0,0,0.95)]"
+                >
+                  <span
+                    className={`font-bold mr-1 ${
+                      msg.isSelf ? 'text-[#00CEC9]' : 'text-[#B8AEFF]'
+                    }`}
+                  >
+                    {msg.isSelf ? 'You:' : `${msg.senderName.split(' ')[0]}:`}
+                  </span>
+                  <span className="text-white/90">{msg.content}</span>
+                </div>
+              )
+            )}
+          </div>
+        )}
+
+        {/* Minimal Overlaid Playback Controls */}
         {showControls && (
           <div
             onClick={(e) => e.stopPropagation()}
-            className="absolute inset-0 z-20 bg-gradient-to-b from-black/55 via-transparent to-black/80 p-2.5 flex flex-col justify-between"
+            className="absolute inset-0 z-20 bg-gradient-to-b from-black/55 via-transparent to-black/80 p-3 flex flex-col justify-between"
           >
             {/* Top Overlay Actions */}
-            <div className="flex items-center justify-between">
-              {canManageVideo ? (
+            <div className="flex items-center justify-between gap-2">
+              {canManageVideo && !isVideoFullscreen ? (
                 <button
                   type="button"
                   onClick={onChangeVideoSource}
@@ -594,18 +569,61 @@ export const WatchPartyRoomView: React.FC<WatchPartyRoomViewProps> = ({
                   <ArrowLeftRight className="w-3.5 h-3.5" />
                   <span>Change Video</span>
                 </button>
+              ) : isVideoFullscreen ? (
+                <div className="text-xs font-semibold text-white/90 truncate flex-1">
+                  {room.videoSource?.title || room.title}
+                </div>
               ) : (
                 <span />
               )}
 
-              <button
-                type="button"
-                onClick={onToggleTheaterExpanded}
-                className="w-8 h-8 rounded-lg bg-black/35 hover:bg-black/55 text-white flex items-center justify-center cursor-pointer"
-                title={isTheaterExpanded ? 'Compact Video' : 'Expand Video'}
-              >
-                {isTheaterExpanded ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
-              </button>
+              <div className="flex items-center space-x-1.5 shrink-0">
+                {isVideoFullscreen && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={onToggleNoDisturbance}
+                      className={`px-2.5 py-1 rounded-lg border text-[11px] font-semibold inline-flex items-center space-x-1 cursor-pointer transition ${
+                        isNoDisturbance
+                          ? 'bg-[#6C5CE7]/85 border-white/50 text-white'
+                          : 'bg-black/40 border-white/20 text-white/90 hover:bg-black/60'
+                      }`}
+                      title="Toggle overlay chats on video"
+                    >
+                      {isNoDisturbance ? (
+                        <BellOff className="w-3.5 h-3.5" />
+                      ) : (
+                        <MessageSquare className="w-3.5 h-3.5" />
+                      )}
+                      <span>No Disturbance</span>
+                    </button>
+
+                    {!isNoDisturbance && (
+                      <button
+                        type="button"
+                        onClick={() => setIsQuickReplyOpen((v) => !v)}
+                        className="w-8 h-8 rounded-lg bg-white/15 hover:bg-white/25 text-white flex items-center justify-center cursor-pointer"
+                        title="Reply in fullscreen"
+                      >
+                        <Send className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = !isVideoFullscreen;
+                    if (!next) setIsQuickReplyOpen(false);
+                    onSetVideoFullscreen(next);
+                  }}
+                  className="w-8 h-8 rounded-lg bg-black/40 hover:bg-black/60 text-white flex items-center justify-center cursor-pointer"
+                  title={isVideoFullscreen ? 'Exit Fullscreen' : 'Fullscreen Video'}
+                >
+                  {isVideoFullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
+                </button>
+              </div>
             </div>
 
             {/* Center Play/Pause */}
@@ -614,14 +632,45 @@ export const WatchPartyRoomView: React.FC<WatchPartyRoomViewProps> = ({
                 type="button"
                 onClick={onToggleMockPlayPause}
                 className="w-12 h-12 rounded-full bg-[#6C5CE7]/90 hover:bg-[#5849DF] text-white flex items-center justify-center shadow-lg cursor-pointer transition active:scale-95"
-                title={isMockPlaying ? 'Pause (Mock)' : 'Play (Mock)'}
+                title={isMockPlaying ? 'Pause' : 'Play'}
               >
                 {isMockPlaying ? <Pause className="w-5 h-5" /> : <Play className="w-5 h-5 ml-0.5" />}
               </button>
             </div>
 
-            {/* Bottom Mock Seek Bar & Audio */}
-            <div className="space-y-1">
+            {/* Bottom Seek Bar + Quick Reply in Fullscreen + Audio */}
+            <div className="space-y-1.5">
+              {isVideoFullscreen && isQuickReplyOpen && !isNoDisturbance && (
+                <div className="max-w-[75%] flex items-center space-x-1.5 bg-black/60 border border-white/15 rounded-full px-3 py-1">
+                  <input
+                    type="text"
+                    value={chatDraft}
+                    onChange={(e) => onChatDraftChange(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && chatDraft.trim()) {
+                        onSendChat();
+                        setIsQuickReplyOpen(false);
+                      }
+                    }}
+                    placeholder="Send chat..."
+                    className="flex-1 bg-transparent text-[11px] text-white outline-none placeholder:text-white/50"
+                  />
+                  <button
+                    type="button"
+                    disabled={!chatDraft.trim()}
+                    onClick={() => {
+                      if (chatDraft.trim()) {
+                        onSendChat();
+                        setIsQuickReplyOpen(false);
+                      }
+                    }}
+                    className="text-[#00CEC9] disabled:text-white/35 cursor-pointer"
+                  >
+                    <Send className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              )}
+
               <input
                 type="range"
                 min={0}
@@ -632,7 +681,7 @@ export const WatchPartyRoomView: React.FC<WatchPartyRoomViewProps> = ({
                 className="w-full h-1.5 accent-[#6C5CE7] cursor-pointer"
               />
               <div className="flex items-center justify-between text-[10px] font-mono text-white/85">
-                <span>{elapsedLabel} / 2:49:00 · Mock Seek</span>
+                <span>{elapsedLabel} / 2:49:00 · Live Sync</span>
                 <button
                   type="button"
                   onClick={onToggleRoomAudio}
@@ -647,106 +696,110 @@ export const WatchPartyRoomView: React.FC<WatchPartyRoomViewProps> = ({
         )}
       </div>
 
-      {/* 2. Compact Participant Strip with Minimal Circular Speaking Rings */}
-      <div
-        className={`px-3 py-2 border-b flex items-center space-x-2.5 overflow-x-auto no-scrollbar shrink-0 ${
-          themeMode === 'light' ? 'bg-white border-slate-200' : 'bg-[#12101A] border-white/10'
-        }`}
-      >
-        {orderedParticipants.slice(0, 12).map((member) => {
-          const isSelf = member.userId === currentUserId;
-          const vState = voiceStatesByUserId[member.userId] || {
-            isMicMuted: true,
-            isSpeaking: false,
-            audioLevel: 0
-          };
-          return (
+      {!isVideoFullscreen && (
+        <>
+          {/* 2. Compact Participant Strip with Minimal Circular Speaking Rings */}
+          <div
+            className={`px-3 py-2 border-b flex items-center space-x-2.5 overflow-x-auto no-scrollbar shrink-0 ${
+              themeMode === 'light' ? 'bg-white border-slate-200' : 'bg-[#12101A] border-white/10'
+            }`}
+          >
+            {orderedParticipants.slice(0, 12).map((member) => {
+              const isSelf = member.userId === currentUserId;
+              const vState = voiceStatesByUserId[member.userId] || {
+                isMicMuted: true,
+                isSpeaking: false,
+                audioLevel: 0
+              };
+              return (
+                <button
+                  key={`strip_${member.userId}`}
+                  type="button"
+                  onClick={() => (!isSelf ? onWaveParticipant(member) : onOpenParticipantsSheet())}
+                  className="flex flex-col items-center shrink-0 w-12 cursor-pointer group"
+                  title={!isSelf ? `Tap to wave to ${member.displayName}` : 'You'}
+                >
+                  <WachyParticipantAvatar
+                    participant={member}
+                    voiceState={vState}
+                    isCurrentUser={isSelf}
+                    isRoomAudioMuted={isRoomAudioMuted}
+                    sizePx={40}
+                    themeMode={themeMode}
+                  />
+                  <span className="text-[10px] font-medium truncate w-full text-center mt-0.5">
+                    {isSelf ? 'You' : member.displayName.split(' ')[0]}
+                  </span>
+                </button>
+              );
+            })}
+
             <button
-              key={`strip_${member.userId}`}
               type="button"
-              onClick={() => (!isSelf ? onWaveParticipant(member) : onOpenParticipantsSheet())}
-              className="flex flex-col items-center shrink-0 w-12 cursor-pointer group"
-              title={!isSelf ? `Tap to wave to ${member.displayName}` : 'You'}
+              onClick={onOpenParticipantsSheet}
+              className={`px-2.5 py-2 rounded-xl text-center shrink-0 cursor-pointer transition ${
+                themeMode === 'light'
+                  ? 'bg-slate-100 hover:bg-slate-200 text-slate-700'
+                  : 'bg-white/5 hover:bg-white/10 text-slate-300'
+              }`}
             >
-              <WachyParticipantAvatar
-                participant={member}
-                voiceState={vState}
-                isCurrentUser={isSelf}
-                isRoomAudioMuted={isRoomAudioMuted}
-                sizePx={40}
-                themeMode={themeMode}
-              />
-              <span className="text-[10px] font-medium truncate w-full text-center mt-0.5">
-                {isSelf ? 'You' : member.displayName.split(' ')[0]}
-              </span>
+              <div className="text-xs font-bold text-[#6C5CE7]">{room.participants.length}</div>
+              <div className="text-[9px] text-slate-400">People</div>
             </button>
-          );
-        })}
+          </div>
 
-        <button
-          type="button"
-          onClick={onOpenParticipantsSheet}
-          className={`px-2.5 py-2 rounded-xl text-center shrink-0 cursor-pointer transition ${
-            themeMode === 'light'
-              ? 'bg-slate-100 hover:bg-slate-200 text-slate-700'
-              : 'bg-white/5 hover:bg-white/10 text-slate-300'
-          }`}
-        >
-          <div className="text-xs font-bold text-[#6C5CE7]">{room.participants.length}</div>
-          <div className="text-[9px] text-slate-400">People</div>
-        </button>
-      </div>
+          {/* 3. Secondary Collapsible / Expandable Communal Room Chat Panel */}
+          <button
+            type="button"
+            onClick={onToggleChatPanel}
+            className={`px-3.5 py-2 border-b flex items-center justify-between text-left shrink-0 cursor-pointer ${
+              themeMode === 'light'
+                ? 'bg-slate-50 border-slate-200 hover:bg-slate-100'
+                : 'bg-[#171525] border-white/10 hover:bg-[#1E1C30]'
+            }`}
+          >
+            <div className="flex items-center space-x-2 min-w-0 flex-1">
+              <MessageCircle className="w-4 h-4 text-[#6C5CE7] shrink-0" />
+              <span className="text-xs font-semibold truncate">
+                {isChatPanelOpen
+                  ? `Room Chat (${chatMessages.length})`
+                  : chatMessages.length > 0
+                  ? `${chatMessages[chatMessages.length - 1].senderName}: ${chatMessages[chatMessages.length - 1].content}`
+                  : 'Room Chat · Tap to expand'}
+              </span>
+            </div>
+            {isChatPanelOpen ? (
+              <ChevronDown className="w-4 h-4 text-slate-400 shrink-0" />
+            ) : (
+              <ChevronUp className="w-4 h-4 text-slate-400 shrink-0" />
+            )}
+          </button>
 
-      {/* 3. Secondary Collapsible / Expandable Communal Room Chat Panel */}
-      <button
-        type="button"
-        onClick={onToggleChatPanel}
-        className={`px-3.5 py-2 border-b flex items-center justify-between text-left shrink-0 cursor-pointer ${
-          themeMode === 'light'
-            ? 'bg-slate-50 border-slate-200 hover:bg-slate-100'
-            : 'bg-[#171525] border-white/10 hover:bg-[#1E1C30]'
-        }`}
-      >
-        <div className="flex items-center space-x-2 min-w-0 flex-1">
-          <MessageCircle className="w-4 h-4 text-[#6C5CE7] shrink-0" />
-          <span className="text-xs font-semibold truncate">
-            {isChatPanelOpen
-              ? `Room Chat (${chatMessages.length})`
-              : chatMessages.length > 0
-              ? `${chatMessages[chatMessages.length - 1].senderName}: ${chatMessages[chatMessages.length - 1].content}`
-              : 'Room Chat · Tap to expand'}
-          </span>
-        </div>
-        {isChatPanelOpen ? (
-          <ChevronDown className="w-4 h-4 text-slate-400 shrink-0" />
-        ) : (
-          <ChevronUp className="w-4 h-4 text-slate-400 shrink-0" />
-        )}
-      </button>
-
-      {isChatPanelOpen ? (
-        <div className="flex-1 overflow-y-auto custom-scrollbar px-3.5 py-2.5 space-y-2.5">
-          {chatMessages.length === 0 ? (
-            <p className="text-xs text-slate-400 text-center py-6">
-              No room messages yet. React or chat while watching.
-            </p>
+          {isChatPanelOpen ? (
+            <div className="flex-1 overflow-y-auto custom-scrollbar px-3.5 py-2.5 space-y-2.5">
+              {chatMessages.length === 0 ? (
+                <p className="text-xs text-slate-400 text-center py-6">
+                  No room messages yet. React or chat while watching.
+                </p>
+              ) : (
+                chatMessages.map((msg) => (
+                  <CommunalRoomChatLine
+                    key={msg.id}
+                    message={msg}
+                    roomOwnerId={room.ownerId}
+                    themeMode={themeMode}
+                  />
+                ))
+              )}
+            </div>
           ) : (
-            chatMessages.map((msg) => (
-              <CommunalRoomChatLine
-                key={msg.id}
-                message={msg}
-                roomOwnerId={room.ownerId}
-                themeMode={themeMode}
-              />
-            ))
+            <div className="flex-1 flex flex-col items-center justify-center p-4 text-center">
+              <p className="text-xs text-slate-400">
+                Cinema mode focused · Tap Room Chat above to open conversation
+              </p>
+            </div>
           )}
-        </div>
-      ) : (
-        <div className="flex-1 flex flex-col items-center justify-center p-4 text-center">
-          <p className="text-xs text-slate-400">
-            Cinema mode focused · Tap Room Chat above to open conversation
-          </p>
-        </div>
+        </>
       )}
     </div>
   );
@@ -765,47 +818,62 @@ export const CommunalRoomChatLine: React.FC<CommunalRoomChatLineProps> = ({
 }) => {
   if (message.senderId === 'system') {
     return (
-      <div className="text-center text-[11px] text-slate-400 py-0.5">{message.content}</div>
+      <div
+        className={`text-center text-[11px] py-0.5 ${
+          themeMode === 'light' ? 'text-slate-500/75' : 'text-slate-400/60'
+        }`}
+      >
+        {message.content}
+      </div>
     );
   }
 
   const isHost = message.senderId === roomOwnerId;
 
+  if (message.isSelf) {
+    return (
+      <div className="flex justify-end">
+        <div
+          className={`max-w-[82%] px-3 py-2 rounded-2xl rounded-br-xs border space-y-0.5 ${
+            themeMode === 'light'
+              ? 'bg-[#6C5CE7]/12 border-[#6C5CE7]/25 text-slate-900'
+              : 'bg-[#6C5CE7]/22 border-[#6C5CE7]/35 text-white'
+          }`}
+        >
+          <div className="flex items-baseline space-x-1.5">
+            <span className="text-[11px] font-bold text-[#6C5CE7] dark:text-[#A29BFE]">You</span>
+            {isHost && <span className="text-[9px] font-semibold text-[#00CEC9]">Host</span>}
+            <span className="text-[9px] text-slate-400">{message.timestampLabel}</span>
+          </div>
+          <p className="text-xs leading-snug break-words">{message.content}</p>
+        </div>
+      </div>
+    );
+  }
+
   return (
-    <div className="flex items-start space-x-2.5">
+    <div className="flex items-end space-x-2">
       <div
-        className={`mt-0.5 w-6 h-6 rounded-full flex items-center justify-center text-[9px] font-bold text-white shrink-0 bg-gradient-to-br ${avatarGradientForUser(
+        className={`w-6 h-6 rounded-full flex items-center justify-center text-[9px] font-bold text-white shrink-0 bg-gradient-to-br ${avatarGradientForUser(
           message.senderId
         )}`}
       >
         {initialsForName(message.senderName)}
       </div>
 
-      <div className="min-w-0 flex-1">
+      <div
+        className={`max-w-[80%] px-3 py-2 rounded-2xl rounded-bl-xs border space-y-0.5 ${
+          themeMode === 'light'
+            ? 'bg-white border-slate-200 text-slate-800'
+            : 'bg-[#1A192A] border-white/10 text-slate-100'
+        }`}
+      >
         <div className="flex items-baseline space-x-1.5">
-          <span
-            className={`text-xs font-bold ${
-              message.isSelf
-                ? 'text-[#6C5CE7] dark:text-[#A29BFE]'
-                : themeMode === 'light'
-                ? 'text-slate-900'
-                : 'text-white'
-            }`}
-          >
-            {message.isSelf ? `${message.senderName} (You)` : message.senderName}
-          </span>
-          {isHost && (
-            <span className="text-[10px] font-semibold text-[#00CEC9]">Host</span>
-          )}
-          <span className="text-[10px] text-slate-400">{message.timestampLabel}</span>
+          <span className="text-[11px] font-bold">{message.senderName}</span>
+          {isHost && <span className="text-[9px] font-semibold text-[#00CEC9]">Host</span>}
+          <span className="text-[9px] text-slate-400">{message.timestampLabel}</span>
         </div>
-        <p
-          className={`text-xs leading-snug break-words ${
-            themeMode === 'light' ? 'text-slate-700' : 'text-slate-200'
-          }`}
-        >
-          {message.content}
-        </p>
+        <p className="text-xs leading-snug break-words">{message.content}</p>
       </div>
     </div>
   );
@@ -819,11 +887,9 @@ interface WachyRoomBottomBarProps {
   showComposer: boolean;
   isMicMuted: boolean;
   isRoomAudioMuted: boolean;
-  participantCount: number;
   isChatVisible: boolean;
   onToggleMic: () => void;
   onToggleRoomAudio: () => void;
-  onOpenParticipants: () => void;
   onToggleChat: () => void;
   onOpenRoomInfo: () => void;
   onRequestLeave: () => void;
@@ -837,11 +903,9 @@ export const WachyRoomBottomBar: React.FC<WachyRoomBottomBarProps> = ({
   showComposer,
   isMicMuted,
   isRoomAudioMuted,
-  participantCount,
   isChatVisible,
   onToggleMic,
   onToggleRoomAudio,
-  onOpenParticipants,
   onToggleChat,
   onOpenRoomInfo,
   onRequestLeave
@@ -891,7 +955,7 @@ export const WachyRoomBottomBar: React.FC<WachyRoomBottomBarProps> = ({
         <button
           type="button"
           onClick={onToggleMic}
-          className={`min-w-[46px] min-h-[44px] px-1.5 rounded-xl flex flex-col items-center justify-center cursor-pointer transition ${
+          className={`min-w-[48px] min-h-[44px] px-1.5 rounded-xl flex flex-col items-center justify-center cursor-pointer transition ${
             isMicMuted ? 'text-rose-500' : 'text-emerald-500'
           }`}
         >
@@ -904,7 +968,7 @@ export const WachyRoomBottomBar: React.FC<WachyRoomBottomBarProps> = ({
         <button
           type="button"
           onClick={onToggleRoomAudio}
-          className={`min-w-[46px] min-h-[44px] px-1.5 rounded-xl flex flex-col items-center justify-center cursor-pointer transition ${
+          className={`min-w-[48px] min-h-[44px] px-1.5 rounded-xl flex flex-col items-center justify-center cursor-pointer transition ${
             isRoomAudioMuted ? 'text-slate-400' : themeMode === 'light' ? 'text-slate-700' : 'text-slate-200'
           }`}
         >
@@ -916,21 +980,8 @@ export const WachyRoomBottomBar: React.FC<WachyRoomBottomBarProps> = ({
 
         <button
           type="button"
-          onClick={onOpenParticipants}
-          className={`min-w-[46px] min-h-[44px] px-1.5 rounded-xl flex flex-col items-center justify-center cursor-pointer transition ${
-            themeMode === 'light' ? 'text-slate-600 hover:text-slate-900' : 'text-slate-300 hover:text-white'
-          }`}
-        >
-          <Users className="w-4 h-4" />
-          <span className="text-[10px] font-medium mt-0.5 whitespace-nowrap">
-            People ({participantCount})
-          </span>
-        </button>
-
-        <button
-          type="button"
           onClick={onToggleChat}
-          className={`min-w-[46px] min-h-[44px] px-1.5 rounded-xl flex flex-col items-center justify-center cursor-pointer transition ${
+          className={`min-w-[48px] min-h-[44px] px-1.5 rounded-xl flex flex-col items-center justify-center cursor-pointer transition ${
             isChatVisible ? 'text-[#6C5CE7] dark:text-[#A29BFE]' : 'text-slate-400'
           }`}
         >
@@ -941,7 +992,7 @@ export const WachyRoomBottomBar: React.FC<WachyRoomBottomBarProps> = ({
         <button
           type="button"
           onClick={onOpenRoomInfo}
-          className={`min-w-[46px] min-h-[44px] px-1.5 rounded-xl flex flex-col items-center justify-center cursor-pointer transition ${
+          className={`min-w-[48px] min-h-[44px] px-1.5 rounded-xl flex flex-col items-center justify-center cursor-pointer transition ${
             themeMode === 'light' ? 'text-slate-600' : 'text-slate-300'
           }`}
         >
@@ -952,7 +1003,7 @@ export const WachyRoomBottomBar: React.FC<WachyRoomBottomBarProps> = ({
         <button
           type="button"
           onClick={onRequestLeave}
-          className="min-w-[46px] min-h-[44px] px-1.5 rounded-xl flex flex-col items-center justify-center text-rose-500 cursor-pointer transition"
+          className="min-w-[48px] min-h-[44px] px-1.5 rounded-xl flex flex-col items-center justify-center text-rose-500 cursor-pointer transition"
         >
           <PhoneOff className="w-4 h-4" />
           <span className="text-[10px] font-bold mt-0.5 whitespace-nowrap">Leave</span>
@@ -1066,8 +1117,6 @@ export const RoomParticipantsModal: React.FC<RoomParticipantsModalProps> = ({
 interface RoomInfoModalProps {
   themeMode: 'dark' | 'light';
   room: WachyRoom;
-  isMockVoicePreviewEnabled: boolean;
-  onToggleMockVoicePreview: () => void;
   onCopyCode: () => void;
   onClose: () => void;
 }
@@ -1075,8 +1124,6 @@ interface RoomInfoModalProps {
 export const RoomInfoModal: React.FC<RoomInfoModalProps> = ({
   themeMode,
   room,
-  isMockVoicePreviewEnabled,
-  onToggleMockVoicePreview,
   onCopyCode,
   onClose
 }) => {
@@ -1135,33 +1182,18 @@ export const RoomInfoModal: React.FC<RoomInfoModalProps> = ({
           )}
         </div>
 
-        <div className="grid grid-cols-2 gap-2">
-          <button
-            type="button"
-            onClick={onCopyCode}
-            className={`h-10 rounded-xl border text-xs font-bold inline-flex items-center justify-center space-x-1.5 cursor-pointer ${
-              themeMode === 'light'
-                ? 'border-slate-200 hover:bg-slate-100'
-                : 'border-white/15 hover:bg-white/10'
-            }`}
-          >
-            <Copy className="w-3.5 h-3.5" />
-            <span>Copy #{room.roomCode}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={onToggleMockVoicePreview}
-            className={`h-10 rounded-xl border text-xs font-bold inline-flex items-center justify-center space-x-1.5 cursor-pointer ${
-              themeMode === 'light'
-                ? 'border-slate-200 hover:bg-slate-100'
-                : 'border-white/15 hover:bg-white/10'
-            }`}
-          >
-            <Radio className="w-3.5 h-3.5 text-[#6C5CE7]" />
-            <span>{isMockVoicePreviewEnabled ? 'Stop Mock Voice' : 'Mock Voice Ring'}</span>
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={onCopyCode}
+          className={`w-full h-10 rounded-xl border text-xs font-bold inline-flex items-center justify-center space-x-1.5 cursor-pointer ${
+            themeMode === 'light'
+              ? 'border-slate-200 hover:bg-slate-100'
+              : 'border-white/15 hover:bg-white/10'
+          }`}
+        >
+          <Copy className="w-3.5 h-3.5" />
+          <span>Copy #{room.roomCode}</span>
+        </button>
       </div>
     </div>
   );

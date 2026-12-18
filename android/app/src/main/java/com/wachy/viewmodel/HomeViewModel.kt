@@ -200,6 +200,7 @@ class HomeViewModel(
             watchedHistory = createInitialWatchedHistory(),
             activeFriends = createInitialActiveFriends(),
             recentPeople = createInitialRecentPeople(),
+            roomChatMessagesByRoomId = createInitialRoomChats(initialRooms),
             showOnlineStatus = prefs?.getBoolean(KEY_SHOW_ONLINE_STATUS, true) ?: true
         )
     }
@@ -340,12 +341,24 @@ class HomeViewModel(
         videoUrlInput: String,
         privacy: RoomPrivacyOption,
         numericPassword: String,
-        customTitle: String = ""
+        customTitle: String = "",
+        selectedRoomType: RoomType = RoomType.WATCH_PARTY
     ): Result<WachyRoom> {
         val state = _uiState.value
-        val videoValidation = VideoLinkValidator.validate(videoUrlInput)
-        if (videoValidation is VideoLinkValidationResult.Invalid) {
-            return Result.failure(IllegalArgumentException(videoValidation.errorMessage))
+        val videoMeta = if (selectedRoomType == RoomType.WATCH_PARTY) {
+            when (val videoValidation = VideoLinkValidator.validate(videoUrlInput)) {
+                is VideoLinkValidationResult.Valid -> videoValidation.metadata
+                is VideoLinkValidationResult.Empty -> {
+                    return Result.failure(
+                        IllegalArgumentException("Paste a playable video link to create a Watch Party, or switch to Hangout Room.")
+                    )
+                }
+                is VideoLinkValidationResult.Invalid -> {
+                    return Result.failure(IllegalArgumentException(videoValidation.errorMessage))
+                }
+            }
+        } else {
+            null
         }
 
         if (privacy == RoomPrivacyOption.PRIVATE) {
@@ -355,8 +368,7 @@ class HomeViewModel(
             }
         }
 
-        val videoMeta = (videoValidation as? VideoLinkValidationResult.Valid)?.metadata
-        val roomType = if (videoMeta != null) RoomType.WATCH_PARTY else RoomType.HANGOUT
+        val roomType = selectedRoomType
 
         val activeCodes = state.rooms
             .filter { it.status == RoomStatus.ACTIVE }
@@ -552,6 +564,7 @@ class HomeViewModel(
                 if (it.id == requestId) it.copy(status = JoinRequestStatus.APPROVED, updatedAtMs = System.currentTimeMillis())
                 else it
             }
+            val alreadyParticipant = room.participants.any { it.userId == req.requesterId }
             val updatedRooms = current.rooms.map { r ->
                 if (r.internalId != room.internalId) r
                 else if (r.participants.any { it.userId == req.requesterId }) r
@@ -565,9 +578,17 @@ class HomeViewModel(
                     )
                 )
             }
+            val updatedChatMap = if (!alreadyParticipant) {
+                appendSystemMessage(
+                    existingMap = current.roomChatMessagesByRoomId,
+                    roomId = room.internalId,
+                    content = "${req.requesterName} joined the room"
+                )
+            } else current.roomChatMessagesByRoomId
             current.copy(
                 rooms = updatedRooms,
                 joinRequests = updatedRequests,
+                roomChatMessagesByRoomId = updatedChatMap,
                 partyRooms = projectFeedCards(
                     rooms = updatedRooms,
                     invitations = current.invitations,
@@ -718,11 +739,20 @@ class HomeViewModel(
             val updatedInvites = current.invitations.map {
                 if (it.id == invitationId) it.copy(status = InvitationStatus.ACCEPTED) else it
             }
+            val alreadyIn = room.participants.any { it.userId == current.currentUserId }
             val updatedRooms = addCurrentUserParticipant(current.rooms, room.internalId, current)
+            val updatedChatMap = if (!alreadyIn) {
+                appendSystemMessage(
+                    existingMap = current.roomChatMessagesByRoomId,
+                    roomId = room.internalId,
+                    content = "${current.currentUserDisplayName} joined the room"
+                )
+            } else current.roomChatMessagesByRoomId
             current.copy(
                 rooms = updatedRooms,
                 invitations = updatedInvites,
                 activeRoomId = room.internalId,
+                roomChatMessagesByRoomId = updatedChatMap,
                 partyRooms = projectFeedCards(
                     rooms = updatedRooms,
                     invitations = updatedInvites,
@@ -770,10 +800,19 @@ class HomeViewModel(
         }
 
         _uiState.update { current ->
+            val alreadyIn = room.participants.any { it.userId == current.currentUserId }
             val updatedRooms = addCurrentUserParticipant(current.rooms, room.internalId, current)
+            val updatedChatMap = if (!alreadyIn) {
+                appendSystemMessage(
+                    existingMap = current.roomChatMessagesByRoomId,
+                    roomId = room.internalId,
+                    content = "${current.currentUserDisplayName} joined the room"
+                )
+            } else current.roomChatMessagesByRoomId
             current.copy(
                 rooms = updatedRooms,
                 activeRoomId = room.internalId,
+                roomChatMessagesByRoomId = updatedChatMap,
                 partyRooms = projectFeedCards(
                     rooms = updatedRooms,
                     invitations = current.invitations,
@@ -1111,6 +1150,73 @@ class HomeViewModel(
         "room_lofi" -> R.drawable.thumb_lofi
         "room_dune" -> R.drawable.thumb_dune
         else -> null
+    }
+
+    private fun appendSystemMessage(
+        existingMap: Map<String, List<RoomChatMessage>>,
+        roomId: String,
+        content: String
+    ): Map<String, List<RoomChatMessage>> {
+        val currentList = existingMap[roomId].orEmpty()
+        val note = RoomChatMessage(
+            id = "rc_${System.currentTimeMillis()}_${content.hashCode()}",
+            senderId = "system",
+            senderName = "Wachy",
+            content = content,
+            timestampLabel = currentTimeLabel()
+        )
+        return existingMap + (roomId to (currentList + note).takeLast(MAX_ROOM_CHAT_MESSAGES))
+    }
+
+    private fun createInitialRoomChats(rooms: List<WachyRoom>): Map<String, List<RoomChatMessage>> {
+        return rooms.associate { room ->
+            val owner = room.ownerName
+            val peer = room.participants.firstOrNull { !it.isOwner }
+            val messages = buildList {
+                if (peer != null) {
+                    add(
+                        RoomChatMessage(
+                            id = "init_join_${room.internalId}_${peer.userId}",
+                            senderId = "system",
+                            senderName = "Wachy",
+                            content = "${peer.displayName} joined the room",
+                            timestampLabel = "2m ago"
+                        )
+                    )
+                }
+                add(
+                    RoomChatMessage(
+                        id = "init_msg_${room.internalId}_1",
+                        senderId = room.ownerId,
+                        senderName = owner,
+                        content = if (room.roomType == RoomType.WATCH_PARTY) {
+                            "Grab snacks, starting right now!"
+                        } else {
+                            "Welcome in! Hop on voice or drop a message."
+                        },
+                        timestampLabel = "1m ago",
+                        isSelf = false
+                    )
+                )
+                if (peer != null) {
+                    add(
+                        RoomChatMessage(
+                            id = "init_msg_${room.internalId}_2",
+                            senderId = peer.userId,
+                            senderName = peer.displayName,
+                            content = if (room.roomType == RoomType.WATCH_PARTY) {
+                                "Audio and video sync look super crisp."
+                            } else {
+                                "Hey everyone, just got here!"
+                            },
+                            timestampLabel = "Just now",
+                            isSelf = false
+                        )
+                    )
+                }
+            }
+            room.internalId to messages
+        }
     }
 
     private fun currentTimeLabel(): String {

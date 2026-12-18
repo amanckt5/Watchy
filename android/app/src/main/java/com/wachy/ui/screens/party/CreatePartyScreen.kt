@@ -43,6 +43,7 @@ fun CreatePartyScreen(
     onRoomCreated: (String) -> Unit,
     onNavigateBack: () -> Unit
 ) {
+    var selectedRoomType by remember { mutableStateOf(RoomType.WATCH_PARTY) }
     var videoUrlInput by remember { mutableStateOf("") }
     var selectedPrivacy by remember { mutableStateOf(RoomPrivacyOption.PUBLIC) }
     var numericPassword by remember { mutableStateOf("") }
@@ -63,11 +64,13 @@ fun CreatePartyScreen(
         }
     }
 
-    val derivedRoomType = remember(videoValidation) {
-        if (videoValidation is VideoLinkValidationResult.Valid) RoomType.WATCH_PARTY else RoomType.HANGOUT
+    val isVideoValidForMode = if (selectedRoomType == RoomType.WATCH_PARTY) {
+        videoValidation is VideoLinkValidationResult.Valid
+    } else {
+        true
     }
 
-    val isFormValid = videoValidation !is VideoLinkValidationResult.Invalid &&
+    val isFormValid = isVideoValidForMode &&
         passwordValidation is NumericPasswordValidationResult.Valid
 
     val scrollState = rememberScrollState()
@@ -122,10 +125,11 @@ fun CreatePartyScreen(
                             isSubmitting = true
                             submitError = null
                             val result = homeViewModel.createRoom(
-                                videoUrlInput = videoUrlInput,
+                                videoUrlInput = if (selectedRoomType == RoomType.WATCH_PARTY) videoUrlInput else "",
                                 privacy = selectedPrivacy,
                                 numericPassword = numericPassword,
-                                customTitle = ""
+                                customTitle = "",
+                                selectedRoomType = selectedRoomType
                             )
                             result.onSuccess { created ->
                                 isSubmitting = false
@@ -155,7 +159,7 @@ fun CreatePartyScreen(
                             Text("Creating Room...", fontWeight = FontWeight.Bold)
                         } else {
                             Icon(
-                                imageVector = if (derivedRoomType == RoomType.WATCH_PARTY) {
+                                imageVector = if (selectedRoomType == RoomType.WATCH_PARTY) {
                                     Icons.Default.PlayArrow
                                 } else {
                                     Icons.Default.HeadsetMic
@@ -165,7 +169,11 @@ fun CreatePartyScreen(
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = "Create Room",
+                                text = if (selectedRoomType == RoomType.WATCH_PARTY) {
+                                    "Create Watch Party"
+                                } else {
+                                    "Create Hangout Room"
+                                },
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 15.sp
                             )
@@ -183,137 +191,213 @@ fun CreatePartyScreen(
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp)
         ) {
-            // 1. Video Source (Optional)
+            // 0. Room Mode Selector (Watch Party default + Hangout option)
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    text = "Video Source (Optional)",
+                    text = "Room Experience",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface
                 )
-
-                OutlinedTextField(
-                    value = videoUrlInput,
-                    onValueChange = {
-                        videoUrlInput = it
-                        submitError = null
-                    },
-                    placeholder = {
-                        Text("Paste a playable video link")
-                    },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = Icons.Default.Link,
-                            contentDescription = null,
-                            tint = WachyPrimary
-                        )
-                    },
-                    trailingIcon = {
-                        if (videoUrlInput.isNotEmpty()) {
-                            IconButton(onClick = { videoUrlInput = "" }) {
-                                Icon(
-                                    imageVector = Icons.Default.Close,
-                                    contentDescription = "Remove video link"
-                                )
-                            }
-                        }
-                    },
-                    isError = videoValidation is VideoLinkValidationResult.Invalid,
-                    singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                if (videoValidation is VideoLinkValidationResult.Invalid) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.ErrorOutline,
-                            contentDescription = null,
-                            tint = WachyError,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Text(
-                            text = videoValidation.errorMessage,
-                            color = WachyError,
-                            style = MaterialTheme.typography.bodySmall
-                        )
-                    }
-                } else if (videoValidation is VideoLinkValidationResult.Empty) {
-                    Text(
-                        text = "Leave blank to start an audio & chat Hangout Room, or paste a YouTube, Vimeo, Twitch, or .mp4/.m3u8 link.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    RoomModeOptionCard(
+                        title = "Watch Party",
+                        subtitle = "Synced video + chat",
+                        icon = Icons.Default.PlayCircleFilled,
+                        isSelected = selectedRoomType == RoomType.WATCH_PARTY,
+                        onClick = {
+                            selectedRoomType = RoomType.WATCH_PARTY
+                            submitError = null
+                        },
+                        modifier = Modifier.weight(1f)
                     )
-                }
-
-                // Basic Video Preview Card when supported link is valid
-                if (videoValidation is VideoLinkValidationResult.Valid) {
-                    VideoSourcePreviewCard(
-                        metadata = videoValidation.metadata,
-                        onRemove = { videoUrlInput = "" }
+                    RoomModeOptionCard(
+                        title = "Hangout Room",
+                        subtitle = "Voice & chat lounge",
+                        icon = Icons.Default.HeadsetMic,
+                        isSelected = selectedRoomType == RoomType.HANGOUT,
+                        onClick = {
+                            selectedRoomType = RoomType.HANGOUT
+                            submitError = null
+                        },
+                        modifier = Modifier.weight(1f)
                     )
                 }
             }
 
-            // 2. Other Video Sources (Collapsible via Arrow Button, Coming Soon)
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (selectedRoomType == RoomType.HANGOUT) {
                 Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.25f),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.14f)),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .clickable { isOtherSourcesExpanded = !isOtherSourcesExpanded }
+                    shape = RoundedCornerShape(14.dp),
+                    color = WachyPrimary.copy(alpha = 0.08f),
+                    border = BorderStroke(1.dp, WachyPrimary.copy(alpha = 0.22f)),
+                    modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 12.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.padding(14.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        Icon(
+                            imageVector = Icons.Default.HeadsetMic,
+                            contentDescription = null,
+                            tint = WachyPrimary,
+                            modifier = Modifier.size(22.dp)
+                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = "Hangout Mode Ready",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "No video link needed. Start talking and chatting right away, or pick a video inside anytime.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
+
+            // 1. Video Source & Other Video Sources (Required in Watch Party mode)
+            AnimatedVisibility(visible = selectedRoomType == RoomType.WATCH_PARTY) {
+                Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
-                            text = "Other Video Sources",
+                            text = "Video Source",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface
                         )
-                        Icon(
-                            imageVector = if (isOtherSourcesExpanded) {
-                                Icons.Default.KeyboardArrowUp
-                            } else {
-                                Icons.Default.KeyboardArrowDown
-                            },
-                            contentDescription = if (isOtherSourcesExpanded) {
-                                "Hide other video sources"
-                            } else {
-                                "Show other video sources"
-                            },
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
 
-                AnimatedVisibility(visible = isOtherSourcesExpanded) {
-                    val rows = FutureVideoSourcesCatalog.items.chunked(2)
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        rows.forEach { rowItems ->
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                rowItems.forEach { source ->
-                                    FutureVideoSourceTile(
-                                        option = source,
-                                        modifier = Modifier.weight(1f)
-                                    )
+                        OutlinedTextField(
+                            value = videoUrlInput,
+                            onValueChange = {
+                                videoUrlInput = it
+                                submitError = null
+                            },
+                            placeholder = {
+                                Text("Paste a playable video link")
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Default.Link,
+                                    contentDescription = null,
+                                    tint = WachyPrimary
+                                )
+                            },
+                            trailingIcon = {
+                                if (videoUrlInput.isNotEmpty()) {
+                                    IconButton(onClick = { videoUrlInput = "" }) {
+                                        Icon(
+                                            imageVector = Icons.Default.Close,
+                                            contentDescription = "Remove video link"
+                                        )
+                                    }
                                 }
-                                if (rowItems.size == 1) {
-                                    Spacer(modifier = Modifier.weight(1f))
+                            },
+                            isError = videoValidation is VideoLinkValidationResult.Invalid,
+                            singleLine = true,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+
+                        if (videoValidation is VideoLinkValidationResult.Invalid) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.ErrorOutline,
+                                    contentDescription = null,
+                                    tint = WachyError,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = videoValidation.errorMessage,
+                                    color = WachyError,
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                            }
+                        } else if (videoValidation is VideoLinkValidationResult.Empty) {
+                            Text(
+                                text = "Paste a playable YouTube, Vimeo, Twitch, or .mp4/.m3u8 link to create a Watch Party, or switch to Hangout Room above.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+
+                        // Basic Video Preview Card when supported link is valid
+                        if (videoValidation is VideoLinkValidationResult.Valid) {
+                            VideoSourcePreviewCard(
+                                metadata = videoValidation.metadata,
+                                onRemove = { videoUrlInput = "" }
+                            )
+                        }
+                    }
+
+                    // 2. Other Video Sources (Collapsible via Arrow Button, Coming Soon)
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.25f),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.14f)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable { isOtherSourcesExpanded = !isOtherSourcesExpanded }
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "Other Video Sources",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Icon(
+                                    imageVector = if (isOtherSourcesExpanded) {
+                                        Icons.Default.KeyboardArrowUp
+                                    } else {
+                                        Icons.Default.KeyboardArrowDown
+                                    },
+                                    contentDescription = if (isOtherSourcesExpanded) {
+                                        "Hide other video sources"
+                                    } else {
+                                        "Show other video sources"
+                                    },
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+
+                        AnimatedVisibility(visible = isOtherSourcesExpanded) {
+                            val rows = FutureVideoSourcesCatalog.items.chunked(2)
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                rows.forEach { rowItems ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        rowItems.forEach { source ->
+                                            FutureVideoSourceTile(
+                                                option = source,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                        }
+                                        if (rowItems.size == 1) {
+                                            Spacer(modifier = Modifier.weight(1f))
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -627,3 +711,77 @@ private fun FutureVideoSourceTile(
         }
     }
 }
+
+@Composable
+private fun RoomModeOptionCard(
+    title: String,
+    subtitle: String,
+    icon: ImageVector,
+    isSelected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = if (isSelected) {
+            WachyPrimary.copy(alpha = 0.12f)
+        } else {
+            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
+        },
+        border = BorderStroke(
+            width = if (isSelected) 1.5.dp else 1.dp,
+            color = if (isSelected) {
+                WachyPrimary
+            } else {
+                MaterialTheme.colorScheme.outline.copy(alpha = 0.18f)
+            }
+        ),
+        modifier = modifier
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = title,
+                    tint = if (isSelected) WachyPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp)
+                )
+                if (isSelected) {
+                    Icon(
+                        imageVector = Icons.Default.CheckCircle,
+                        contentDescription = null,
+                        tint = WachyPrimary,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+

@@ -1760,7 +1760,47 @@ export default function App() {
   const [cooldownCodes, setCooldownCodes] = useState<RoomCodeCooldownRecord[]>([]);
   const [roomCodeCursor, setRoomCodeCursor] = useState<number>(15);
   const [activeRoomId, setActiveRoomId] = useState<string>('room_internal_001');
-  const [roomChatByRoomId, setRoomChatByRoomId] = useState<Record<string, RoomChatMessage[]>>({});
+  const [roomChatByRoomId, setRoomChatByRoomId] = useState<Record<string, RoomChatMessage[]>>(() => ({
+    room_internal_001: [
+      {
+        id: 'rc_init_001_j1',
+        senderId: 'system',
+        senderName: 'Wachy',
+        content: 'Sophia Lin joined the room',
+        timestampLabel: '2m ago'
+      },
+      {
+        id: 'rc_init_001_m1',
+        senderId: 'user-aryan',
+        senderName: 'Aryan Sharma',
+        content: 'Volume levels feel awesome right now. Ready when everyone is!',
+        timestampLabel: '1m ago'
+      },
+      {
+        id: 'rc_init_001_j2',
+        senderId: 'system',
+        senderName: 'Wachy',
+        content: 'Marcus Cole joined the room',
+        timestampLabel: 'Just now'
+      }
+    ],
+    room_internal_002: [
+      {
+        id: 'rc_init_002_j1',
+        senderId: 'system',
+        senderName: 'Wachy',
+        content: 'David Kim joined the room',
+        timestampLabel: '4m ago'
+      },
+      {
+        id: 'rc_init_002_m1',
+        senderId: 'user-sophia',
+        senderName: 'Sophia Lin',
+        content: 'Pull up a chair! What sci-fi series should we queue next?',
+        timestampLabel: '2m ago'
+      }
+    ]
+  }));
 
   // Recent People Interaction History (max 100 unique random-room users; separate from Friends/DMs)
   const [recentPeople, setRecentPeople] = useState<RecentPersonInteraction[]>(() =>
@@ -1810,14 +1850,24 @@ export default function App() {
   };
 
   const handleCreateRoom = (params: {
+    roomType?: 'WATCH_PARTY' | 'HANGOUT';
     videoUrlInput: string;
     customTitle: string;
     privacy: RoomPrivacyOption;
     numericPassword: string;
   }): { ok: true; roomId: string } | { ok: false; error: string } => {
+    const roomType = params.roomType ?? 'WATCH_PARTY';
     const videoRes = validateVideoLink(params.videoUrlInput);
-    if (videoRes.kind === 'invalid') {
-      return { ok: false, error: videoRes.errorMessage };
+    if (roomType === 'WATCH_PARTY') {
+      if (videoRes.kind === 'empty') {
+        return {
+          ok: false,
+          error: 'Paste a playable video link to create a Watch Party, or switch to Hangout Room.'
+        };
+      }
+      if (videoRes.kind === 'invalid') {
+        return { ok: false, error: videoRes.errorMessage };
+      }
     }
     if (params.privacy === 'PRIVATE') {
       const pwRes = validateNumericPassword(params.numericPassword);
@@ -1840,8 +1890,8 @@ export default function App() {
     );
 
     const internalId = `room_${nowMs}`;
-    const roomType = videoRes.kind === 'valid' ? 'WATCH_PARTY' : 'HANGOUT';
-    const videoSource = videoRes.kind === 'valid' ? videoRes.metadata : null;
+    const videoSource =
+      roomType === 'WATCH_PARTY' && videoRes.kind === 'valid' ? videoRes.metadata : null;
     const cleanedTitle = params.customTitle.trim();
     const title =
       cleanedTitle ||
@@ -1992,6 +2042,7 @@ export default function App() {
       showNotification('Authorization required to join this Private room.');
       return;
     }
+    const alreadyInRoom = target.participants.some((p) => p.userId === CURRENT_PREVIEW_USER.userId);
     setInvitations((prev) =>
       prev.map((inv) =>
         inv.roomId === roomId &&
@@ -2001,27 +2052,29 @@ export default function App() {
           : inv
       )
     );
-    setRooms((prev) =>
-      prev.map((r) => {
-        if (r.internalId !== roomId) return r;
-        const alreadyIn = r.participants.some((p) => p.userId === CURRENT_PREVIEW_USER.userId);
-        if (alreadyIn) return r;
-        return {
-          ...r,
-          participants: [
-            ...r.participants,
-            {
-              userId: CURRENT_PREVIEW_USER.userId,
-              displayName: CURRENT_PREVIEW_USER.displayName,
-              username: CURRENT_PREVIEW_USER.username,
-              avatarUrl: CURRENT_PREVIEW_USER.avatarUrl,
-              isOwner: false,
-              isOnline: true
-            }
-          ]
-        };
-      })
-    );
+    if (!alreadyInRoom) {
+      setRooms((prev) =>
+        prev.map((r) => {
+          if (r.internalId !== roomId) return r;
+          if (r.participants.some((p) => p.userId === CURRENT_PREVIEW_USER.userId)) return r;
+          return {
+            ...r,
+            participants: [
+              ...r.participants,
+              {
+                userId: CURRENT_PREVIEW_USER.userId,
+                displayName: CURRENT_PREVIEW_USER.displayName,
+                username: CURRENT_PREVIEW_USER.username,
+                avatarUrl: CURRENT_PREVIEW_USER.avatarUrl,
+                isOwner: false,
+                isOnline: true
+              }
+            ]
+          };
+        })
+      );
+      appendRoomSystemMessage(roomId, `${CURRENT_PREVIEW_USER.displayName} joined the room`);
+    }
     setActiveRoomId(roomId);
     setCurrentScreenId('watch_room');
   };
@@ -2041,28 +2094,32 @@ export default function App() {
       showNotification('Missing permission to approve join requests.');
       return;
     }
+    const alreadyParticipant = targetRoom.participants.some((p) => p.userId === req.requesterId);
     setJoinRequests((prev) =>
       prev.map((r) => (r.id === requestId ? { ...r, status: 'APPROVED', updatedAtMs: Date.now() } : r))
     );
-    setRooms((prev) =>
-      prev.map((r) => {
-        if (r.internalId !== req.roomId) return r;
-        if (r.participants.some((p) => p.userId === req.requesterId)) return r;
-        return {
-          ...r,
-          participants: [
-            ...r.participants,
-            {
-              userId: req.requesterId,
-              displayName: req.requesterName,
-              username: req.requesterUsername,
-              isOwner: false,
-              isOnline: true
-            }
-          ]
-        };
-      })
-    );
+    if (!alreadyParticipant) {
+      setRooms((prev) =>
+        prev.map((r) => {
+          if (r.internalId !== req.roomId) return r;
+          if (r.participants.some((p) => p.userId === req.requesterId)) return r;
+          return {
+            ...r,
+            participants: [
+              ...r.participants,
+              {
+                userId: req.requesterId,
+                displayName: req.requesterName,
+                username: req.requesterUsername,
+                isOwner: false,
+                isOnline: true
+              }
+            ]
+          };
+        })
+      );
+      appendRoomSystemMessage(req.roomId, `${req.requesterName} joined the room`);
+    }
     showNotification(`Approved ${req.requesterName} for ${targetRoom.roomCode}`);
   };
 

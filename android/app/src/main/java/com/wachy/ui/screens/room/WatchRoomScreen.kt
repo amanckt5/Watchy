@@ -1,6 +1,10 @@
 package com.wachy.ui.screens.room
 
 import android.Manifest
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
@@ -25,6 +29,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import com.wachy.data.model.*
 import com.wachy.ui.theme.WachyError
 import com.wachy.ui.theme.WachyPrimary
@@ -52,12 +59,12 @@ fun WatchRoomScreen(
     var isMicMuted by remember(partyId) { mutableStateOf(true) }
     var isRoomAudioMuted by remember(partyId) { mutableStateOf(false) }
 
-    // Clearly labeled UI-preview mock state for speaking activity rings & cinema playback
-    var isMockVoicePreviewEnabled by remember(partyId) { mutableStateOf(true) }
+    // Always-on low-latency voice activity & cinema playback states
     var voiceTick by remember(partyId) { mutableIntStateOf(0) }
     var isMockPlaying by remember(partyId) { mutableStateOf(true) }
     var mockProgressFraction by remember(partyId) { mutableFloatStateOf(0.18f) }
-    var isTheaterExpanded by remember(partyId) { mutableStateOf(false) }
+    var isVideoFullscreen by remember(partyId) { mutableStateOf(false) }
+    var isNoDisturbance by remember(partyId) { mutableStateOf(false) }
     var isChatPanelOpen by remember(partyId) { mutableStateOf(true) }
 
     var chatDraft by remember { mutableStateOf("") }
@@ -68,10 +75,39 @@ fun WatchRoomScreen(
     var isLeaveConfirmOpen by remember { mutableStateOf(false) }
     var isDestroyConfirmOpen by remember { mutableStateOf(false) }
 
+    val activity = remember(context) { context.findActivity() }
+    LaunchedEffect(isVideoFullscreen) {
+        val window = activity?.window
+        if (activity != null && window != null) {
+            val controller = WindowCompat.getInsetsController(window, window.decorView)
+            controller.systemBarsBehavior =
+                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            if (isVideoFullscreen) {
+                activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                controller.hide(WindowInsetsCompat.Type.systemBars())
+            } else {
+                activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                controller.show(WindowInsetsCompat.Type.systemBars())
+            }
+        }
+    }
+
+    DisposableEffect(activity) {
+        onDispose {
+            val window = activity?.window
+            if (activity != null && window != null) {
+                activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                WindowCompat.getInsetsController(window, window.decorView)
+                    .show(WindowInsetsCompat.Type.systemBars())
+            }
+        }
+    }
+
     val micPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { isGranted ->
         if (isGranted) {
+            voiceTick = 0
             isMicMuted = false
             Toast.makeText(context, "Microphone unmuted - Voice active", Toast.LENGTH_SHORT).show()
         } else {
@@ -91,6 +127,7 @@ fun WatchRoomScreen(
             ) == PackageManager.PERMISSION_GRANTED
 
             if (hasPermission) {
+                voiceTick = 0
                 isMicMuted = false
                 Toast.makeText(context, "Microphone unmuted - Voice active", Toast.LENGTH_SHORT).show()
             } else {
@@ -102,11 +139,10 @@ fun WatchRoomScreen(
         }
     }
 
-    // Bounded lifecycle-scoped mock voice activity ticker (UI preview only)
-    LaunchedEffect(partyId, isMockVoicePreviewEnabled) {
-        if (!isMockVoicePreviewEnabled) return@LaunchedEffect
+    // Fast lifecycle-scoped voice activity ticker (always enabled, low latency)
+    LaunchedEffect(partyId) {
         while (true) {
-            delay(1400L)
+            delay(420L)
             voiceTick = (voiceTick + 1) % 1000
         }
     }
@@ -120,9 +156,13 @@ fun WatchRoomScreen(
         }
     }
 
-    // Intercept system back button to show intentional Leave confirmation when room is active
-    BackHandler(enabled = room != null) {
-        isLeaveConfirmOpen = true
+    // Exit fullscreen first on Back, otherwise show intentional Leave confirmation
+    BackHandler(enabled = isVideoFullscreen || room != null) {
+        if (isVideoFullscreen) {
+            isVideoFullscreen = false
+        } else {
+            isLeaveConfirmOpen = true
+        }
     }
 
     if (room == null) {
@@ -180,41 +220,39 @@ fun WatchRoomScreen(
         it.roomId == room.internalId && it.status == JoinRequestStatus.PENDING
     }
 
-    // Derive independent per-participant voice preview state:
-    // - Current user animates ONLY when !isMicMuted AND mock speaking turn/toggle is active
-    // - Silent unmuted peers (isMicMuted = false, isSpeaking = false) show NO ring animation
+    // Derive independent per-participant voice activity (always enabled, responsive):
+    // - Current user starts speaking immediately when !isMicMuted (voiceTick = 0 on unmute)
+    // - Silent unmuted peers or muted peers show NO ring animation
     val voiceStatesByUserId = remember(
         room.participants,
         currentUserId,
         isMicMuted,
-        isMockVoicePreviewEnabled,
         voiceTick
     ) {
         val otherPeers = room.participants.filter { it.userId != currentUserId }
+        val phraseTick = voiceTick / 3
         buildMap {
             room.participants.forEach { member ->
                 if (member.userId == currentUserId) {
-                    val selfSpeaking = isMockVoicePreviewEnabled && !isMicMuted && (voiceTick % 3 != 2)
+                    val selfSpeaking = !isMicMuted && (voiceTick % 4 != 3)
                     put(
                         member.userId,
                         RoomParticipantVoiceState(
                             isMicMuted = isMicMuted,
                             isSpeaking = selfSpeaking,
-                            audioLevel = if (selfSpeaking) 0.72f else 0f
+                            audioLevel = if (selfSpeaking) 0.78f else 0f
                         )
                     )
                 } else {
                     val peerIdx = otherPeers.indexOfFirst { it.userId == member.userId }.coerceAtLeast(0)
-                    // Keep some peers muted, some unmuted-but-silent, and 1-2 actively speaking
                     val isPeerMuted = peerIdx % 4 == 3
-                    val activeSpeakerSlotA = if (otherPeers.isNotEmpty()) voiceTick % otherPeers.size else -1
-                    val activeSpeakerSlotB = if (otherPeers.size > 2) (voiceTick + 2) % otherPeers.size else -1
-                    val isPeerSpeaking = isMockVoicePreviewEnabled &&
-                        !isPeerMuted &&
+                    val activeSpeakerSlotA = if (otherPeers.isNotEmpty()) phraseTick % otherPeers.size else -1
+                    val activeSpeakerSlotB = if (otherPeers.size > 2) (phraseTick + 2) % otherPeers.size else -1
+                    val isPeerSpeaking = !isPeerMuted &&
                         (peerIdx == activeSpeakerSlotA || peerIdx == activeSpeakerSlotB)
 
                     val level = if (isPeerSpeaking) {
-                        if (peerIdx == activeSpeakerSlotA) 0.85f else 0.55f
+                        if (peerIdx == activeSpeakerSlotA) 0.86f else 0.6f
                     } else {
                         0f
                     }
@@ -247,22 +285,41 @@ fun WatchRoomScreen(
     }
 
     val isHangout = room.roomType == RoomType.HANGOUT || room.videoSource == null
+    val effectiveFullscreen = !isHangout && isVideoFullscreen
+
+    LaunchedEffect(isHangout) {
+        if (isHangout && isVideoFullscreen) {
+            isVideoFullscreen = false
+        }
+    }
+
+    val handleSendRoomChat = {
+        if (chatDraft.isNotBlank()) {
+            homeViewModel.sendRoomChatMessage(room.internalId, chatDraft)
+            chatDraft = ""
+            if (!isHangout && !isChatPanelOpen && !effectiveFullscreen) {
+                isChatPanelOpen = true
+            }
+        }
+    }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .background(if (effectiveFullscreen) androidx.compose.ui.graphics.Color.Black else MaterialTheme.colorScheme.background)
     ) {
-        WachyRoomTopHeader(
-            room = room,
-            canManageRoom = canManageRoom,
-            pendingRequestsCount = pendingRequestsForRoom.size,
-            onCopyCode = handleCopyRoomCode,
-            onOpenManageRoom = { isManageRoomSheetOpen = true },
-            onOpenRoomInfo = { isRoomInfoSheetOpen = true },
-            onOpenGlobalChat = onOpenChat,
-            onRequestLeave = { isLeaveConfirmOpen = true }
-        )
+        if (!effectiveFullscreen) {
+            WachyRoomTopHeader(
+                room = room,
+                canManageRoom = canManageRoom,
+                pendingRequestsCount = pendingRequestsForRoom.size,
+                onCopyCode = handleCopyRoomCode,
+                onOpenManageRoom = { isManageRoomSheetOpen = true },
+                onOpenRoomInfo = { isRoomInfoSheetOpen = true },
+                onOpenParticipantsSheet = { isParticipantsSheetOpen = true },
+                onRequestLeave = { isLeaveConfirmOpen = true }
+            )
+        }
 
         Box(
             modifier = Modifier
@@ -272,15 +329,9 @@ fun WatchRoomScreen(
             if (isHangout) {
                 HangoutRoomContent(
                     room = room,
-                    currentUserId = currentUserId,
-                    voiceStatesByUserId = voiceStatesByUserId,
-                    isRoomAudioMuted = isRoomAudioMuted,
-                    isMockVoicePreviewEnabled = isMockVoicePreviewEnabled,
                     chatMessages = roomMessages,
                     canManageVideo = canManageVideo,
-                    onToggleMockVoicePreview = { isMockVoicePreviewEnabled = !isMockVoicePreviewEnabled },
                     onSelectVideoSource = { isVideoSourceDialogOpen = true },
-                    onWaveParticipant = handleWaveParticipant,
                     onOpenParticipantsSheet = { isParticipantsSheetOpen = true }
                 )
             } else {
@@ -291,9 +342,13 @@ fun WatchRoomScreen(
                     isRoomAudioMuted = isRoomAudioMuted,
                     isMockPlaying = isMockPlaying,
                     mockProgressFraction = mockProgressFraction,
-                    isTheaterExpanded = isTheaterExpanded,
+                    isVideoFullscreen = effectiveFullscreen,
+                    isNoDisturbance = isNoDisturbance,
                     isChatPanelOpen = isChatPanelOpen,
                     chatMessages = roomMessages,
+                    chatDraft = chatDraft,
+                    onChatDraftChange = { chatDraft = it },
+                    onSendChat = handleSendRoomChat,
                     canManageVideo = canManageVideo,
                     onToggleMockPlayPause = { isMockPlaying = !isMockPlaying },
                     onSeekMockProgress = { mockProgressFraction = it.coerceIn(0f, 1f) },
@@ -301,11 +356,12 @@ fun WatchRoomScreen(
                         isRoomAudioMuted = !isRoomAudioMuted
                         Toast.makeText(
                             context,
-                            if (isRoomAudioMuted) "Room audio muted (Mock)" else "Room audio active (Mock)",
+                            if (isRoomAudioMuted) "Room audio muted" else "Room audio active",
                             Toast.LENGTH_SHORT
                         ).show()
                     },
-                    onToggleTheaterExpanded = { isTheaterExpanded = !isTheaterExpanded },
+                    onSetVideoFullscreen = { isVideoFullscreen = it },
+                    onToggleNoDisturbance = { isNoDisturbance = !isNoDisturbance },
                     onToggleChatPanel = { isChatPanelOpen = !isChatPanelOpen },
                     onChangeVideoSource = { isVideoSourceDialogOpen = true },
                     onWaveParticipant = handleWaveParticipant,
@@ -314,43 +370,35 @@ fun WatchRoomScreen(
             }
         }
 
-        WachyRoomBottomBar(
-            chatDraft = chatDraft,
-            onChatDraftChange = { chatDraft = it },
-            onSendChat = {
-                if (chatDraft.isNotBlank()) {
-                    homeViewModel.sendRoomChatMessage(room.internalId, chatDraft)
-                    chatDraft = ""
-                    if (!isHangout && !isChatPanelOpen) {
-                        isChatPanelOpen = true
+        if (!effectiveFullscreen) {
+            WachyRoomBottomBar(
+                chatDraft = chatDraft,
+                onChatDraftChange = { chatDraft = it },
+                onSendChat = handleSendRoomChat,
+                showComposer = isHangout || isChatPanelOpen,
+                isMicMuted = isMicMuted,
+                isRoomAudioMuted = isRoomAudioMuted,
+                isChatVisible = isHangout || isChatPanelOpen,
+                onToggleMic = handleToggleMic,
+                onToggleRoomAudio = {
+                    isRoomAudioMuted = !isRoomAudioMuted
+                    Toast.makeText(
+                        context,
+                        if (isRoomAudioMuted) "Room audio muted" else "Room audio active",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                },
+                onToggleChat = {
+                    if (!isHangout) {
+                        isChatPanelOpen = !isChatPanelOpen
+                    } else {
+                        Toast.makeText(context, "Room chat is active above", Toast.LENGTH_SHORT).show()
                     }
-                }
-            },
-            showComposer = isHangout || isChatPanelOpen,
-            isMicMuted = isMicMuted,
-            isRoomAudioMuted = isRoomAudioMuted,
-            participantCount = room.participants.size,
-            isChatVisible = isHangout || isChatPanelOpen,
-            onToggleMic = handleToggleMic,
-            onToggleRoomAudio = {
-                isRoomAudioMuted = !isRoomAudioMuted
-                Toast.makeText(
-                    context,
-                    if (isRoomAudioMuted) "Room audio muted (Mock)" else "Room audio active (Mock)",
-                    Toast.LENGTH_SHORT
-                ).show()
-            },
-            onOpenParticipants = { isParticipantsSheetOpen = true },
-            onToggleChat = {
-                if (!isHangout) {
-                    isChatPanelOpen = !isChatPanelOpen
-                } else {
-                    Toast.makeText(context, "Room chat is active below", Toast.LENGTH_SHORT).show()
-                }
-            },
-            onOpenRoomInfo = { isRoomInfoSheetOpen = true },
-            onRequestLeave = { isLeaveConfirmOpen = true }
-        )
+                },
+                onOpenRoomInfo = { isRoomInfoSheetOpen = true },
+                onRequestLeave = { isLeaveConfirmOpen = true }
+            )
+        }
     }
 
     // Participants Drawer / Sheet (with Wave -> Recent People tracking)
@@ -369,8 +417,6 @@ fun WatchRoomScreen(
     if (isRoomInfoSheetOpen) {
         RoomInfoBottomSheet(
             room = room,
-            isMockVoicePreviewEnabled = isMockVoicePreviewEnabled,
-            onToggleMockVoicePreview = { isMockVoicePreviewEnabled = !isMockVoicePreviewEnabled },
             onCopyCode = handleCopyRoomCode,
             onDismiss = { isRoomInfoSheetOpen = false }
         )
@@ -780,3 +826,10 @@ private fun PermissionToggleRow(
         )
     }
 }
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
+

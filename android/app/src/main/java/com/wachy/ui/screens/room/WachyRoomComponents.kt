@@ -16,8 +16,8 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -35,10 +35,13 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -48,11 +51,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.wachy.data.model.*
 import com.wachy.ui.theme.WachyError
-import com.wachy.ui.theme.WachyOnline
 import com.wachy.ui.theme.WachyPrimary
 import com.wachy.ui.theme.WachySecondary
 import com.wachy.ui.theme.WachySuccess
-import com.wachy.ui.theme.WachyTertiary
 import kotlin.math.abs
 
 private val AvatarPalette = listOf(
@@ -101,15 +102,15 @@ fun WachyParticipantAvatar(
     val isActivelySpeaking = voiceState.isSpeaking && !voiceState.isMicMuted && !isRoomAudioMuted
     val intensity = voiceState.audioLevel.coerceIn(0.25f, 1f)
 
-    // Smooth, minimal breathing expansion ONLY while actively speaking.
+    // Immediate, crisp speaking response with zero perceived lag while speaking.
     // Silent unmuted mics or muted mics remain completely calm with zero animation.
     val breathProgress by if (isActivelySpeaking) {
         val infiniteTransition = rememberInfiniteTransition(label = "wachy_speaking_${participant.userId}")
         infiniteTransition.animateFloat(
-            initialValue = 0f,
+            initialValue = 0.35f,
             targetValue = 1f,
             animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 1150, easing = FastOutSlowInEasing),
+                animation = tween(durationMillis = 480, easing = FastOutSlowInEasing),
                 repeatMode = RepeatMode.Reverse
             ),
             label = "wachy_speaking_pulse"
@@ -119,13 +120,13 @@ fun WachyParticipantAvatar(
     }
 
     val ringAlpha by animateFloatAsState(
-        targetValue = if (isActivelySpeaking) (0.58f + 0.34f * intensity * (0.4f + 0.6f * breathProgress)) else 0f,
-        animationSpec = tween(durationMillis = 220),
+        targetValue = if (isActivelySpeaking) (0.72f + 0.26f * intensity * breathProgress) else 0f,
+        animationSpec = tween(durationMillis = 65),
         label = "ring_alpha"
     )
 
     val ringExpansionDp = if (isActivelySpeaking) {
-        (2.5f + (2.5f * intensity * breathProgress)).dp
+        (2.0f + (2.5f * intensity * breathProgress)).dp
     } else {
         0.dp
     }
@@ -249,6 +250,7 @@ fun WachyParticipantAvatar(
 
 /**
  * Shared compact top header for both Hangout and Watch Party rooms.
+ * Displays the People button (with participant count) in place of Global Chat.
  */
 @Composable
 fun WachyRoomTopHeader(
@@ -258,7 +260,7 @@ fun WachyRoomTopHeader(
     onCopyCode: () -> Unit,
     onOpenManageRoom: () -> Unit,
     onOpenRoomInfo: () -> Unit,
-    onOpenGlobalChat: () -> Unit,
+    onOpenParticipantsSheet: () -> Unit,
     onRequestLeave: () -> Unit
 ) {
     Surface(
@@ -351,12 +353,24 @@ fun WachyRoomTopHeader(
                     )
                 }
 
-                IconButton(onClick = onOpenGlobalChat, modifier = Modifier.size(44.dp)) {
-                    Icon(
-                        imageVector = Icons.Outlined.Forum,
-                        contentDescription = "Global Chat",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                BadgedBox(
+                    badge = {
+                        Badge(containerColor = WachyPrimary) {
+                            Text(
+                                text = "${room.participants.size}",
+                                fontSize = 10.sp,
+                                color = Color.White
+                            )
+                        }
+                    }
+                ) {
+                    IconButton(onClick = onOpenParticipantsSheet, modifier = Modifier.size(44.dp)) {
+                        Icon(
+                            imageVector = Icons.Outlined.People,
+                            contentDescription = "Participants",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
             }
             HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
@@ -365,378 +379,125 @@ fun WachyRoomTopHeader(
 }
 
 /**
- * Room Type 1: HANGOUT ROOM — People, conversation, and social lounge first.
- * No central video player frame; adaptive participant stage dominates vertical attention.
+ * Room Type 1: HANGOUT ROOM — Conversation-first lounge.
+ * Participants live inside the top-bar People button sheet rather than a permanent grid.
  */
 @Composable
 fun HangoutRoomContent(
     room: WachyRoom,
-    currentUserId: String,
-    voiceStatesByUserId: Map<String, RoomParticipantVoiceState>,
-    isRoomAudioMuted: Boolean,
-    isMockVoicePreviewEnabled: Boolean,
     chatMessages: List<RoomChatMessage>,
     canManageVideo: Boolean,
-    onToggleMockVoicePreview: () -> Unit,
     onSelectVideoSource: () -> Unit,
-    onWaveParticipant: (RoomParticipant) -> Unit,
     onOpenParticipantsSheet: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val visibleParticipants = remember(room.participants, currentUserId) {
-        val sorted = room.participants.sortedWith(
-            compareByDescending<RoomParticipant> { it.userId == currentUserId }
-                .thenByDescending { it.isOwner }
-                .thenBy { it.displayName }
-        )
-        sorted.take(9)
-    }
-    val hiddenExtraCount = (room.participants.size - visibleParticipants.size).coerceAtLeast(0)
-
-    LazyColumn(
+    Column(
         modifier = modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+            .background(MaterialTheme.colorScheme.background)
     ) {
-        // 1. Social Lounge Header & Mock Voice Preview / Watch Together Switch
-        item(key = "hangout_lounge_bar") {
+        // Compact lounge bar without permanent user grid
+        Surface(
+            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.28f),
+            modifier = Modifier.fillMaxWidth()
+        ) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(modifier = Modifier.weight(1f)) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable(onClick = onOpenParticipantsSheet)
+                        .padding(vertical = 2.dp)
+                ) {
                     Text(
-                        text = "Social Lounge",
-                        style = MaterialTheme.typography.titleMedium,
+                        text = "Hangout Chat",
+                        style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onBackground
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
                         text = if (room.participants.size <= 1) {
-                            "Waiting for friends · Share #${room.roomCode}"
+                            "Waiting for friends · Tap top-right icon to view members"
                         } else {
-                            "${room.participants.size} people hanging out live"
+                            "${room.participants.size} people hanging out · Tap People icon to view"
                         },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
 
-                // Clearly labeled Mock Voice Preview toggle for demonstrating speaking rings
-                Surface(
-                    onClick = onToggleMockVoicePreview,
-                    shape = RoundedCornerShape(10.dp),
-                    color = if (isMockVoicePreviewEnabled) {
-                        WachyPrimary.copy(alpha = 0.14f)
-                    } else {
-                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
-                    },
-                    border = BorderStroke(
-                        1.dp,
-                        if (isMockVoicePreviewEnabled) WachyPrimary.copy(alpha = 0.45f)
-                        else MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
-                    )
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                if (canManageVideo) {
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Button(
+                        onClick = onSelectVideoSource,
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = WachyPrimary),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
                     ) {
                         Icon(
-                            imageVector = if (isMockVoicePreviewEnabled) Icons.Default.GraphicEq else Icons.Outlined.RecordVoiceOver,
+                            imageVector = Icons.Default.OndemandVideo,
                             contentDescription = null,
-                            tint = if (isMockVoicePreviewEnabled) WachyPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(14.dp)
+                            modifier = Modifier.size(16.dp)
                         )
+                        Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = if (isMockVoicePreviewEnabled) "Voice Preview On (Mock)" else "Preview Voice (Mock)",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = if (isMockVoicePreviewEnabled) WachyPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            text = "Watch Video",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
                             maxLines = 1
                         )
                     }
                 }
             }
         }
-
-        // 2. Adaptive Participant Stage (Dominant Anchor of Hangout Room)
-        item(key = "hangout_participant_stage") {
-            Surface(
-                shape = RoundedCornerShape(24.dp),
-                color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.22f)),
-                tonalElevation = 1.dp,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 18.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
-                ) {
-                    val count = visibleParticipants.size
-                    when {
-                        count <= 2 -> {
-                            // Spacious focal layout for 1–2 participants
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceEvenly,
-                                verticalAlignment = Alignment.Top
-                            ) {
-                                visibleParticipants.forEach { member ->
-                                    val vState = voiceStatesByUserId[member.userId] ?: RoomParticipantVoiceState()
-                                    val isSelf = member.userId == currentUserId
-                                    HangoutParticipantTile(
-                                        participant = member,
-                                        voiceState = vState,
-                                        isCurrentUser = isSelf,
-                                        isRoomAudioMuted = isRoomAudioMuted,
-                                        avatarSize = 84.dp,
-                                        compact = false,
-                                        onClick = if (!isSelf) ({ onWaveParticipant(member) }) else null,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                }
-                            }
-                        }
-
-                        count <= 4 -> {
-                            // Balanced 2x2 social cluster for 3–4 participants
-                            val rows = visibleParticipants.chunked(2)
-                            Column(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalArrangement = Arrangement.spacedBy(14.dp)
-                            ) {
-                                rows.forEach { rowItems ->
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                                    ) {
-                                        rowItems.forEach { member ->
-                                            val vState = voiceStatesByUserId[member.userId] ?: RoomParticipantVoiceState()
-                                            val isSelf = member.userId == currentUserId
-                                            HangoutParticipantTile(
-                                                participant = member,
-                                                voiceState = vState,
-                                                isCurrentUser = isSelf,
-                                                isRoomAudioMuted = isRoomAudioMuted,
-                                                avatarSize = 68.dp,
-                                                compact = false,
-                                                onClick = if (!isSelf) ({ onWaveParticipant(member) }) else null,
-                                                modifier = Modifier.weight(1f)
-                                            )
-                                        }
-                                        if (rowItems.size == 1) {
-                                            Spacer(modifier = Modifier.weight(1f))
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        else -> {
-                            // Adaptive 3-column grid for 5+ participants
-                            val rows = visibleParticipants.chunked(3)
-                            Column(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                rows.forEach { rowItems ->
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        rowItems.forEach { member ->
-                                            val vState = voiceStatesByUserId[member.userId] ?: RoomParticipantVoiceState()
-                                            val isSelf = member.userId == currentUserId
-                                            HangoutParticipantTile(
-                                                participant = member,
-                                                voiceState = vState,
-                                                isCurrentUser = isSelf,
-                                                isRoomAudioMuted = isRoomAudioMuted,
-                                                avatarSize = 54.dp,
-                                                compact = true,
-                                                onClick = if (!isSelf) ({ onWaveParticipant(member) }) else null,
-                                                modifier = Modifier.weight(1f)
-                                            )
-                                        }
-                                        repeat(3 - rowItems.size) {
-                                            Spacer(modifier = Modifier.weight(1f))
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        TextButton(
-                            onClick = onOpenParticipantsSheet,
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
-                        ) {
-                            Text(
-                                text = if (hiddenExtraCount > 0) {
-                                    "+$hiddenExtraCount more · View all ${room.participants.size}"
-                                } else {
-                                    "Tap someone to wave · All (${room.participants.size})"
-                                },
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-
-                        if (canManageVideo) {
-                            Button(
-                                onClick = onSelectVideoSource,
-                                shape = RoundedCornerShape(12.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = WachyPrimary),
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.OndemandVideo,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = "Watch Video",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        // 3. Secondary Anchor: Communal Live Group Chat Feed (NOT DM bubbles)
-        item(key = "hangout_chat_header") {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "Room Chat",
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onBackground
-                )
-                Text(
-                    text = "${chatMessages.size} messages",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
 
         if (chatMessages.isEmpty()) {
-            item(key = "hangout_chat_empty") {
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .padding(24.dp),
+                contentAlignment = Alignment.Center
+            ) {
                 Text(
                     text = "Say hello to kick off the conversation.",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center
                 )
             }
         } else {
-            items(chatMessages, key = { "h_msg_${it.id}" }) { msg ->
-                CommunalRoomChatLine(
-                    message = msg,
-                    roomOwnerId = room.ownerId
-                )
+            LazyColumn(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                items(chatMessages, key = { "h_msg_${it.id}" }) { msg ->
+                    CommunalRoomChatLine(
+                        message = msg,
+                        roomOwnerId = room.ownerId
+                    )
+                }
             }
-        }
-    }
-}
-
-@Composable
-private fun HangoutParticipantTile(
-    participant: RoomParticipant,
-    voiceState: RoomParticipantVoiceState,
-    isCurrentUser: Boolean,
-    isRoomAudioMuted: Boolean,
-    avatarSize: Dp,
-    compact: Boolean,
-    onClick: (() -> Unit)?,
-    modifier: Modifier = Modifier
-) {
-    val isSpeakingNow = voiceState.isSpeaking && !voiceState.isMicMuted && !isRoomAudioMuted
-    Surface(
-        shape = RoundedCornerShape(18.dp),
-        color = if (isCurrentUser) {
-            WachyPrimary.copy(alpha = 0.08f)
-        } else {
-            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
-        },
-        border = BorderStroke(
-            1.dp,
-            when {
-                isSpeakingNow -> WachyPrimary.copy(alpha = 0.45f)
-                isCurrentUser -> WachyPrimary.copy(alpha = 0.25f)
-                else -> Color.Transparent
-            }
-        ),
-        modifier = modifier.then(
-            if (onClick != null) Modifier.clip(RoundedCornerShape(18.dp)).clickable(onClick = onClick)
-            else Modifier
-        )
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = if (compact) 10.dp else 14.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            WachyParticipantAvatar(
-                participant = participant,
-                voiceState = voiceState,
-                isCurrentUser = isCurrentUser,
-                isRoomAudioMuted = isRoomAudioMuted,
-                avatarSize = avatarSize
-            )
-
-            Text(
-                text = if (isCurrentUser) "${participant.displayName} (You)" else participant.displayName,
-                style = if (compact) MaterialTheme.typography.labelMedium else MaterialTheme.typography.bodyMedium,
-                fontWeight = if (isCurrentUser || participant.isOwner) FontWeight.Bold else FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.Center
-            )
-
-            val subLabel = when {
-                isSpeakingNow -> "Speaking"
-                voiceState.isMicMuted -> if (participant.isOwner) "Host · Muted" else "Muted"
-                participant.isOwner -> "Host"
-                else -> "Listening"
-            }
-            Text(
-                text = subLabel,
-                style = MaterialTheme.typography.labelSmall,
-                color = if (isSpeakingNow) WachyPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
         }
     }
 }
 
 /**
  * Room Type 2: WATCH PARTY ROOM — Shared private cinema (Video first, social alongside).
+ * Supports YouTube-style fullscreen expansion via zoom gesture or expand button,
+ * plus unobtrusive overlay chat and a No Disturbance toggle in fullscreen.
  */
 @Composable
 fun WatchPartyRoomContent(
@@ -746,25 +507,29 @@ fun WatchPartyRoomContent(
     isRoomAudioMuted: Boolean,
     isMockPlaying: Boolean,
     mockProgressFraction: Float,
-    isTheaterExpanded: Boolean,
+    isVideoFullscreen: Boolean,
+    isNoDisturbance: Boolean,
     isChatPanelOpen: Boolean,
     chatMessages: List<RoomChatMessage>,
+    chatDraft: String,
+    onChatDraftChange: (String) -> Unit,
+    onSendChat: () -> Unit,
     canManageVideo: Boolean,
     onToggleMockPlayPause: () -> Unit,
     onSeekMockProgress: (Float) -> Unit,
     onToggleRoomAudio: () -> Unit,
-    onToggleTheaterExpanded: () -> Unit,
+    onSetVideoFullscreen: (Boolean) -> Unit,
+    onToggleNoDisturbance: () -> Unit,
     onToggleChatPanel: () -> Unit,
     onChangeVideoSource: () -> Unit,
     onWaveParticipant: (RoomParticipant) -> Unit,
     onOpenParticipantsSheet: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val videoSource = room.videoSource
     var showOverlayControls by remember { mutableStateOf(true) }
     val stageHeight by animateDpAsState(
-        targetValue = if (isTheaterExpanded) 292.dp else 216.dp,
-        animationSpec = tween(240),
+        targetValue = 224.dp,
+        animationSpec = tween(220),
         label = "cinema_stage_height"
     )
 
@@ -775,202 +540,212 @@ fun WatchPartyRoomContent(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .background(if (isVideoFullscreen) Color.Black else MaterialTheme.colorScheme.background)
     ) {
-        // 1. Dominant Cinema Stage (extracted into a private @Composable to isolate receiver scope for AnimatedVisibility)
+        // 1. Dominant Cinema Stage (expands to fillMaxSize in fullscreen cinema mode)
         WatchPartyCinemaStage(
             room = room,
             stageHeight = stageHeight,
+            isVideoFullscreen = isVideoFullscreen,
+            isNoDisturbance = isNoDisturbance,
+            chatMessages = chatMessages,
+            chatDraft = chatDraft,
+            onChatDraftChange = onChatDraftChange,
+            onSendChat = onSendChat,
             showOverlayControls = showOverlayControls,
             onToggleControls = { showOverlayControls = !showOverlayControls },
             isMockPlaying = isMockPlaying,
             mockProgressFraction = mockProgressFraction,
             elapsedLabel = elapsedLabel,
-            isTheaterExpanded = isTheaterExpanded,
             canManageVideo = canManageVideo,
             onChangeVideoSource = onChangeVideoSource,
-            onToggleTheaterExpanded = onToggleTheaterExpanded,
+            onSetVideoFullscreen = onSetVideoFullscreen,
+            onToggleNoDisturbance = onToggleNoDisturbance,
             onToggleMockPlayPause = onToggleMockPlayPause,
             onSeekMockProgress = onSeekMockProgress,
             isRoomAudioMuted = isRoomAudioMuted,
-            onToggleRoomAudio = onToggleRoomAudio
+            onToggleRoomAudio = onToggleRoomAudio,
+            modifier = if (isVideoFullscreen) Modifier.fillMaxSize() else Modifier.fillMaxWidth()
         )
 
-        // 2. Compact Participant Strip with Minimal Circular Speaking Rings
-        Surface(
-            color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 1.dp,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                LazyRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    val ordered = room.participants.sortedWith(
-                        compareByDescending<RoomParticipant> { it.userId == currentUserId }
-                            .thenByDescending { it.isOwner }
-                    )
-                    items(ordered.take(12), key = { "wp_p_${it.userId}" }) { member ->
-                        val vState = voiceStatesByUserId[member.userId] ?: RoomParticipantVoiceState()
-                        val isSelf = member.userId == currentUserId
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            modifier = Modifier
-                                .width(56.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .clickable {
-                                    if (!isSelf) onWaveParticipant(member) else onOpenParticipantsSheet()
-                                }
-                                .padding(vertical = 2.dp)
-                        ) {
-                            WachyParticipantAvatar(
-                                participant = member,
-                                voiceState = vState,
-                                isCurrentUser = isSelf,
-                                isRoomAudioMuted = isRoomAudioMuted,
-                                avatarSize = 42.dp
-                            )
-                            Spacer(modifier = Modifier.height(3.dp))
-                            Text(
-                                text = if (isSelf) "You" else member.displayName.substringBefore(" "),
-                                style = MaterialTheme.typography.labelSmall,
-                                fontSize = 10.sp,
-                                fontWeight = if (isSelf) FontWeight.Bold else FontWeight.Medium,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-
-                    item(key = "wp_all_people") {
-                        Surface(
-                            onClick = onOpenParticipantsSheet,
-                            shape = RoundedCornerShape(12.dp),
-                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
-                        ) {
+        if (!isVideoFullscreen) {
+            // 2. Compact Participant Strip with Minimal Circular Speaking Rings
+            Surface(
+                color = MaterialTheme.colorScheme.surface,
+                tonalElevation = 1.dp,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    LazyRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        val ordered = room.participants.sortedWith(
+                            compareByDescending<RoomParticipant> { it.userId == currentUserId }
+                                .thenByDescending { it.isOwner }
+                        )
+                        items(ordered.take(12), key = { "wp_p_${it.userId}" }) { member ->
+                            val vState = voiceStatesByUserId[member.userId] ?: RoomParticipantVoiceState()
+                            val isSelf = member.userId == currentUserId
                             Column(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                modifier = Modifier
+                                    .width(56.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable {
+                                        if (!isSelf) onWaveParticipant(member) else onOpenParticipantsSheet()
+                                    }
+                                    .padding(vertical = 2.dp)
                             ) {
-                                Text(
-                                    text = "${room.participants.size}",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = FontWeight.Bold,
-                                    color = WachyPrimary
+                                WachyParticipantAvatar(
+                                    participant = member,
+                                    voiceState = vState,
+                                    isCurrentUser = isSelf,
+                                    isRoomAudioMuted = isRoomAudioMuted,
+                                    avatarSize = 42.dp
                                 )
+                                Spacer(modifier = Modifier.height(3.dp))
                                 Text(
-                                    text = "People",
+                                    text = if (isSelf) "You" else member.displayName.substringBefore(" "),
                                     style = MaterialTheme.typography.labelSmall,
                                     fontSize = 10.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    fontWeight = if (isSelf) FontWeight.Bold else FontWeight.Medium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                         }
-                    }
-                }
-                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.22f))
-            }
-        }
 
-        // 3. Secondary Collapsible / Expandable Communal Room Chat Panel
-        Surface(
-            onClick = onToggleChatPanel,
-            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                        item(key = "wp_all_people") {
+                            Surface(
+                                onClick = onOpenParticipantsSheet,
+                                shape = RoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Text(
+                                        text = "${room.participants.size}",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.Bold,
+                                        color = WachyPrimary
+                                    )
+                                    Text(
+                                        text = "People",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontSize = 10.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.22f))
+                }
+            }
+
+            // 3. Secondary Collapsible / Expandable Communal Room Chat Panel
+            Surface(
+                onClick = onToggleChatPanel,
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.ChatBubbleOutline,
-                        contentDescription = null,
-                        tint = WachyPrimary,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Text(
-                        text = if (isChatPanelOpen) {
-                            "Room Chat (${chatMessages.size})"
-                        } else {
-                            chatMessages.lastOrNull()?.let { "${it.senderName}: ${it.content}" }
-                                ?: "Room Chat · Tap to open"
-                        },
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                Icon(
-                    imageVector = if (isChatPanelOpen) Icons.Default.KeyboardArrowDown else Icons.Default.KeyboardArrowUp,
-                    contentDescription = if (isChatPanelOpen) "Collapse Chat" else "Expand Chat",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(20.dp)
-                )
-            }
-        }
-
-        AnimatedVisibility(
-            visible = isChatPanelOpen,
-            enter = expandVertically(tween(220)) + fadeIn(tween(180)),
-            exit = shrinkVertically(tween(200)) + fadeOut(tween(140)),
-            modifier = Modifier.weight(1f, fill = true)
-        ) {
-            if (chatMessages.isEmpty()) {
-                Box(
                     modifier = Modifier
-                        .fillMaxSize()
-                        .padding(16.dp),
-                    contentAlignment = Alignment.Center
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = "No room messages yet. React or chat while watching.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center
-                    )
-                }
-            } else {
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(horizontal = 16.dp),
-                    contentPadding = PaddingValues(vertical = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    items(chatMessages, key = { "wp_msg_${it.id}" }) { msg ->
-                        CommunalRoomChatLine(
-                            message = msg,
-                            roomOwnerId = room.ownerId
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.ChatBubbleOutline,
+                            contentDescription = null,
+                            tint = WachyPrimary,
+                            modifier = Modifier.size(16.dp)
                         )
+                        Text(
+                            text = if (isChatPanelOpen) {
+                                "Room Chat (${chatMessages.size})"
+                            } else {
+                                chatMessages.lastOrNull()?.let { "${it.senderName}: ${it.content}" }
+                                    ?: "Room Chat · Tap to open"
+                            },
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Icon(
+                        imageVector = if (isChatPanelOpen) Icons.Default.KeyboardArrowDown else Icons.Default.KeyboardArrowUp,
+                        contentDescription = if (isChatPanelOpen) "Collapse Chat" else "Expand Chat",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+
+            AnimatedVisibility(
+                visible = isChatPanelOpen,
+                enter = expandVertically(tween(220)) + fadeIn(tween(180)),
+                exit = shrinkVertically(tween(200)) + fadeOut(tween(140)),
+                modifier = Modifier.weight(1f, fill = true)
+            ) {
+                if (chatMessages.isEmpty()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(16.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "No room messages yet. React or chat while watching.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                } else {
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 16.dp),
+                        contentPadding = PaddingValues(vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        items(chatMessages, key = { "wp_msg_${it.id}" }) { msg ->
+                            CommunalRoomChatLine(
+                                message = msg,
+                                roomOwnerId = room.ownerId
+                            )
+                        }
                     }
                 }
             }
-        }
 
-        if (!isChatPanelOpen) {
-            // Leave comfortable breathing room when chat is collapsed so cinema view stays focal
-            Spacer(modifier = Modifier.weight(1f))
+            if (!isChatPanelOpen) {
+                // Leave comfortable breathing room when chat is collapsed so cinema view stays focal
+                Spacer(modifier = Modifier.weight(1f))
+            }
         }
     }
 }
 
 /**
- * Shared communal live room chat message line (distinct from 1-to-1 DM chat bubbles).
- * Compact inline sender avatar + name + quiet timestamp + message copy.
+ * Shared live room chat message line:
+ * - Join/system notices ("Maya joined the room") render WITHOUT any bubble, in softer muted text.
+ * - Normal user messages render in clean Wachy chat bubbles.
  */
 @Composable
 fun CommunalRoomChatLine(
@@ -987,7 +762,7 @@ fun CommunalRoomChatLine(
             Text(
                 text = message.content,
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.62f),
                 textAlign = TextAlign.Center
             )
         }
@@ -997,17 +772,72 @@ fun CommunalRoomChatLine(
     val isHost = message.senderId == roomOwnerId
     val avatarColor = avatarColorForUser(message.senderId)
 
+    if (message.isSelf) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End
+        ) {
+            Surface(
+                shape = RoundedCornerShape(
+                    topStart = 16.dp,
+                    topEnd = 16.dp,
+                    bottomStart = 16.dp,
+                    bottomEnd = 4.dp
+                ),
+                color = WachyPrimary.copy(alpha = 0.16f),
+                border = BorderStroke(1.dp, WachyPrimary.copy(alpha = 0.28f)),
+                modifier = Modifier.widthIn(max = 280.dp)
+            ) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = "You",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = WachyPrimary
+                        )
+                        if (isHost) {
+                            Text(
+                                text = "Host",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = WachySecondary
+                            )
+                        }
+                        Text(
+                            text = message.timestampLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontSize = 10.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Text(
+                        text = message.content,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        lineHeight = 18.sp
+                    )
+                }
+            }
+        }
+        return
+    }
+
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 2.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalAlignment = Alignment.Top
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.Bottom
     ) {
         Box(
             modifier = Modifier
-                .padding(top = 2.dp)
-                .size(24.dp)
+                .size(26.dp)
                 .clip(CircleShape)
                 .background(avatarColor.copy(alpha = 0.85f)),
             contentAlignment = Alignment.Center
@@ -1020,39 +850,54 @@ fun CommunalRoomChatLine(
             )
         }
 
-        Column(modifier = Modifier.weight(1f)) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+        Surface(
+            shape = RoundedCornerShape(
+                topStart = 4.dp,
+                topEnd = 16.dp,
+                bottomStart = 16.dp,
+                bottomEnd = 16.dp
+            ),
+            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.14f)),
+            modifier = Modifier.widthIn(max = 280.dp)
+        ) {
+            Column(
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp)
             ) {
-                Text(
-                    text = if (message.isSelf) "${message.senderName} (You)" else message.senderName,
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = if (message.isSelf) WachyPrimary else MaterialTheme.colorScheme.onSurface
-                )
-                if (isHost) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
                     Text(
-                        text = "Host",
+                        text = message.senderName,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    if (isHost) {
+                        Text(
+                            text = "Host",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = WachySecondary
+                        )
+                    }
+                    Text(
+                        text = message.timestampLabel,
                         style = MaterialTheme.typography.labelSmall,
                         fontSize = 10.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = WachySecondary
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
                 Text(
-                    text = message.timestampLabel,
-                    style = MaterialTheme.typography.labelSmall,
-                    fontSize = 10.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    text = message.content,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    lineHeight = 18.sp
                 )
             }
-            Text(
-                text = message.content,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurface,
-                lineHeight = 18.sp
-            )
         }
     }
 }
@@ -1068,11 +913,9 @@ fun WachyRoomBottomBar(
     showComposer: Boolean,
     isMicMuted: Boolean,
     isRoomAudioMuted: Boolean,
-    participantCount: Int,
     isChatVisible: Boolean,
     onToggleMic: () -> Unit,
     onToggleRoomAudio: () -> Unit,
-    onOpenParticipants: () -> Unit,
     onToggleChat: () -> Unit,
     onOpenRoomInfo: () -> Unit,
     onRequestLeave: () -> Unit
@@ -1149,14 +992,6 @@ fun WachyRoomBottomBar(
                     activeTint = MaterialTheme.colorScheme.onSurface,
                     inactiveTint = MaterialTheme.colorScheme.onSurfaceVariant,
                     onClick = onToggleRoomAudio
-                )
-                RoomDockActionButton(
-                    icon = Icons.Outlined.People,
-                    label = "People ($participantCount)",
-                    isActive = false,
-                    activeTint = WachyPrimary,
-                    inactiveTint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    onClick = onOpenParticipants
                 )
                 RoomDockActionButton(
                     icon = if (isChatVisible) Icons.Default.ChatBubble else Icons.Outlined.ChatBubbleOutline,
@@ -1359,8 +1194,6 @@ fun RoomParticipantsBottomSheet(
 @Composable
 fun RoomInfoBottomSheet(
     room: WachyRoom,
-    isMockVoicePreviewEnabled: Boolean,
-    onToggleMockVoicePreview: () -> Unit,
     onCopyCode: () -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -1411,33 +1244,14 @@ fun RoomInfoBottomSheet(
                 }
             }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            OutlinedButton(
+                onClick = onCopyCode,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth()
             ) {
-                OutlinedButton(
-                    onClick = onCopyCode,
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Copy #${room.roomCode}", fontWeight = FontWeight.Bold)
-                }
-
-                OutlinedButton(
-                    onClick = onToggleMockVoicePreview,
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Icon(Icons.Default.GraphicEq, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = if (isMockVoicePreviewEnabled) "Stop Mock Voice" else "Mock Voice Ring",
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1
-                    )
-                }
+                Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("Copy #${room.roomCode}", fontWeight = FontWeight.Bold)
             }
         }
     }
@@ -1508,33 +1322,57 @@ fun LeaveRoomConfirmDialog(
 private fun WatchPartyCinemaStage(
     room: WachyRoom,
     stageHeight: Dp,
+    isVideoFullscreen: Boolean,
+    isNoDisturbance: Boolean,
+    chatMessages: List<RoomChatMessage>,
+    chatDraft: String,
+    onChatDraftChange: (String) -> Unit,
+    onSendChat: () -> Unit,
     showOverlayControls: Boolean,
     onToggleControls: () -> Unit,
     isMockPlaying: Boolean,
     mockProgressFraction: Float,
     elapsedLabel: String,
-    isTheaterExpanded: Boolean,
     canManageVideo: Boolean,
     onChangeVideoSource: () -> Unit,
-    onToggleTheaterExpanded: () -> Unit,
+    onSetVideoFullscreen: (Boolean) -> Unit,
+    onToggleNoDisturbance: () -> Unit,
     onToggleMockPlayPause: () -> Unit,
     onSeekMockProgress: (Float) -> Unit,
     isRoomAudioMuted: Boolean,
-    onToggleRoomAudio: () -> Unit
+    onToggleRoomAudio: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val videoSource = room.videoSource
-    Box(
-        modifier = Modifier
+    var isQuickReplyOpen by remember(isVideoFullscreen) { mutableStateOf(false) }
+
+    val stageSizeModifier = if (isVideoFullscreen) {
+        modifier.fillMaxSize()
+    } else {
+        modifier
             .fillMaxWidth()
             .height(stageHeight)
+    }
+
+    Box(
+        modifier = stageSizeModifier
             .background(
                 Brush.verticalGradient(
                     colors = listOf(
                         Color(0xFF1A162D),
-                        Color(0xFF0A0A12)
+                        Color(0xFF07070D)
                     )
                 )
             )
+            .pointerInput(isVideoFullscreen) {
+                detectTransformGestures { _, _, zoom, _ ->
+                    if (!isVideoFullscreen && zoom > 1.12f) {
+                        onSetVideoFullscreen(true)
+                    } else if (isVideoFullscreen && zoom < 0.88f) {
+                        onSetVideoFullscreen(false)
+                    }
+                }
+            }
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null
@@ -1556,7 +1394,7 @@ private fun WatchPartyCinemaStage(
             )
             Text(
                 text = videoSource?.title ?: room.title,
-                style = MaterialTheme.typography.titleMedium,
+                style = if (isVideoFullscreen) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
                 color = Color.White,
                 maxLines = 1,
@@ -1564,10 +1402,71 @@ private fun WatchPartyCinemaStage(
                 textAlign = TextAlign.Center
             )
             Text(
-                text = if (isMockPlaying) "Mock Playback Active (UI Preview)" else "Playback Paused (Mock Preview)",
+                text = if (isMockPlaying) {
+                    if (isVideoFullscreen) "Playing Live (Cinema Mode)" else "Mock Playback Active · Pinch to zoom fullscreen"
+                } else {
+                    "Playback Paused (Mock Preview)"
+                },
                 style = MaterialTheme.typography.labelSmall,
                 color = Color.White.copy(alpha = 0.56f)
             )
+        }
+
+        // Non-intrusive Fullscreen Overlay Chat (No solid boxes; muted join lines; hidden on No Disturbance)
+        AnimatedVisibility(
+            visible = isVideoFullscreen && !isNoDisturbance && chatMessages.isNotEmpty(),
+            enter = fadeIn(tween(180)),
+            exit = fadeOut(tween(160)),
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .padding(
+                    start = 16.dp,
+                    bottom = if (showOverlayControls) 78.dp else 18.dp,
+                    end = 16.dp
+                )
+        ) {
+            val recentOverlayMessages = remember(chatMessages) { chatMessages.takeLast(4) }
+            val textShadow = Shadow(
+                color = Color.Black.copy(alpha = 0.9f),
+                offset = Offset(0f, 1.5f),
+                blurRadius = 6f
+            )
+            Column(
+                modifier = Modifier.fillMaxWidth(0.56f),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                recentOverlayMessages.forEach { msg ->
+                    if (msg.senderId == "system") {
+                        Text(
+                            text = msg.content,
+                            style = MaterialTheme.typography.labelSmall.copy(shadow = textShadow),
+                            fontSize = 11.sp,
+                            color = Color.White.copy(alpha = 0.50f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    } else {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = if (msg.isSelf) "You:" else "${msg.senderName.substringBefore(" ")}:",
+                                style = MaterialTheme.typography.labelSmall.copy(shadow = textShadow),
+                                fontWeight = FontWeight.Bold,
+                                color = if (msg.isSelf) WachySecondary else Color(0xFFB8AEFF)
+                            )
+                            Text(
+                                text = msg.content,
+                                style = MaterialTheme.typography.labelSmall.copy(shadow = textShadow),
+                                color = Color.White.copy(alpha = 0.88f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+            }
         }
 
         // Minimal Overlaid Playback Controls (non-cluttering, toggleable on tap)
@@ -1589,9 +1488,9 @@ private fun WatchPartyCinemaStage(
                             )
                         )
                     )
-                    .padding(horizontal = 12.dp, vertical = 10.dp)
+                    .padding(horizontal = 14.dp, vertical = 12.dp)
             ) {
-                // Top overlay row: Change video (strictly owner/video-admin) + Expand toggle
+                // Top overlay row: Change video (owner/video-admin) + No Disturbance (fullscreen) + Fullscreen toggle
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1599,7 +1498,7 @@ private fun WatchPartyCinemaStage(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    if (canManageVideo) {
+                    if (canManageVideo && !isVideoFullscreen) {
                         Surface(
                             onClick = onChangeVideoSource,
                             shape = RoundedCornerShape(10.dp),
@@ -1624,19 +1523,88 @@ private fun WatchPartyCinemaStage(
                                 )
                             }
                         }
+                    } else if (isVideoFullscreen) {
+                        Text(
+                            text = videoSource?.title ?: room.title,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color.White.copy(alpha = 0.9f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f).padding(end = 8.dp)
+                        )
                     } else {
                         Spacer(modifier = Modifier.width(1.dp))
                     }
 
-                    IconButton(
-                        onClick = onToggleTheaterExpanded,
-                        modifier = Modifier.size(40.dp)
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(
-                            imageVector = if (isTheaterExpanded) Icons.Default.FullscreenExit else Icons.Default.Fullscreen,
-                            contentDescription = if (isTheaterExpanded) "Exit Theater Size" else "Expand Stage",
-                            tint = Color.White
-                        )
+                        if (isVideoFullscreen) {
+                            // No Disturbance button toggles non-intrusive fullscreen chat overlays off/on
+                            Surface(
+                                onClick = onToggleNoDisturbance,
+                                shape = RoundedCornerShape(10.dp),
+                                color = if (isNoDisturbance) {
+                                    WachyPrimary.copy(alpha = 0.85f)
+                                } else {
+                                    Color.White.copy(alpha = 0.16f)
+                                },
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (isNoDisturbance) Color.White.copy(alpha = 0.5f) else Color.White.copy(alpha = 0.18f)
+                                )
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = if (isNoDisturbance) Icons.Default.NotificationsOff else Icons.Outlined.ChatBubbleOutline,
+                                        contentDescription = "No Disturbance",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Text(
+                                        text = "No Disturbance",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = Color.White,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+
+                            if (!isNoDisturbance) {
+                                IconButton(
+                                    onClick = { isQuickReplyOpen = !isQuickReplyOpen },
+                                    modifier = Modifier
+                                        .size(36.dp)
+                                        .clip(CircleShape)
+                                        .background(Color.White.copy(alpha = 0.14f))
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.Send,
+                                        contentDescription = "Reply in Fullscreen",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            }
+                        }
+
+                        IconButton(
+                            onClick = { onSetVideoFullscreen(!isVideoFullscreen) },
+                            modifier = Modifier.size(40.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (isVideoFullscreen) Icons.Default.FullscreenExit else Icons.Default.Fullscreen,
+                                contentDescription = if (isVideoFullscreen) "Exit Fullscreen" else "Fullscreen Video",
+                                tint = Color.White
+                            )
+                        }
                     }
                 }
 
@@ -1659,12 +1627,62 @@ private fun WatchPartyCinemaStage(
                     }
                 }
 
-                // Bottom scrub timeline + audio output toggle
+                // Bottom scrub timeline + quick reply (if toggled in fullscreen) + audio output toggle
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .align(Alignment.BottomCenter)
+                        .align(Alignment.BottomCenter),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
+                    if (isVideoFullscreen && isQuickReplyOpen && !isNoDisturbance) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth(0.6f)
+                                .clip(RoundedCornerShape(18.dp))
+                                .background(Color.Black.copy(alpha = 0.55f))
+                                .padding(horizontal = 10.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            OutlinedTextField(
+                                value = chatDraft,
+                                onValueChange = onChatDraftChange,
+                                placeholder = {
+                                    Text(
+                                        "Send chat...",
+                                        color = Color.White.copy(alpha = 0.6f),
+                                        fontSize = 11.sp
+                                    )
+                                },
+                                singleLine = true,
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedTextColor = Color.White,
+                                    unfocusedTextColor = Color.White,
+                                    focusedBorderColor = Color.White.copy(alpha = 0.4f),
+                                    unfocusedBorderColor = Color.White.copy(alpha = 0.2f)
+                                ),
+                                modifier = Modifier.weight(1f)
+                            )
+                            IconButton(
+                                onClick = {
+                                    if (chatDraft.isNotBlank()) {
+                                        onSendChat()
+                                        isQuickReplyOpen = false
+                                    }
+                                },
+                                enabled = chatDraft.isNotBlank(),
+                                modifier = Modifier.size(34.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.Send,
+                                    contentDescription = "Send",
+                                    tint = if (chatDraft.isNotBlank()) WachySecondary else Color.White.copy(alpha = 0.4f),
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
+                    }
+
                     Slider(
                         value = mockProgressFraction,
                         onValueChange = onSeekMockProgress,
@@ -1683,7 +1701,7 @@ private fun WatchPartyCinemaStage(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "$elapsedLabel / 2:49:00 · Mock Seek",
+                            text = "$elapsedLabel / 2:49:00 · Live Sync",
                             style = MaterialTheme.typography.labelSmall,
                             fontFamily = FontFamily.Monospace,
                             color = Color.White.copy(alpha = 0.82f)

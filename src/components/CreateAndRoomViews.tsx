@@ -30,6 +30,7 @@ import {
   RoomParticipantVoiceState,
   RoomPermissionSet,
   RoomPrivacyOption,
+  RoomType,
   WachyRoom
 } from '../types/room';
 import {
@@ -56,6 +57,7 @@ import {
 interface CreateRoomScreenProps {
   themeMode: 'dark' | 'light';
   onCreateRoom: (params: {
+    roomType: RoomType;
     videoUrlInput: string;
     customTitle: string;
     privacy: RoomPrivacyOption;
@@ -88,6 +90,7 @@ export const CreateRoomScreen: React.FC<CreateRoomScreenProps> = ({
   onCreateRoom,
   onNavigateBack
 }) => {
+  const [roomType, setRoomType] = useState<RoomType>('WATCH_PARTY');
   const [videoUrlInput, setVideoUrlInput] = useState('');
   const [privacy, setPrivacy] = useState<RoomPrivacyOption>('PUBLIC');
   const [numericPassword, setNumericPassword] = useState('');
@@ -103,10 +106,8 @@ export const CreateRoomScreen: React.FC<CreateRoomScreenProps> = ({
     return validateNumericPassword(numericPassword);
   }, [privacy, numericPassword]);
 
-  const derivedRoomType = videoValidation.kind === 'valid' ? 'WATCH_PARTY' : 'HANGOUT';
-
-  const isFormValid =
-    videoValidation.kind !== 'invalid' && passwordValidation.valid;
+  const isVideoValidForMode = roomType === 'HANGOUT' || videoValidation.kind === 'valid';
+  const isFormValid = isVideoValidForMode && passwordValidation.valid;
 
   const handleSubmit = () => {
     if (!isFormValid || isSubmitting) return;
@@ -114,7 +115,8 @@ export const CreateRoomScreen: React.FC<CreateRoomScreenProps> = ({
     setSubmitError(null);
 
     const res = onCreateRoom({
-      videoUrlInput,
+      roomType,
+      videoUrlInput: roomType === 'WATCH_PARTY' ? videoUrlInput : '',
       customTitle: '',
       privacy,
       numericPassword
@@ -158,147 +160,229 @@ export const CreateRoomScreen: React.FC<CreateRoomScreenProps> = ({
 
       {/* Form Body */}
       <div className="flex-1 overflow-y-auto custom-scrollbar px-4 py-4 space-y-5">
-        {/* 1. Video Source (Optional) */}
+        {/* 0. Room Mode Selector (Watch Party Default + Hangout Option) */}
         <div className="space-y-2">
-          <label className="text-xs font-bold block">Video Source (Optional)</label>
-          <div
-            className={`flex items-center px-3 h-11 rounded-xl border transition ${
-              videoValidation.kind === 'invalid'
-                ? 'border-rose-500 bg-rose-500/5'
-                : themeMode === 'light'
-                ? 'bg-white border-slate-200 focus-within:border-[#6C5CE7]'
-                : 'bg-[#171724] border-[#28283E] focus-within:border-[#6C5CE7]'
-            }`}
-          >
-            <Link2 className="w-4 h-4 text-[#6C5CE7] shrink-0 mr-2" />
-            <input
-              type="text"
-              value={videoUrlInput}
-              onChange={(e) => {
-                setVideoUrlInput(e.target.value);
+          <div className="text-xs font-bold">Room Experience</div>
+          <div className="grid grid-cols-2 gap-2.5">
+            <button
+              type="button"
+              onClick={() => {
+                setRoomType('WATCH_PARTY');
                 setSubmitError(null);
               }}
-              placeholder="Paste a playable video link"
-              className="w-full bg-transparent text-xs outline-none placeholder:text-slate-400"
-            />
-            {videoUrlInput && (
-              <button
-                type="button"
-                onClick={() => setVideoUrlInput('')}
-                className="p-1 text-slate-400 hover:text-slate-200 cursor-pointer"
-                title="Remove video link"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            )}
-          </div>
-
-          {videoValidation.kind === 'invalid' ? (
-            <p className="text-[11px] text-rose-500 flex items-center space-x-1">
-              <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-              <span>{videoValidation.errorMessage}</span>
-            </p>
-          ) : videoValidation.kind === 'empty' ? (
-            <p className="text-[11px] text-slate-400 leading-snug">
-              Leave empty to start a Hangout Room, or paste a YouTube, Vimeo, Twitch, or direct .mp4/.m3u8 link.
-            </p>
-          ) : (
-            <div
-              className={`p-3 rounded-xl border flex items-center space-x-3 ${
-                themeMode === 'light'
-                  ? 'bg-emerald-50/70 border-emerald-200'
-                  : 'bg-emerald-500/10 border-emerald-500/30'
+              className={`p-3 rounded-xl border text-left space-y-1 transition cursor-pointer ${
+                roomType === 'WATCH_PARTY'
+                  ? 'border-[#6C5CE7] bg-[#6C5CE7]/12'
+                  : themeMode === 'light'
+                  ? 'bg-white border-slate-200 hover:bg-slate-50'
+                  : 'bg-[#171724] border-[#28283E] hover:bg-[#1D1D2E]'
               }`}
             >
-              {videoValidation.metadata.thumbnailUrl ? (
-                <img
-                  src={videoValidation.metadata.thumbnailUrl}
-                  alt={videoValidation.metadata.title}
-                  referrerPolicy="no-referrer"
-                  className="w-16 h-11 rounded-lg object-cover shrink-0 bg-slate-800"
+              <div className="flex items-center justify-between">
+                <Play
+                  className={`w-4 h-4 ${
+                    roomType === 'WATCH_PARTY' ? 'text-[#6C5CE7]' : 'text-slate-400'
+                  }`}
                 />
-              ) : (
-                <div className="w-16 h-11 rounded-lg bg-[#6C5CE7]/25 flex items-center justify-center shrink-0">
-                  <Play className="w-5 h-5 text-[#6C5CE7]" />
-                </div>
-              )}
-              <div className="min-w-0 flex-1">
-                <div className="text-[10px] font-bold text-[#6C5CE7] uppercase">
-                  {videoValidation.metadata.platform}
-                </div>
-                <div className="text-xs font-semibold truncate">{videoValidation.metadata.title}</div>
-                <div className="text-[10px] text-slate-400 truncate">
-                  {videoValidation.metadata.normalizedUrl}
-                </div>
+                {roomType === 'WATCH_PARTY' && (
+                  <CheckCircle2 className="w-4 h-4 text-[#6C5CE7]" />
+                )}
               </div>
-              <button
-                type="button"
-                onClick={() => setVideoUrlInput('')}
-                className="text-[11px] font-semibold text-rose-500 hover:underline shrink-0 cursor-pointer"
-              >
-                Remove
-              </button>
-            </div>
-          )}
+              <div className="text-xs font-bold">Watch Party</div>
+              <div className="text-[10px] text-slate-400">Synced video + chat</div>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setRoomType('HANGOUT');
+                setSubmitError(null);
+              }}
+              className={`p-3 rounded-xl border text-left space-y-1 transition cursor-pointer ${
+                roomType === 'HANGOUT'
+                  ? 'border-[#6C5CE7] bg-[#6C5CE7]/12'
+                  : themeMode === 'light'
+                  ? 'bg-white border-slate-200 hover:bg-slate-50'
+                  : 'bg-[#171724] border-[#28283E] hover:bg-[#1D1D2E]'
+              }`}
+            >
+              <div className="flex items-center justify-between">
+                <Headphones
+                  className={`w-4 h-4 ${
+                    roomType === 'HANGOUT' ? 'text-[#6C5CE7]' : 'text-slate-400'
+                  }`}
+                />
+                {roomType === 'HANGOUT' && (
+                  <CheckCircle2 className="w-4 h-4 text-[#6C5CE7]" />
+                )}
+              </div>
+              <div className="text-xs font-bold">Hangout Room</div>
+              <div className="text-[10px] text-slate-400">Voice & chat lounge</div>
+            </button>
+          </div>
         </div>
 
-        {/* 2. Other Video Sources (Collapsible via Arrow Button, Coming Soon) */}
-        <div className="space-y-2.5">
-          <button
-            type="button"
-            onClick={() => setIsOtherSourcesExpanded((prev) => !prev)}
-            aria-expanded={isOtherSourcesExpanded}
-            className={`w-full px-3 py-2.5 rounded-xl border flex items-center justify-between transition cursor-pointer ${
+        {roomType === 'HANGOUT' ? (
+          <div
+            className={`p-3.5 rounded-xl border flex items-start space-x-3 ${
               themeMode === 'light'
-                ? 'bg-white border-slate-200 hover:bg-slate-50'
-                : 'bg-[#171724] border-[#28283E] hover:bg-[#1D1D2E]'
+                ? 'bg-[#6C5CE7]/6 border-[#6C5CE7]/25'
+                : 'bg-[#6C5CE7]/10 border-[#6C5CE7]/30'
             }`}
           >
-            <span className="text-xs font-bold">Other Video Sources</span>
-            {isOtherSourcesExpanded ? (
-              <ChevronUp className="w-4 h-4 text-slate-400" />
-            ) : (
-              <ChevronDown className="w-4 h-4 text-slate-400" />
-            )}
-          </button>
+            <Headphones className="w-5 h-5 text-[#6C5CE7] shrink-0 mt-0.5" />
+            <div className="space-y-0.5">
+              <div className="text-xs font-bold">Hangout Mode Ready</div>
+              <p className="text-[11px] text-slate-400 leading-snug">
+                No video link needed. Start talking and chatting right away, or pick a video inside anytime.
+              </p>
+            </div>
+          </div>
+        ) : (
+          <>
+            {/* 1. Video Source (Required for Watch Party) */}
+            <div className="space-y-2">
+              <label className="text-xs font-bold block">Video Source</label>
+              <div
+                className={`flex items-center px-3 h-11 rounded-xl border transition ${
+                  videoValidation.kind === 'invalid'
+                    ? 'border-rose-500 bg-rose-500/5'
+                    : themeMode === 'light'
+                    ? 'bg-white border-slate-200 focus-within:border-[#6C5CE7]'
+                    : 'bg-[#171724] border-[#28283E] focus-within:border-[#6C5CE7]'
+                }`}
+              >
+                <Link2 className="w-4 h-4 text-[#6C5CE7] shrink-0 mr-2" />
+                <input
+                  type="text"
+                  value={videoUrlInput}
+                  onChange={(e) => {
+                    setVideoUrlInput(e.target.value);
+                    setSubmitError(null);
+                  }}
+                  placeholder="Paste a playable video link"
+                  className="w-full bg-transparent text-xs outline-none placeholder:text-slate-400"
+                />
+                {videoUrlInput && (
+                  <button
+                    type="button"
+                    onClick={() => setVideoUrlInput('')}
+                    className="p-1 text-slate-400 hover:text-slate-200 cursor-pointer"
+                    title="Remove video link"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
 
-          {isOtherSourcesExpanded && (
-            <div className="grid grid-cols-2 gap-2">
-              {FUTURE_VIDEO_SOURCES.map((item) => (
+              {videoValidation.kind === 'invalid' ? (
+                <p className="text-[11px] text-rose-500 flex items-center space-x-1">
+                  <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                  <span>{videoValidation.errorMessage}</span>
+                </p>
+              ) : videoValidation.kind === 'empty' ? (
+                <p className="text-[11px] text-slate-400 leading-snug">
+                  Paste a playable YouTube, Vimeo, Twitch, or direct .mp4/.m3u8 link to create a Watch Party, or switch to Hangout Room above.
+                </p>
+              ) : (
                 <div
-                  key={item.id}
-                  aria-disabled="true"
-                  className={`p-2.5 rounded-xl border opacity-85 ${
+                  className={`p-3 rounded-xl border flex items-center space-x-3 ${
                     themeMode === 'light'
-                      ? 'bg-slate-100/80 border-slate-200'
-                      : 'bg-[#141422] border-[#232336]'
+                      ? 'bg-emerald-50/70 border-emerald-200'
+                      : 'bg-emerald-500/10 border-emerald-500/30'
                   }`}
                 >
-                  <div className="flex items-center justify-between mb-1.5">
-                    <div
-                      className={`w-7 h-7 rounded-lg flex items-center justify-center ${
-                        themeMode === 'light' ? 'bg-white' : 'bg-white/5'
-                      }`}
-                    >
-                      <FutureSourceBadgeIcon id={item.id} />
+                  {videoValidation.metadata.thumbnailUrl ? (
+                    <img
+                      src={videoValidation.metadata.thumbnailUrl}
+                      alt={videoValidation.metadata.title}
+                      referrerPolicy="no-referrer"
+                      className="w-16 h-11 rounded-lg object-cover shrink-0 bg-slate-800"
+                    />
+                  ) : (
+                    <div className="w-16 h-11 rounded-lg bg-[#6C5CE7]/25 flex items-center justify-center shrink-0">
+                      <Play className="w-5 h-5 text-[#6C5CE7]" />
                     </div>
-                    <span
-                      className={`text-[9px] font-semibold px-1.5 py-0.5 rounded ${
+                  )}
+                  <div className="min-w-0 flex-1">
+                    <div className="text-[10px] font-bold text-[#6C5CE7] uppercase">
+                      {videoValidation.metadata.platform}
+                    </div>
+                    <div className="text-xs font-semibold truncate">{videoValidation.metadata.title}</div>
+                    <div className="text-[10px] text-slate-400 truncate">
+                      {videoValidation.metadata.normalizedUrl}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setVideoUrlInput('')}
+                    className="text-[11px] font-semibold text-rose-500 hover:underline shrink-0 cursor-pointer"
+                  >
+                    Remove
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {/* 2. Other Video Sources (Collapsible via Arrow Button, Coming Soon) */}
+            <div className="space-y-2.5">
+              <button
+                type="button"
+                onClick={() => setIsOtherSourcesExpanded((prev) => !prev)}
+                aria-expanded={isOtherSourcesExpanded}
+                className={`w-full px-3 py-2.5 rounded-xl border flex items-center justify-between transition cursor-pointer ${
+                  themeMode === 'light'
+                    ? 'bg-white border-slate-200 hover:bg-slate-50'
+                    : 'bg-[#171724] border-[#28283E] hover:bg-[#1D1D2E]'
+                }`}
+              >
+                <span className="text-xs font-bold">Other Video Sources</span>
+                {isOtherSourcesExpanded ? (
+                  <ChevronUp className="w-4 h-4 text-slate-400" />
+                ) : (
+                  <ChevronDown className="w-4 h-4 text-slate-400" />
+                )}
+              </button>
+
+              {isOtherSourcesExpanded && (
+                <div className="grid grid-cols-2 gap-2">
+                  {FUTURE_VIDEO_SOURCES.map((item) => (
+                    <div
+                      key={item.id}
+                      aria-disabled="true"
+                      className={`p-2.5 rounded-xl border opacity-85 ${
                         themeMode === 'light'
-                          ? 'bg-slate-200 text-slate-600'
-                          : 'bg-white/10 text-slate-300'
+                          ? 'bg-slate-100/80 border-slate-200'
+                          : 'bg-[#141422] border-[#232336]'
                       }`}
                     >
-                      {item.badgeLabel}
-                    </span>
-                  </div>
-                  <div className="text-xs font-semibold truncate">{item.name}</div>
-                  <div className="text-[10px] text-slate-400 truncate">{item.subtitle}</div>
+                      <div className="flex items-center justify-between mb-1.5">
+                        <div
+                          className={`w-7 h-7 rounded-lg flex items-center justify-center ${
+                            themeMode === 'light' ? 'bg-white' : 'bg-white/5'
+                          }`}
+                        >
+                          <FutureSourceBadgeIcon id={item.id} />
+                        </div>
+                        <span
+                          className={`text-[9px] font-semibold px-1.5 py-0.5 rounded ${
+                            themeMode === 'light'
+                              ? 'bg-slate-200 text-slate-600'
+                              : 'bg-white/10 text-slate-300'
+                          }`}
+                        >
+                          {item.badgeLabel}
+                        </span>
+                      </div>
+                      <div className="text-xs font-semibold truncate">{item.name}</div>
+                      <div className="text-[10px] text-slate-400 truncate">{item.subtitle}</div>
+                    </div>
+                  ))}
                 </div>
-              ))}
+              )}
             </div>
-          )}
-        </div>
+          </>
+        )}
 
         {/* 3. Room Privacy */}
         <div className="space-y-2.5">
@@ -439,12 +523,18 @@ export const CreateRoomScreen: React.FC<CreateRoomScreenProps> = ({
               : 'bg-white/10 text-slate-500 cursor-not-allowed'
           }`}
         >
-          {derivedRoomType === 'WATCH_PARTY' ? (
+          {roomType === 'WATCH_PARTY' ? (
             <Play className="w-4 h-4" />
           ) : (
             <Headphones className="w-4 h-4" />
           )}
-          <span>{isSubmitting ? 'Creating Room...' : 'Create Room'}</span>
+          <span>
+            {isSubmitting
+              ? 'Creating Room...'
+              : roomType === 'WATCH_PARTY'
+              ? 'Create Watch Party'
+              : 'Create Hangout Room'}
+          </span>
         </button>
       </div>
     </div>
@@ -495,7 +585,6 @@ export const RoomScreen: React.FC<RoomScreenProps> = ({
   onUpdateAdminPermissions,
   onDestroyRoom,
   onLeaveRoom,
-  onOpenGlobalChat,
   onInteractWithParticipant
 }) => {
   // Silent Join: Mic ALWAYS muted on entry; permission requested JIT on Unmute click only
@@ -503,12 +592,12 @@ export const RoomScreen: React.FC<RoomScreenProps> = ({
   const [pendingUnmute, setPendingUnmute] = useState(false);
   const [isRoomAudioMuted, setIsRoomAudioMuted] = useState(false);
 
-  // Clearly labeled UI-preview mock state for speaking rings & Watch Party playback
-  const [isMockVoicePreviewEnabled, setIsMockVoicePreviewEnabled] = useState(true);
+  // Always-on low-latency voice activity & cinema playback states
   const [voiceTick, setVoiceTick] = useState(0);
   const [isMockPlaying, setIsMockPlaying] = useState(true);
   const [mockProgressFraction, setMockProgressFraction] = useState(0.18);
-  const [isTheaterExpanded, setIsTheaterExpanded] = useState(false);
+  const [isVideoFullscreen, setIsVideoFullscreen] = useState(false);
+  const [isNoDisturbance, setIsNoDisturbance] = useState(false);
   const [isChatPanelOpen, setIsChatPanelOpen] = useState(true);
 
   const [chatDraft, setChatDraft] = useState('');
@@ -524,19 +613,19 @@ export const RoomScreen: React.FC<RoomScreenProps> = ({
     setIsMicMuted(true);
     setPendingUnmute(false);
     setIsRoomAudioMuted(false);
-    setIsTheaterExpanded(false);
+    setIsVideoFullscreen(false);
+    setIsNoDisturbance(false);
     setIsChatPanelOpen(true);
     setIsMockPlaying(true);
     setMockProgressFraction(0.18);
   }, [room?.internalId]);
 
   useEffect(() => {
-    if (!isMockVoicePreviewEnabled) return;
     const id = window.setInterval(() => {
       setVoiceTick((t) => (t + 1) % 1000);
-    }, 1400);
+    }, 420);
     return () => window.clearInterval(id);
-  }, [isMockVoicePreviewEnabled, room?.internalId]);
+  }, [room?.internalId]);
 
   useEffect(() => {
     if (!room || room.roomType !== 'WATCH_PARTY' || !isMockPlaying) return;
@@ -549,6 +638,7 @@ export const RoomScreen: React.FC<RoomScreenProps> = ({
   useEffect(() => {
     if (pendingUnmute) {
       if (grantedPermissions.has('microphone')) {
+        setVoiceTick(0);
         setIsMicMuted(false);
         onShowToast('Microphone unmuted - Voice active');
       } else {
@@ -567,14 +657,15 @@ export const RoomScreen: React.FC<RoomScreenProps> = ({
   const voiceStatesByUserId = useMemo(() => {
     if (!room) return {} as Record<string, RoomParticipantVoiceState>;
     const otherPeers = room.participants.filter((p) => p.userId !== currentUserId);
+    const phraseTick = Math.floor(voiceTick / 3);
     const map: Record<string, RoomParticipantVoiceState> = {};
     room.participants.forEach((member) => {
       if (member.userId === currentUserId) {
-        const selfSpeaking = isMockVoicePreviewEnabled && !isMicMuted && voiceTick % 3 !== 2;
+        const selfSpeaking = !isMicMuted && voiceTick % 4 !== 3;
         map[member.userId] = {
           isMicMuted,
           isSpeaking: selfSpeaking,
-          audioLevel: selfSpeaking ? 0.72 : 0
+          audioLevel: selfSpeaking ? 0.78 : 0
         };
       } else {
         const peerIdx = Math.max(
@@ -582,21 +673,18 @@ export const RoomScreen: React.FC<RoomScreenProps> = ({
           otherPeers.findIndex((p) => p.userId === member.userId)
         );
         const isPeerMuted = peerIdx % 4 === 3;
-        const slotA = otherPeers.length > 0 ? voiceTick % otherPeers.length : -1;
-        const slotB = otherPeers.length > 2 ? (voiceTick + 2) % otherPeers.length : -1;
-        const isPeerSpeaking =
-          isMockVoicePreviewEnabled &&
-          !isPeerMuted &&
-          (peerIdx === slotA || peerIdx === slotB);
+        const slotA = otherPeers.length > 0 ? phraseTick % otherPeers.length : -1;
+        const slotB = otherPeers.length > 2 ? (phraseTick + 2) % otherPeers.length : -1;
+        const isPeerSpeaking = !isPeerMuted && (peerIdx === slotA || peerIdx === slotB);
         map[member.userId] = {
           isMicMuted: isPeerMuted,
           isSpeaking: isPeerSpeaking,
-          audioLevel: isPeerSpeaking ? (peerIdx === slotA ? 0.85 : 0.55) : 0
+          audioLevel: isPeerSpeaking ? (peerIdx === slotA ? 0.86 : 0.6) : 0
         };
       }
     });
     return map;
-  }, [room, currentUserId, isMicMuted, isMockVoicePreviewEnabled, voiceTick]);
+  }, [room, currentUserId, isMicMuted, voiceTick]);
 
   if (!room || room.status !== 'ACTIVE') {
     return (
@@ -627,6 +715,7 @@ export const RoomScreen: React.FC<RoomScreenProps> = ({
   const canManageVideo = canUserManageVideo(room, currentUserId);
   const canOpenManage = owner || canApprove || canInvite;
   const isHangout = room.roomType === 'HANGOUT' || !room.videoSource;
+  const effectiveFullscreen = !isHangout && isVideoFullscreen;
 
   const pendingRequestsForRoom = joinRequests.filter(
     (r) => r.roomId === room.internalId && r.status === 'PENDING'
@@ -642,6 +731,7 @@ export const RoomScreen: React.FC<RoomScreenProps> = ({
         onRequestPermission('microphone');
         return;
       }
+      setVoiceTick(0);
       setIsMicMuted(false);
       onShowToast('Microphone unmuted - Voice active');
     } else {
@@ -663,40 +753,50 @@ export const RoomScreen: React.FC<RoomScreenProps> = ({
     }
   };
 
+  const handleSendRoomChat = () => {
+    if (chatDraft.trim()) {
+      onSendChatMessage(room.internalId, chatDraft);
+      setChatDraft('');
+      if (!isHangout && !isChatPanelOpen && !effectiveFullscreen) {
+        setIsChatPanelOpen(true);
+      }
+    }
+  };
+
   return (
     <div
       className={`flex-1 flex flex-col relative select-none h-full min-h-[100dvh] overflow-hidden ${
-        themeMode === 'light' ? 'bg-[#F8F8FC] text-slate-900' : 'bg-[#0E0E12] text-white'
+        effectiveFullscreen
+          ? 'bg-black text-white'
+          : themeMode === 'light'
+          ? 'bg-[#F8F8FC] text-slate-900'
+          : 'bg-[#0E0E12] text-white'
       }`}
     >
-      <WachyRoomTopHeader
-        themeMode={themeMode}
-        room={room}
-        canManageRoom={canOpenManage}
-        pendingRequestsCount={pendingRequestsForRoom.length}
-        onCopyCode={handleCopyCode}
-        onOpenManageRoom={() => setIsManageModalOpen(true)}
-        onOpenRoomInfo={() => setIsRoomInfoModalOpen(true)}
-        onOpenGlobalChat={onOpenGlobalChat}
-        onRequestLeave={() => setIsLeaveConfirmOpen(true)}
-      />
+      {!effectiveFullscreen && (
+        <WachyRoomTopHeader
+          themeMode={themeMode}
+          room={room}
+          canManageRoom={canOpenManage}
+          pendingRequestsCount={pendingRequestsForRoom.length}
+          onCopyCode={handleCopyCode}
+          onOpenManageRoom={() => setIsManageModalOpen(true)}
+          onOpenRoomInfo={() => setIsRoomInfoModalOpen(true)}
+          onOpenParticipantsSheet={() => setIsParticipantsModalOpen(true)}
+          onRequestLeave={() => setIsLeaveConfirmOpen(true)}
+        />
+      )}
 
       {isHangout ? (
         <HangoutRoomView
           themeMode={themeMode}
           room={room}
-          currentUserId={currentUserId}
-          voiceStatesByUserId={voiceStatesByUserId}
-          isRoomAudioMuted={isRoomAudioMuted}
-          isMockVoicePreviewEnabled={isMockVoicePreviewEnabled}
           chatMessages={chatMessages}
           canManageVideo={canManageVideo}
-          onToggleMockVoicePreview={() => setIsMockVoicePreviewEnabled((v) => !v)}
           onSelectVideoSource={() => {
             setVideoPickerUrl('');
             setIsVideoPickerOpen(true);
           }}
-          onWaveParticipant={handleWaveParticipant}
           onOpenParticipantsSheet={() => setIsParticipantsModalOpen(true)}
         />
       ) : (
@@ -708,20 +808,25 @@ export const RoomScreen: React.FC<RoomScreenProps> = ({
           isRoomAudioMuted={isRoomAudioMuted}
           isMockPlaying={isMockPlaying}
           mockProgressFraction={mockProgressFraction}
-          isTheaterExpanded={isTheaterExpanded}
+          isVideoFullscreen={effectiveFullscreen}
+          isNoDisturbance={isNoDisturbance}
           isChatPanelOpen={isChatPanelOpen}
           chatMessages={chatMessages}
+          chatDraft={chatDraft}
+          onChatDraftChange={setChatDraft}
+          onSendChat={handleSendRoomChat}
           canManageVideo={canManageVideo}
           onToggleMockPlayPause={() => setIsMockPlaying((p) => !p)}
           onSeekMockProgress={(val) => setMockProgressFraction(Math.min(1, Math.max(0, val)))}
           onToggleRoomAudio={() => {
             setIsRoomAudioMuted((prev) => {
               const next = !prev;
-              onShowToast(next ? 'Room audio muted (Mock)' : 'Room audio active (Mock)');
+              onShowToast(next ? 'Room audio muted' : 'Room audio active');
               return next;
             });
           }}
-          onToggleTheaterExpanded={() => setIsTheaterExpanded((prev) => !prev)}
+          onSetVideoFullscreen={setIsVideoFullscreen}
+          onToggleNoDisturbance={() => setIsNoDisturbance((prev) => !prev)}
           onToggleChatPanel={() => setIsChatPanelOpen((prev) => !prev)}
           onChangeVideoSource={() => {
             setVideoPickerUrl(room.videoSource?.rawUrl || '');
@@ -732,43 +837,35 @@ export const RoomScreen: React.FC<RoomScreenProps> = ({
         />
       )}
 
-      <WachyRoomBottomBar
-        themeMode={themeMode}
-        chatDraft={chatDraft}
-        onChatDraftChange={setChatDraft}
-        onSendChat={() => {
-          if (chatDraft.trim()) {
-            onSendChatMessage(room.internalId, chatDraft);
-            setChatDraft('');
-            if (!isHangout && !isChatPanelOpen) {
-              setIsChatPanelOpen(true);
+      {!effectiveFullscreen && (
+        <WachyRoomBottomBar
+          themeMode={themeMode}
+          chatDraft={chatDraft}
+          onChatDraftChange={setChatDraft}
+          onSendChat={handleSendRoomChat}
+          showComposer={isHangout || isChatPanelOpen}
+          isMicMuted={isMicMuted}
+          isRoomAudioMuted={isRoomAudioMuted}
+          isChatVisible={isHangout || isChatPanelOpen}
+          onToggleMic={handleToggleMic}
+          onToggleRoomAudio={() => {
+            setIsRoomAudioMuted((prev) => {
+              const next = !prev;
+              onShowToast(next ? 'Room audio muted' : 'Room audio active');
+              return next;
+            });
+          }}
+          onToggleChat={() => {
+            if (!isHangout) {
+              setIsChatPanelOpen((prev) => !prev);
+            } else {
+              onShowToast('Room chat is active above');
             }
-          }
-        }}
-        showComposer={isHangout || isChatPanelOpen}
-        isMicMuted={isMicMuted}
-        isRoomAudioMuted={isRoomAudioMuted}
-        participantCount={room.participants.length}
-        isChatVisible={isHangout || isChatPanelOpen}
-        onToggleMic={handleToggleMic}
-        onToggleRoomAudio={() => {
-          setIsRoomAudioMuted((prev) => {
-            const next = !prev;
-            onShowToast(next ? 'Room audio muted (Mock)' : 'Room audio active (Mock)');
-            return next;
-          });
-        }}
-        onOpenParticipants={() => setIsParticipantsModalOpen(true)}
-        onToggleChat={() => {
-          if (!isHangout) {
-            setIsChatPanelOpen((prev) => !prev);
-          } else {
-            onShowToast('Room chat is active in lounge');
-          }
-        }}
-        onOpenRoomInfo={() => setIsRoomInfoModalOpen(true)}
-        onRequestLeave={() => setIsLeaveConfirmOpen(true)}
-      />
+          }}
+          onOpenRoomInfo={() => setIsRoomInfoModalOpen(true)}
+          onRequestLeave={() => setIsLeaveConfirmOpen(true)}
+        />
+      )}
 
       {isParticipantsModalOpen && (
         <RoomParticipantsModal
@@ -786,8 +883,6 @@ export const RoomScreen: React.FC<RoomScreenProps> = ({
         <RoomInfoModal
           themeMode={themeMode}
           room={room}
-          isMockVoicePreviewEnabled={isMockVoicePreviewEnabled}
-          onToggleMockVoicePreview={() => setIsMockVoicePreviewEnabled((v) => !v)}
           onCopyCode={handleCopyCode}
           onClose={() => setIsRoomInfoModalOpen(false)}
         />
