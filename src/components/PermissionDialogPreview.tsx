@@ -21,21 +21,21 @@ export const PermissionDialogPreview: React.FC<PermissionDialogPreviewProps> = (
       case 'notifications':
         return {
           title: 'Allow Notifications?',
-          description: 'Watchy needs notification access to alert you when friends invite you to watch parties or mention you in chat.',
+          description: 'Wachy needs notification access to alert you when friends invite you to watch parties or mention you in chat.',
           icon: Bell,
           color: '#6C5CE7'
         };
       case 'microphone':
         return {
           title: 'Allow Microphone Access?',
-          description: 'Watchy requires microphone access for low-latency live voice chat and synchronized audio reactions during watch parties.',
+          description: 'Wachy requires microphone access for low-latency live voice chat and synchronized audio reactions during watch parties.',
           icon: Mic,
           color: '#00CEC9'
         };
       case 'gallery':
         return {
           title: 'Allow Photo & Media Access?',
-          description: 'Watchy needs storage and photo access so you can customize your avatar and upload custom party room banners.',
+          description: 'Wachy needs storage and photo access so you can customize your avatar and upload custom party room banners.',
           icon: Image,
           color: '#FD79A8'
         };

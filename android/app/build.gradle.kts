@@ -5,11 +5,11 @@ plugins {
 }
 
 android {
-    namespace = "com.watchy"
+    namespace = "com.wachy"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.watchy"
+        applicationId = "com.wachy"
         minSdk = 28
         targetSdk = 35
         versionCode = 1

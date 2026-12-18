@@ -1,4 +1,4 @@
-# WATCHY — MASTER ENGINEERING, STABILITY & FUTURE PRODUCT REQUIREMENTS
+# WACHY — MASTER ENGINEERING, STABILITY & FUTURE PRODUCT REQUIREMENTS
 
 ## Core Engineering Principles
 
@@ -34,23 +34,23 @@
 - Do not perform blocking I/O or heavy computations on the UI thread.
 - Adhere to the measurement cycle: `MEASURE -> IDENTIFY -> FIX -> MEASURE AGAIN`.
 
-### 6. Centralized WatchyTheme
+### 6. Centralized WachyTheme
 - Maintain dynamic Android System Light and Dark theme support via `MaterialTheme.colorScheme` tokens.
 
 ### 7. Current Development Rule (Step-by-Step)
-- Build Watchy frontend one screen at a time according to the active roadmap.
+- Build Wachy frontend one screen at a time according to the active roadmap.
 - **DO NOT** prematurely implement future backend/economy systems (Coins, Gifts, Premium, Locked DMs, WebSockets, WebRTC, Payment SDKs, Community feeds).
 - When future economy systems are built, the backend is strictly authoritative—the Android client never controls balances, transactions, or permissions.
 
 ## Background Media & Android Compatibility Requirements (Android 9–17)
 
-Watchy supports Android 9, 10, 11, 12, 13, 14, 15, 16 and 17 (API levels 28 through 35+).
+Wachy supports Android 9, 10, 11, 12, 13, 14, 15, 16 and 17 (API levels 28 through 35+).
 
 ### 1. Background Playback Lifecycle
-- When the user minimizes Watchy or presses Home during an active party, audio continues playing in the background while video decoding/rendering is gracefully reduced or suspended.
+- When the user minimizes Wachy or presses Home during an active party, audio continues playing in the background while video decoding/rendering is gracefully reduced or suspended.
 - Audio/media session remains alive without destroying and recreating the entire player pipeline.
 - When returning to the foreground, video smoothly re-attaches and syncs to the authoritative party timestamp.
-- Screen-off/lock behavior follows designated Watchy playback policies (not treated identically to simple minimizing).
+- Screen-off/lock behavior follows designated Wachy playback policies (not treated identically to simple minimizing).
 
 ### 2. Media3 & Service Architecture
 - When real media playback is integrated, utilize Android Media3 with `MediaSessionService` + `MediaController` living outside the Compose Activity lifecycle.

@@ -59,8 +59,8 @@ import { HomeScreenPreview } from './components/HomeScreenPreview';
 import { SettingsScreenPreview } from './components/SettingsScreenPreview';
 import { ProfileScreenPreview } from './components/ProfileScreenPreview';
 import { PermissionDialogPreview, PermissionType } from './components/PermissionDialogPreview';
-import { WatchyBottomNav, MainNavRoute } from './components/WatchyBottomNav';
-import { WatchyWordmark } from './components/WatchyWordmark';
+import { WachyBottomNav, MainNavRoute } from './components/WachyBottomNav';
+import { WachyWordmark } from './components/WachyWordmark';
 
 interface ScreenDef {
   id: string;
@@ -80,9 +80,9 @@ const SCREENS: ScreenDef[] = [
     name: 'Splash',
     order: 1,
     route: 'splash',
-    title: 'Watchy Splash',
+    title: 'Wachy Splash',
     subtitle: 'Official Brand Entrance',
-    description: 'Choreographed brand entrance featuring the official Watchy wordmark, "Watch it together" tagline, and auto-transition to Login.',
+    description: 'Choreographed brand entrance featuring the official Wachy wordmark, "Watch it together" tagline, and auto-transition to Login.',
     icon: Play,
     category: 'Entry'
   },
@@ -91,7 +91,7 @@ const SCREENS: ScreenDef[] = [
     name: 'Log In',
     order: 2,
     route: 'login',
-    title: 'Watchy Login',
+    title: 'Wachy Login',
     subtitle: 'Watch it together',
     description: 'Passwordless authentication portal supporting Google, Facebook, Phone + OTP, and Email + OTP. (Terms/Privacy removed from Login footer as required).',
     icon: Lock,
@@ -157,9 +157,9 @@ const SCREENS: ScreenDef[] = [
     name: 'Home',
     order: 8,
     route: 'home',
-    title: 'Watchy Home Hub',
+    title: 'Wachy Home Hub',
     subtitle: 'Watch Parties & Discovery Hub',
-    description: 'Official Watchy discovery hub with live party feed, categorized search, watched history, top bar with Watchy wordmark branding, application settings, and contextual permissions.',
+    description: 'Official Wachy discovery hub with live party feed, categorized search, watched history, top bar with Wachy wordmark branding, application settings, and contextual permissions.',
     icon: HomeIcon,
     category: 'App'
   },
@@ -191,7 +191,7 @@ const SCREENS: ScreenDef[] = [
     order: 11,
     route: 'notifications',
     title: 'Notifications',
-    subtitle: 'Watchy Notification Center',
+    subtitle: 'Wachy Notification Center',
     description: 'Shared application-wide notification center for watch party invitations, mentions, and system updates.',
     icon: Bell,
     category: 'App'
@@ -203,7 +203,7 @@ const SCREENS: ScreenDef[] = [
     route: 'settings',
     title: 'Application Settings',
     subtitle: 'Preferences & System Controls',
-    description: 'Main Watchy settings: Stop Invitations, NSFW content filter (age-gating ready), Picture-in-Picture, Language picker, and App permissions status.',
+    description: 'Main Wachy settings: Stop Invitations, NSFW content filter (age-gating ready), Picture-in-Picture, Language picker, and App permissions status.',
     icon: Settings,
     category: 'App'
   },
@@ -247,9 +247,9 @@ const COUNTRIES: CountryData[] = [
 
 const KOTLIN_CODE_SAMPLES: { [key: string]: { path: string; description: string; content: string } } = {
   'WelcomeConsentScreen.kt': {
-    path: 'app/src/main/java/com/watchy/ui/screens/auth/WelcomeConsentScreen.kt',
+    path: 'app/src/main/java/com/wachy/ui/screens/auth/WelcomeConsentScreen.kt',
     description: 'New user Welcome & Terms of Service consent screen with interactive legal links',
-    content: `package com.watchy.ui.screens.auth
+    content: `package com.wachy.ui.screens.auth
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -392,7 +392,7 @@ fun WelcomeConsentScreen(
                             Spacer(modifier = Modifier.height(4.dp))
 
                             Text(
-                                text = "Help us keep Watchy peaceful and respectful by behaving responsibly and reporting unlawful or harmful activity. We take reports seriously and take action when appropriate.",
+                                text = "Help us keep Wachy peaceful and respectful by behaving responsibly and reporting unlawful or harmful activity. We take reports seriously and take action when appropriate.",
                                 style = MaterialTheme.typography.bodyMedium.copy(
                                     fontSize = 13.sp,
                                     lineHeight = 19.sp
@@ -415,7 +415,7 @@ fun WelcomeConsentScreen(
             ) {
                 // Interactive Legal Consent Text
                 val consentString = buildAnnotatedString {
-                    append("By continuing, you agree to Watchy's ")
+                    append("By continuing, you agree to Wachy's ")
                     pushStringAnnotation(tag = "TERMS", annotation = "terms")
                     withStyle(
                         style = SpanStyle(
@@ -494,9 +494,9 @@ fun WelcomeConsentScreen(
 }`
   },
   'LoginScreen.kt': {
-    path: 'app/src/main/java/com/watchy/ui/screens/auth/LoginScreen.kt',
+    path: 'app/src/main/java/com/wachy/ui/screens/auth/LoginScreen.kt',
     description: 'Clean Login screen without terms footer (moved to post-OTP new user consent)',
-    content: `package com.watchy.ui.screens.auth
+    content: `package com.wachy.ui.screens.auth
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -545,7 +545,7 @@ fun LoginScreen(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(
-                    text = "WATCHY",
+                    text = "WACHY",
                     style = MaterialTheme.typography.displaySmall.copy(
                         fontWeight = FontWeight.Black,
                         letterSpacing = 6.sp,
@@ -619,10 +619,10 @@ fun LoginScreen(
     }
 }`
   },
-  'WatchyNavGraph.kt': {
-    path: 'app/src/main/java/com/watchy/navigation/WatchyNavGraph.kt',
+  'WachyNavGraph.kt': {
+    path: 'app/src/main/java/com/wachy/navigation/WachyNavGraph.kt',
     description: 'Central navigation graph with new user vs existing user branching and terms consent step',
-    content: `package com.watchy.navigation
+    content: `package com.wachy.navigation
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -631,13 +631,13 @@ import androidx.compose.runtime.remember
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
-import com.watchy.ui.screens.auth.*
-import com.watchy.ui.screens.home.HomeScreen
-import com.watchy.ui.screens.splash.SplashScreen
-import com.watchy.viewmodel.AuthViewModel
+import com.wachy.ui.screens.auth.*
+import com.wachy.ui.screens.home.HomeScreen
+import com.wachy.ui.screens.splash.SplashScreen
+import com.wachy.viewmodel.AuthViewModel
 
 @Composable
-fun WatchyNavGraph(
+fun WachyNavGraph(
     navController: NavHostController,
     startDestination: String = Screen.Splash.route
 ) {
@@ -729,9 +729,9 @@ fun WatchyNavGraph(
 }`
   },
   'ProfileInformationScreen.kt': {
-    path: 'app/src/main/java/com/watchy/ui/screens/auth/ProfileInformationScreen.kt',
+    path: 'app/src/main/java/com/wachy/ui/screens/auth/ProfileInformationScreen.kt',
     description: 'Jetpack Compose Profile Information Screen collecting strictly Name, Date of Birth, and Gender (3 icon-based cards)',
-    content: `package com.watchy.ui.screens.auth
+    content: `package com.wachy.ui.screens.auth
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -760,7 +760,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.watchy.data.model.Gender
+import com.wachy.data.model.Gender
 import java.text.SimpleDateFormat
 import java.util.*
 
@@ -910,9 +910,9 @@ fun ProfileInformationScreen(
 }`
   },
   'ProfileInformation.kt': {
-    path: 'app/src/main/java/com/watchy/data/model/ProfileInformation.kt',
+    path: 'app/src/main/java/com/wachy/data/model/ProfileInformation.kt',
     description: 'Profile data model capturing Name, Date of Birth, and Gender for future backend submission',
-    content: `package com.watchy.data.model
+    content: `package com.wachy.data.model
 
 enum class Gender(val displayName: String, val accessibilityLabel: String) {
     MALE("Male", "Male gender selection"),
@@ -934,9 +934,9 @@ data class ProfileInformation(
 }`
   },
   'AuthRepository.kt': {
-    path: 'app/src/main/java/com/watchy/data/repository/AuthRepository.kt',
+    path: 'app/src/main/java/com/wachy/data/repository/AuthRepository.kt',
     description: 'Repository handling authentication challenges, user existence check, and terms consent storage',
-    content: `package com.watchy.data.repository
+    content: `package com.wachy.data.repository
 
 data class AuthResult(
     val isExistingUser: Boolean,
@@ -956,9 +956,9 @@ interface AuthRepository {
 }`
   },
   'HomeScreen.kt': {
-    path: 'app/src/main/java/com/watchy/ui/screens/home/HomeScreen.kt',
-    description: 'Official Watchy Home discovery and watch party hub with search, history button, 4 categories, and modular floating bottom navigation',
-    content: `package com.watchy.ui.screens.home
+    path: 'app/src/main/java/com/wachy/ui/screens/home/HomeScreen.kt',
+    description: 'Official Wachy Home discovery and watch party hub with search, history button, 4 categories, and modular floating bottom navigation',
+    content: `package com.wachy.ui.screens.home
 
 import androidx.compose.animation.*
 import androidx.compose.foundation.background
@@ -983,11 +983,11 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.watchy.data.model.*
-import com.watchy.navigation.Screen
-import com.watchy.ui.components.WatchyBottomNavigationBar
-import com.watchy.ui.theme.*
-import com.watchy.viewmodel.HomeViewModel
+import com.wachy.data.model.*
+import com.wachy.navigation.Screen
+import com.wachy.ui.components.WachyBottomNavigationBar
+import com.wachy.ui.theme.*
+import com.wachy.viewmodel.HomeViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -1015,7 +1015,7 @@ fun HomeScreen(
             )
         },
         bottomBar = {
-            WatchyBottomNavigationBar(
+            WachyBottomNavigationBar(
                 currentRoute = Screen.Home.route,
                 onNavigateToRoute = { route ->
                     when (route) {
@@ -1089,10 +1089,10 @@ fun HomeScreen(
     }
 }`
   },
-  'WatchyBottomNavigationBar.kt': {
-    path: 'app/src/main/java/com/watchy/ui/components/WatchyBottomNavigationBar.kt',
+  'WachyBottomNavigationBar.kt': {
+    path: 'app/src/main/java/com/wachy/ui/components/WachyBottomNavigationBar.kt',
     description: 'Modular floating translucent bottom navigation bar with rounded corners and balanced touch targets for Home, Global Chat, +, Chat, Recents',
-    content: `package com.watchy.ui.components
+    content: `package com.wachy.ui.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -1110,11 +1110,11 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.watchy.navigation.Screen
-import com.watchy.ui.theme.WatchyPrimary
+import com.wachy.navigation.Screen
+import com.wachy.ui.theme.WachyPrimary
 
 @Composable
-fun WatchyBottomNavigationBar(
+fun WachyBottomNavigationBar(
     currentRoute: String,
     onNavigateToRoute: (String) -> Unit,
     onCreateParty: () -> Unit,
@@ -1149,7 +1149,7 @@ fun WatchyBottomNavigationBar(
                 // Central '+' Party Action
                 Box(
                     modifier = Modifier.size(46.dp).clip(CircleShape)
-                        .background(Brush.linearGradient(listOf(WatchyPrimary, Color(0xFF8374F2))))
+                        .background(Brush.linearGradient(listOf(WachyPrimary, Color(0xFF8374F2))))
                         .clickable { onCreateParty() },
                     contentAlignment = Alignment.Center
                 ) {
@@ -1164,9 +1164,9 @@ fun WatchyBottomNavigationBar(
 }`
   },
   'GlobalChatScreen.kt': {
-    path: 'app/src/main/java/com/watchy/ui/screens/chat/GlobalChatScreen.kt',
+    path: 'app/src/main/java/com/wachy/ui/screens/chat/GlobalChatScreen.kt',
     description: 'Real-time cinema chat lounge with topic filters, bounded memory buffer, reactions, and moderation actions',
-    content: `package com.watchy.ui.screens.chat
+    content: `package com.wachy.ui.screens.chat
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -1845,7 +1845,7 @@ export default function App() {
             </div>
             <div>
               <div className="flex items-center space-x-2">
-                <span className="font-black tracking-wider text-base text-white">WATCHY</span>
+                <span className="font-black tracking-wider text-base text-white">WACHY</span>
                 <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#6C5CE7]/20 text-[#A29BFE] font-mono font-medium border border-[#6C5CE7]/30">
                   New User Terms Consent Flow
                 </span>
@@ -2095,7 +2095,7 @@ export default function App() {
                   </div>
                 </div>
                 <p className="text-xs text-slate-400">
-                  The Welcome & Terms consent screen automatically follows Watchy's centralized system theme tokens.
+                  The Welcome & Terms consent screen automatically follows Wachy's centralized system theme tokens.
                 </p>
               </div>
             </div>
@@ -2112,7 +2112,7 @@ export default function App() {
                 {/* Inner Device Screen */}
                 <div
                   className={`rounded-[42px] overflow-hidden min-h-[680px] flex flex-col relative border transition-colors duration-300 ${
-                    themeMode === 'light' ? 'watchy-gradient-bg-light border-slate-200 text-[#0F172A]' : 'bg-[#0E0E12] border-[#1C1C2E] text-white'
+                    themeMode === 'light' ? 'wachy-gradient-bg-light border-slate-200 text-[#0F172A]' : 'bg-[#0E0E12] border-[#1C1C2E] text-white'
                   }`}
                 >
                   {/* Android Status Bar */}
@@ -2145,7 +2145,7 @@ export default function App() {
                               themeMode === 'light' ? 'text-[#0F172A]' : 'text-white'
                             }`}
                           >
-                            WATCHY
+                            WACHY
                           </h1>
                         </div>
 
@@ -2188,7 +2188,7 @@ export default function App() {
                     <div className="flex-1 flex flex-col justify-between p-6 relative select-none">
                       {/* Top Header */}
                       <div className="text-center pt-8">
-                        <WatchyWordmark size="xl" themeMode={themeMode} />
+                        <WachyWordmark size="xl" themeMode={themeMode} />
                         <p className={`text-xs mt-1 font-medium ${themeMode === 'light' ? 'text-slate-500' : 'text-slate-400'}`}>
                           Watch it together
                         </p>
@@ -2992,7 +2992,7 @@ export default function App() {
                               <p className={`text-[12px] mt-1 leading-relaxed ${
                                 themeMode === 'light' ? 'text-slate-600' : 'text-slate-300'
                               }`}>
-                                Help us keep Watchy peaceful and respectful by behaving responsibly and reporting unlawful or harmful activity. We take reports seriously and take action when appropriate.
+                                Help us keep Wachy peaceful and respectful by behaving responsibly and reporting unlawful or harmful activity. We take reports seriously and take action when appropriate.
                               </p>
                             </div>
                           </div>
@@ -3005,7 +3005,7 @@ export default function App() {
                         <p className={`text-[12px] text-center px-2 leading-relaxed ${
                           themeMode === 'light' ? 'text-slate-600' : 'text-slate-300'
                         }`}>
-                          By continuing, you agree to Watchy's{' '}
+                          By continuing, you agree to Wachy's{' '}
                           <button
                             type="button"
                             onClick={() => setActiveLegalModal('terms')}
@@ -3081,7 +3081,7 @@ export default function App() {
                               {activeLegalModal === 'terms' ? (
                                 <>
                                   <p className={`font-semibold ${themeMode === 'light' ? 'text-slate-900' : 'text-white'}`}>
-                                    Watchy Terms of Service (Preview Document v1.0.0)
+                                    Wachy Terms of Service (Preview Document v1.0.0)
                                   </p>
                                   <p>
                                     1. <strong>Community Conduct:</strong> Watch parties and synchronized streams require peaceful, respectful communication. Harassment, unauthorized broadcasts, or hateful conduct will result in immediate suspension.
@@ -3090,13 +3090,13 @@ export default function App() {
                                     2. <strong>Account Responsibilities:</strong> Users are responsible for actions originating from their verified phone or email authentication sessions.
                                   </p>
                                   <p>
-                                    3. <strong>Service Availability:</strong> Watchy provides real-time co-watching infrastructure across web and mobile platforms.
+                                    3. <strong>Service Availability:</strong> Wachy provides real-time co-watching infrastructure across web and mobile platforms.
                                   </p>
                                 </>
                               ) : (
                                 <>
                                   <p className={`font-semibold ${themeMode === 'light' ? 'text-slate-900' : 'text-white'}`}>
-                                    Watchy Privacy Policy (Preview Document v1.0.0)
+                                    Wachy Privacy Policy (Preview Document v1.0.0)
                                   </p>
                                   <p>
                                     1. <strong>Data Collection:</strong> We collect your phone number or email address solely for authentication and session continuity.
@@ -3125,7 +3125,7 @@ export default function App() {
                   )}
 
                   {/* ======================================================== */}
-                  {/* SCREEN 8: OFFICIAL WATCHY HOME DISCOVERY & PARTY HUB */}
+                  {/* SCREEN 8: OFFICIAL WACHY HOME DISCOVERY & PARTY HUB */}
                   {/* ======================================================== */}
                   {currentScreenId === 'home' && (
                     <HomeScreenPreview
@@ -3155,7 +3155,7 @@ export default function App() {
                         themeMode === 'light' ? 'bg-white border-slate-200' : 'bg-[#151522] border-[#222234]'
                       }`}>
                         <div className="flex items-center space-x-2">
-                          <WatchyWordmark size="md" themeMode={themeMode} />
+                          <WachyWordmark size="md" themeMode={themeMode} />
                           <span className="text-xs font-semibold text-slate-400">• Direct Messages</span>
                         </div>
                         <button
@@ -3179,7 +3179,7 @@ export default function App() {
                         </p>
                       </div>
 
-                      <WatchyBottomNav
+                      <WachyBottomNav
                         currentRoute="chat"
                         themeMode={themeMode}
                         onNavigate={(route) => setCurrentScreenId(route)}
@@ -3199,7 +3199,7 @@ export default function App() {
                         themeMode === 'light' ? 'bg-white border-slate-200' : 'bg-[#151522] border-[#222234]'
                       }`}>
                         <div className="flex items-center space-x-2">
-                          <WatchyWordmark size="md" themeMode={themeMode} />
+                          <WachyWordmark size="md" themeMode={themeMode} />
                           <span className="text-xs font-semibold text-slate-400">• Recents</span>
                         </div>
                         <button
@@ -3223,7 +3223,7 @@ export default function App() {
                         </p>
                       </div>
 
-                      <WatchyBottomNav
+                      <WachyBottomNav
                         currentRoute="recents"
                         themeMode={themeMode}
                         onNavigate={(route) => setCurrentScreenId(route)}
@@ -3257,19 +3257,19 @@ export default function App() {
                               <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
                             </div>
                             <p className={`text-[10px] ${themeMode === 'light' ? 'text-slate-500' : 'text-slate-400'}`}>
-                              Watchy Cinema Lounge
+                              Wachy Cinema Lounge
                             </p>
                           </div>
                         </div>
 
-                        {/* Top Actions: Watchy App Notifications & Chat Settings */}
+                        {/* Top Actions: Wachy App Notifications & Chat Settings */}
                         <div className="flex items-center space-x-1">
                           <button
                             onClick={() => setCurrentScreenId('notifications')}
                             className={`w-8 h-8 rounded-full flex items-center justify-center transition ${
                               themeMode === 'light' ? 'hover:bg-slate-100 text-slate-700' : 'hover:bg-white/10 text-slate-300'
                             }`}
-                            title="Watchy App Notifications"
+                            title="Wachy App Notifications"
                           >
                             <Bell className="w-4 h-4" />
                           </button>
@@ -3307,7 +3307,7 @@ export default function App() {
                                           userId: msg.senderId,
                                           displayName: msg.senderName,
                                           username: msg.senderUsername,
-                                          bio: 'Watchy Cinema enthusiast & watch party host.',
+                                          bio: 'Wachy Cinema enthusiast & watch party host.',
                                           isOnline: msg.isOnline
                                         });
                                       }
@@ -3413,7 +3413,7 @@ export default function App() {
                                                       userId: msg.senderId,
                                                       displayName: msg.senderName,
                                                       username: msg.senderUsername,
-                                                      bio: 'Watchy Cinema enthusiast & watch party host.',
+                                                      bio: 'Wachy Cinema enthusiast & watch party host.',
                                                       isOnline: msg.isOnline
                                                     });
                                                   }}
@@ -3647,7 +3647,7 @@ export default function App() {
                                             userId: comment.senderId,
                                             displayName: comment.senderName,
                                             username: comment.senderUsername,
-                                            bio: 'Watchy Cinema enthusiast & commenter.',
+                                            bio: 'Wachy Cinema enthusiast & commenter.',
                                             isOnline: comment.isOnline
                                           });
                                         }
@@ -3723,7 +3723,7 @@ export default function App() {
                                                         userId: comment.senderId,
                                                         displayName: comment.senderName,
                                                         username: comment.senderUsername,
-                                                        bio: 'Watchy Cinema enthusiast & commenter.',
+                                                        bio: 'Wachy Cinema enthusiast & commenter.',
                                                         isOnline: comment.isOnline
                                                       });
                                                     }}
@@ -3847,7 +3847,7 @@ export default function App() {
                   )}
 
                   {/* ======================================================== */}
-                  {/* SCREEN 11: WATCHY NOTIFICATION CENTER (Shared Center) */}
+                  {/* SCREEN 11: WACHY NOTIFICATION CENTER (Shared Center) */}
                   {/* ======================================================== */}
                   {currentScreenId === 'notifications' && (
                     <div className="flex-1 flex flex-col justify-between relative select-none h-full overflow-hidden">
@@ -3868,7 +3868,7 @@ export default function App() {
                           <div>
                             <h3 className="text-sm font-bold tracking-tight">Notifications</h3>
                             <p className={`text-[10px] ${themeMode === 'light' ? 'text-slate-500' : 'text-slate-400'}`}>
-                              Watchy Notification Center
+                              Wachy Notification Center
                             </p>
                           </div>
                         </div>
@@ -3883,14 +3883,14 @@ export default function App() {
                           You're All Caught Up
                         </h4>
                         <p className={`text-xs max-w-xs leading-relaxed ${themeMode === 'light' ? 'text-slate-500' : 'text-slate-400'}`}>
-                          Watch party invitations, mentions, and important updates will appear in your Watchy Notification Center.
+                          Watch party invitations, mentions, and important updates will appear in your Wachy Notification Center.
                         </p>
                       </div>
                     </div>
                   )}
 
                   {/* ======================================================== */}
-                  {/* SCREEN 12: WATCHY APPLICATION SETTINGS */}
+                  {/* SCREEN 12: WACHY APPLICATION SETTINGS */}
                   {/* ======================================================== */}
                   {currentScreenId === 'settings' && (
                     <SettingsScreenPreview
@@ -3926,7 +3926,12 @@ export default function App() {
                       type={activePermissionType}
                       themeMode={themeMode}
                       onGrant={() => handleGrantPermission(activePermissionType)}
-                      onDismiss={() => setActivePermissionType(null)}
+                      onDismiss={() => {
+                        if (activePermissionType === 'microphone') {
+                          showNotification("Microphone permission is required to speak in party rooms.");
+                        }
+                        setActivePermissionType(null);
+                      }}
                     />
                   )}
 
@@ -4136,10 +4141,10 @@ export default function App() {
             <div className="bg-[#0E0E1B] border border-[#202035] rounded-2xl p-6 shadow-xl">
               <h2 className="text-lg font-bold text-white mb-2 flex items-center space-x-2">
                 <Layers className="w-5 h-5 text-[#6C5CE7]" />
-                <span>Watchy New User Onboarding & Auth Architecture</span>
+                <span>Wachy New User Onboarding & Auth Architecture</span>
               </h2>
               <p className="text-sm text-slate-400 leading-relaxed mb-6">
-                Watchy orchestrates new user account creation and existing user login flows with distinct, server-authoritative branching. Following OTP verification, new users first complete their Profile Information (Name, DOB, Gender), then accept the Terms of Service & Privacy Policy before entering Home.
+                Wachy orchestrates new user account creation and existing user login flows with distinct, server-authoritative branching. Following OTP verification, new users first complete their Profile Information (Name, DOB, Gender), then accept the Terms of Service & Privacy Policy before entering Home.
               </p>
 
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">

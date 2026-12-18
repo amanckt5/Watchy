@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
 /* Experimental Light Mode App Background Gradient (Champagne/Pastel Green -> Muted Lavender/Dusty Lilac) */
-.watchy-gradient-bg-light {
+.wachy-gradient-bg-light {
   background: linear-gradient(180deg, #F0F2E4 0%, #EAECE1 35%, #E0DBEC 70%, #DCD7E8 100%);
 }
 

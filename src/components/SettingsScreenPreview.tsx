@@ -97,7 +97,7 @@ export const SettingsScreenPreview: React.FC<SettingsScreenPreviewProps> = ({
           <div>
             <h3 className="text-sm font-bold tracking-tight">Settings</h3>
             <p className={`text-[10px] ${themeMode === 'light' ? 'text-slate-500' : 'text-slate-400'}`}>
-              Watchy Application Preferences
+              Wachy Application Preferences
             </p>
           </div>
         </div>
@@ -397,7 +397,7 @@ export const SettingsScreenPreview: React.FC<SettingsScreenPreviewProps> = ({
 
         {/* Footer info */}
         <div className="pt-2 pb-4 text-center">
-          <div className="text-[11px] font-semibold text-slate-400">Watchy v1.0.0 (Build 42)</div>
+          <div className="text-[11px] font-semibold text-slate-400">Wachy v1.0.0 (Build 42)</div>
           <div className="text-[10px] text-slate-500 mt-0.5">Synchronized Video Watch Party Engine</div>
         </div>
       </div>

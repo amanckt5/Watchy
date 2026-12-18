@@ -1,4 +1,4 @@
-name: Build WATCHY Debug APK
+name: Build WACHY Debug APK
 
 on:
   workflow_dispatch:
@@ -8,7 +8,7 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout WATCHY
+      - name: Checkout WACHY
         uses: actions/checkout@v4
 
       - name: Set up JDK 17
@@ -63,7 +63,7 @@ jobs:
       - name: Upload Debug APK
         uses: actions/upload-artifact@v7
         with:
-          name: watchy-debug-apk
+          name: wachy-debug-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 7
