@@ -21,10 +21,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -44,6 +46,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -54,6 +57,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.zIndex
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import com.wachy.data.model.*
@@ -96,12 +100,169 @@ fun HomeScreen(
     val frostedGlassBg = if (isDark) Color(0xA616141E) else Color(0x8CFFFFFF)
     val frostedGlassBorder = if (isDark) Color.White.copy(alpha = 0.12f) else Color.White.copy(alpha = 0.45f)
     val categoryScrollState = rememberScrollState()
+    val listState = rememberLazyListState()
+    val density = LocalDensity.current
+    val fallbackStickyHeightPx = remember(density) { with(density) { 48.dp.roundToPx() } }
+
+    var emptyCategoryFilter by remember { mutableStateOf<CategoryFilter?>(null) }
+    var programmaticTargetCategory by remember { mutableStateOf<CategoryFilter?>(null) }
+    var programmaticScrollJob by remember { mutableStateOf<Job?>(null) }
+    var programmaticScrollToken by remember { mutableStateOf<Any?>(null) }
+    var lastScrollWasManual by remember { mutableStateOf(true) }
+
     var confirmJoinRoom by remember { mutableStateOf<WatchPartyCardData?>(null) }
     var selectedRoomForParticipants by remember { mutableStateOf<WatchPartyCardData?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
     val clipboardManager = LocalClipboardManager.current
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
+
+    val invitedRooms = uiState.invitedPartyRooms
+    val friendsRooms = uiState.friendsPartyRooms
+    val trendingRooms = uiState.trendingPartyRooms
+    val allRooms = uiState.partyRooms
+
+    // Deterministic LazyColumn item indices for each non-empty category header
+    // Indices 0 = top_bar, 1 = search_bar, 2 = category_tabs (stickyHeader)
+    val sectionHeaderIndices = remember(invitedRooms, friendsRooms, trendingRooms, allRooms) {
+        buildMap<CategoryFilter, Int> {
+            var nextIdx = 3
+            if (invitedRooms.isNotEmpty()) {
+                put(CategoryFilter.INVITED, nextIdx)
+                nextIdx += 1 + invitedRooms.size
+            }
+            if (friendsRooms.isNotEmpty()) {
+                put(CategoryFilter.FRIENDS, nextIdx)
+                nextIdx += 1 + friendsRooms.size
+            }
+            if (trendingRooms.isNotEmpty()) {
+                put(CategoryFilter.TRENDING, nextIdx)
+                nextIdx += 1 + trendingRooms.size
+            }
+            if (allRooms.isNotEmpty()) {
+                put(CategoryFilter.ALL, nextIdx)
+            }
+        }
+    }
+
+    val visibleSectionCategory by remember {
+        derivedStateOf {
+            val fallbackCategory = sectionHeaderIndices.keys.firstOrNull() ?: CategoryFilter.ALL
+            val layoutInfo = listState.layoutInfo
+            val visibleItems = layoutInfo.visibleItemsInfo
+            if (visibleItems.isEmpty()) return@derivedStateOf fallbackCategory
+
+            val stickyItem = visibleItems.firstOrNull { it.key == "category_tabs" }
+            val feedTop = stickyItem?.let { it.offset + it.size } ?: layoutInfo.viewportStartOffset
+            val feedHeight = (layoutInfo.viewportEndOffset - feedTop).coerceAtLeast(1)
+            val thresholdY = feedTop + (feedHeight * 0.25f).toInt()
+
+            var bestCategory: CategoryFilter? = null
+            var firstVisibleSection: CategoryFilter? = null
+            var allHeaderItemOffset: Int? = null
+            var trendingItemVisible = false
+
+            for (item in visibleItems) {
+                val keyStr = item.key as? String ?: continue
+                val cat = when {
+                    keyStr == "sec_invited_hdr" || keyStr.startsWith("inv_") -> CategoryFilter.INVITED
+                    keyStr == "sec_friends_hdr" || keyStr.startsWith("fr_") -> CategoryFilter.FRIENDS
+                    keyStr == "sec_trending_hdr" || keyStr.startsWith("tr_") -> CategoryFilter.TRENDING
+                    keyStr == "sec_all_hdr" || keyStr.startsWith("all_") -> CategoryFilter.ALL
+                    else -> null
+                } ?: continue
+
+                if (keyStr == "sec_all_hdr") {
+                    allHeaderItemOffset = item.offset
+                }
+                if (cat == CategoryFilter.TRENDING && item.offset + item.size > feedTop) {
+                    trendingItemVisible = true
+                }
+                if (firstVisibleSection == null) {
+                    firstVisibleSection = cat
+                }
+                if (item.offset <= thresholdY) {
+                    bestCategory = cat
+                }
+            }
+
+            if (!listState.canScrollForward &&
+                listState.canScrollBackward &&
+                allHeaderItemOffset != null &&
+                !trendingItemVisible
+            ) {
+                return@derivedStateOf CategoryFilter.ALL
+            }
+
+            bestCategory ?: firstVisibleSection ?: fallbackCategory
+        }
+    }
+
+    val activeCategory = when {
+        uiState.searchQuery.isNotBlank() -> uiState.selectedCategory
+        emptyCategoryFilter != null -> emptyCategoryFilter!!
+        programmaticTargetCategory != null -> programmaticTargetCategory!!
+        lastScrollWasManual -> visibleSectionCategory
+        else -> uiState.selectedCategory
+    }
+
+    val currentSearchQuery by rememberUpdatedState(uiState.searchQuery)
+    val currentEmptyFilter by rememberUpdatedState(emptyCategoryFilter)
+    val currentSelectedCategory by rememberUpdatedState(uiState.selectedCategory)
+
+    // Cancel programmatic scroll immediately if user initiates a manual drag
+    LaunchedEffect(listState) {
+        listState.interactionSource.interactions.collect { interaction ->
+            if (interaction is DragInteraction.Start) {
+                if (programmaticScrollJob != null || programmaticTargetCategory != null) {
+                    programmaticScrollJob?.cancel()
+                    programmaticScrollJob = null
+                    programmaticScrollToken = null
+                    programmaticTargetCategory = null
+                }
+                if (currentSearchQuery.isBlank() && currentEmptyFilter == null) {
+                    lastScrollWasManual = true
+                }
+            }
+        }
+    }
+
+    // Keep ViewModel selectedCategory synchronized during manual scrolls and initial load
+    LaunchedEffect(listState) {
+        snapshotFlow {
+            Triple(listState.isScrollInProgress, programmaticTargetCategory, visibleSectionCategory)
+        }.collect { (isScrolling, programmaticTarget, visibleCat) ->
+            if (currentSearchQuery.isNotBlank() || currentEmptyFilter != null) return@collect
+            if (programmaticTarget != null) return@collect
+
+            if (isScrolling) {
+                lastScrollWasManual = true
+            }
+            if (lastScrollWasManual && currentSelectedCategory != visibleCat) {
+                viewModel.onCategorySelected(visibleCat)
+            }
+        }
+    }
+
+    val handleSearchQueryChange: (String) -> Unit = { newQuery ->
+        val wasBlank = uiState.searchQuery.isBlank()
+        val nowBlank = newQuery.isBlank()
+        if (wasBlank && !nowBlank) {
+            emptyCategoryFilter = null
+            programmaticScrollJob?.cancel()
+            programmaticScrollJob = null
+            programmaticScrollToken = null
+            programmaticTargetCategory = null
+            lastScrollWasManual = false
+            if (uiState.selectedCategory != CategoryFilter.ALL) {
+                viewModel.onCategorySelected(CategoryFilter.ALL)
+            }
+        } else if (!wasBlank && nowBlank) {
+            emptyCategoryFilter = null
+            lastScrollWasManual = true
+        }
+        viewModel.onSearchQueryChanged(newQuery)
+    }
 
     var showExitToast by remember { mutableStateOf(false) }
     var backPressJob by remember { mutableStateOf<Job?>(null) }
@@ -165,11 +326,12 @@ fun HomeScreen(
                     .padding(paddingValues)
             ) {
                 LazyColumn(
+                    state = listState,
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(top = 0.dp, bottom = 96.dp)
                 ) {
                     // 1. Top Action & Branding Bar (Scrolls away)
-                    item {
+                    item(key = "top_bar") {
                         HomeTopBar(
                             onOpenHamburger = { viewModel.setHamburgerOpen(true) },
                             onNavigateToSettings = onNavigateToSettings,
@@ -179,7 +341,7 @@ fun HomeScreen(
                     }
 
                     // 2. Search Bar + History Button Row (Scrolls away)
-                    item {
+                    item(key = "search_bar") {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -190,7 +352,7 @@ fun HomeScreen(
                             // Search Bar
                             OutlinedTextField(
                                 value = uiState.searchQuery,
-                                onValueChange = { viewModel.onSearchQueryChanged(it) },
+                                onValueChange = handleSearchQueryChange,
                                 placeholder = {
                                     Text(
                                         text = "Search @username, room title, or code...",
@@ -209,7 +371,7 @@ fun HomeScreen(
                                 },
                                 trailingIcon = {
                                     if (uiState.searchQuery.isNotEmpty()) {
-                                        IconButton(onClick = { viewModel.onSearchQueryChanged("") }) {
+                                        IconButton(onClick = { handleSearchQueryChange("") }) {
                                             Icon(
                                                 imageVector = Icons.Default.Close,
                                                 contentDescription = "Clear",
@@ -265,7 +427,7 @@ fun HomeScreen(
                     }
 
                     // 3. STICKY Category Selector Header (Strictly: Invited | Friends | Trending | All)
-                    stickyHeader {
+                    stickyHeader(key = "category_tabs") {
                         Surface(
                             modifier = Modifier.fillMaxWidth(),
                             color = Color.Transparent,
@@ -279,10 +441,58 @@ fun HomeScreen(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 CategoryFilter.values().forEach { category ->
-                                    val isSelected = uiState.selectedCategory == category
+                                    val isSelected = activeCategory == category
                                     FilterChip(
                                         selected = isSelected,
-                                        onClick = { viewModel.onCategorySelected(category) },
+                                        onClick = {
+                                            if (uiState.searchQuery.isNotBlank()) {
+                                                viewModel.onCategorySelected(category)
+                                            } else {
+                                                val targetIndex = sectionHeaderIndices[category]
+                                                if (targetIndex == null) {
+                                                    programmaticScrollJob?.cancel()
+                                                    programmaticScrollJob = null
+                                                    programmaticScrollToken = null
+                                                    programmaticTargetCategory = null
+                                                    emptyCategoryFilter = category
+                                                    lastScrollWasManual = false
+                                                    viewModel.onCategorySelected(category)
+                                                    coroutineScope.launch {
+                                                        listState.scrollToItem(0)
+                                                    }
+                                                } else {
+                                                    val wasEmptyMode = emptyCategoryFilter != null
+                                                    emptyCategoryFilter = null
+                                                    lastScrollWasManual = false
+                                                    programmaticTargetCategory = category
+                                                    viewModel.onCategorySelected(category)
+                                                    val prevJob = programmaticScrollJob
+                                                    val token = Any()
+                                                    programmaticScrollToken = token
+                                                    programmaticScrollJob = coroutineScope.launch {
+                                                        try {
+                                                            prevJob?.cancelAndJoin()
+                                                            if (wasEmptyMode) {
+                                                                withFrameNanos { }
+                                                            }
+                                                            val stickyHeightPx = listState.layoutInfo.visibleItemsInfo
+                                                                .firstOrNull { it.key == "category_tabs" }?.size
+                                                                ?: fallbackStickyHeightPx
+                                                            listState.animateScrollToItem(
+                                                                index = targetIndex,
+                                                                scrollOffset = -stickyHeightPx
+                                                            )
+                                                        } finally {
+                                                            if (programmaticScrollToken === token) {
+                                                                programmaticTargetCategory = null
+                                                                programmaticScrollJob = null
+                                                                programmaticScrollToken = null
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        },
                                         label = {
                                             Text(
                                                 text = category.displayName,
@@ -310,123 +520,146 @@ fun HomeScreen(
                     }
 
                     // 4. Live Party Rooms Feed with Category Section Markers
-                    if (uiState.filteredPartyRooms.isEmpty()) {
-                        item {
+                    if (uiState.searchQuery.isBlank() && emptyCategoryFilter == null) {
+                        if (invitedRooms.isEmpty() && friendsRooms.isEmpty() && trendingRooms.isEmpty() && allRooms.isEmpty()) {
+                            item(key = "empty_feed_placeholder") {
+                                EmptyPartyRoomsPlaceholder(
+                                    searchQuery = "",
+                                    onClearSearch = { handleSearchQueryChange("") },
+                                    onCreateParty = { viewModel.setCreatePartySheetOpen(true) }
+                                )
+                            }
+                        } else {
+                            if (invitedRooms.isNotEmpty()) {
+                                item(key = "sec_invited_hdr") {
+                                    CategorySectionMarker(
+                                        title = "Invited",
+                                        count = invitedRooms.size,
+                                        description = "Parties you've been invited to"
+                                    )
+                                }
+                                items(invitedRooms, key = { "inv_${it.id}" }) { room ->
+                                    WatchPartyFeedCard(
+                                        room = room,
+                                        onThumbnailClick = { confirmJoinRoom = room },
+                                        onHostClick = onNavigateToProfile,
+                                        onCopyRoomCode = {
+                                            clipboardManager.setText(AnnotatedString("WACHY-${room.roomCode}"))
+                                            viewModel.triggerToast("Room code copied: WACHY-${room.roomCode}")
+                                        },
+                                        onViewerCountClick = { selectedRoomForParticipants = room }
+                                    )
+                                }
+                            }
+
+                            if (friendsRooms.isNotEmpty()) {
+                                item(key = "sec_friends_hdr") {
+                                    CategorySectionMarker(
+                                        title = "Friends",
+                                        count = friendsRooms.size,
+                                        description = "Parties your friends are watching"
+                                    )
+                                }
+                                items(friendsRooms, key = { "fr_${it.id}" }) { room ->
+                                    WatchPartyFeedCard(
+                                        room = room,
+                                        onThumbnailClick = { confirmJoinRoom = room },
+                                        onHostClick = onNavigateToProfile,
+                                        onCopyRoomCode = {
+                                            clipboardManager.setText(AnnotatedString("WACHY-${room.roomCode}"))
+                                            viewModel.triggerToast("Room code copied: WACHY-${room.roomCode}")
+                                        },
+                                        onViewerCountClick = { selectedRoomForParticipants = room }
+                                    )
+                                }
+                            }
+
+                            if (trendingRooms.isNotEmpty()) {
+                                item(key = "sec_trending_hdr") {
+                                    CategorySectionMarker(
+                                        title = "Trending",
+                                        count = trendingRooms.size,
+                                        description = "Trending watch parties"
+                                    )
+                                }
+                                items(trendingRooms, key = { "tr_${it.id}" }) { room ->
+                                    WatchPartyFeedCard(
+                                        room = room,
+                                        onThumbnailClick = { confirmJoinRoom = room },
+                                        onHostClick = onNavigateToProfile,
+                                        onCopyRoomCode = {
+                                            clipboardManager.setText(AnnotatedString("WACHY-${room.roomCode}"))
+                                            viewModel.triggerToast("Room code copied: WACHY-${room.roomCode}")
+                                        },
+                                        onViewerCountClick = { selectedRoomForParticipants = room }
+                                    )
+                                }
+                            }
+
+                            if (allRooms.isNotEmpty()) {
+                                item(key = "sec_all_hdr") {
+                                    CategorySectionMarker(
+                                        title = "All Watch Parties",
+                                        count = allRooms.size,
+                                        description = "All discoverable watch parties"
+                                    )
+                                }
+                                items(allRooms, key = { "all_${it.id}" }) { room ->
+                                    WatchPartyFeedCard(
+                                        room = room,
+                                        onThumbnailClick = { confirmJoinRoom = room },
+                                        onHostClick = onNavigateToProfile,
+                                        onCopyRoomCode = {
+                                            clipboardManager.setText(AnnotatedString("WACHY-${room.roomCode}"))
+                                            viewModel.triggerToast("Room code copied: WACHY-${room.roomCode}")
+                                        },
+                                        onViewerCountClick = { selectedRoomForParticipants = room }
+                                    )
+                                }
+                            }
+                        }
+                    } else if (emptyCategoryFilter != null) {
+                        item(key = "sec_empty_cat_hdr") {
+                            CategorySectionMarker(
+                                title = emptyCategoryFilter!!.displayName,
+                                count = 0,
+                                description = emptyCategoryFilter!!.headingDescription
+                            )
+                        }
+                        item(key = "empty_category_placeholder") {
+                            EmptyPartyRoomsPlaceholder(
+                                searchQuery = "",
+                                onClearSearch = { handleSearchQueryChange("") },
+                                onCreateParty = { viewModel.setCreatePartySheetOpen(true) }
+                            )
+                        }
+                    } else if (uiState.filteredPartyRooms.isEmpty()) {
+                        item(key = "empty_search_placeholder") {
                             EmptyPartyRoomsPlaceholder(
                                 searchQuery = uiState.searchQuery,
-                                onClearSearch = { viewModel.onSearchQueryChanged("") },
+                                onClearSearch = { handleSearchQueryChange("") },
                                 onCreateParty = { viewModel.setCreatePartySheetOpen(true) }
                             )
                         }
                     } else {
-                        if (uiState.selectedCategory == CategoryFilter.ALL && uiState.searchQuery.isBlank()) {
-                            // Render Category Section Markers when viewing ALL feed
-                            if (uiState.invitedPartyRooms.isNotEmpty()) {
-                                item(key = "sec_invited_hdr") {
-                                    CategorySectionMarker(
-                                        title = "Invited",
-                                        count = uiState.invitedPartyRooms.size,
-                                        description = "Parties you've been invited to"
-                                    )
-                                }
-                                items(uiState.invitedPartyRooms, key = { "inv_${it.id}" }) { room ->
-                                    WatchPartyFeedCard(
-                                        room = room,
-                                        onThumbnailClick = { confirmJoinRoom = room },
-                                        onHostClick = onNavigateToProfile,
-                                        onCopyRoomCode = {
-                                            clipboardManager.setText(AnnotatedString("WACHY-${room.roomCode}"))
-                                            viewModel.triggerToast("Room code copied: WACHY-${room.roomCode}")
-                                        },
-                                        onViewerCountClick = { selectedRoomForParticipants = room }
-                                    )
-                                }
-                            }
-
-                            if (uiState.friendsPartyRooms.isNotEmpty()) {
-                                item(key = "sec_friends_hdr") {
-                                    CategorySectionMarker(
-                                        title = "Friends",
-                                        count = uiState.friendsPartyRooms.size,
-                                        description = "Parties your friends are watching"
-                                    )
-                                }
-                                items(uiState.friendsPartyRooms, key = { "fr_${it.id}" }) { room ->
-                                    WatchPartyFeedCard(
-                                        room = room,
-                                        onThumbnailClick = { confirmJoinRoom = room },
-                                        onHostClick = onNavigateToProfile,
-                                        onCopyRoomCode = {
-                                            clipboardManager.setText(AnnotatedString("WACHY-${room.roomCode}"))
-                                            viewModel.triggerToast("Room code copied: WACHY-${room.roomCode}")
-                                        },
-                                        onViewerCountClick = { selectedRoomForParticipants = room }
-                                    )
-                                }
-                            }
-
-                            if (uiState.trendingPartyRooms.isNotEmpty()) {
-                                item(key = "sec_trending_hdr") {
-                                    CategorySectionMarker(
-                                        title = "Trending",
-                                        count = uiState.trendingPartyRooms.size,
-                                        description = "Trending watch parties"
-                                    )
-                                }
-                                items(uiState.trendingPartyRooms, key = { "tr_${it.id}" }) { room ->
-                                    WatchPartyFeedCard(
-                                        room = room,
-                                        onThumbnailClick = { confirmJoinRoom = room },
-                                        onHostClick = onNavigateToProfile,
-                                        onCopyRoomCode = {
-                                            clipboardManager.setText(AnnotatedString("WACHY-${room.roomCode}"))
-                                            viewModel.triggerToast("Room code copied: WACHY-${room.roomCode}")
-                                        },
-                                        onViewerCountClick = { selectedRoomForParticipants = room }
-                                    )
-                                }
-                            }
-
-                            item(key = "sec_all_hdr") {
-                                CategorySectionMarker(
-                                    title = "All Watch Parties",
-                                    count = uiState.filteredPartyRooms.size,
-                                    description = "All discoverable watch parties"
-                                )
-                            }
-                            items(uiState.filteredPartyRooms, key = { "all_${it.id}" }) { room ->
-                                WatchPartyFeedCard(
-                                    room = room,
-                                    onThumbnailClick = { confirmJoinRoom = room },
-                                    onHostClick = onNavigateToProfile,
-                                    onCopyRoomCode = {
-                                        clipboardManager.setText(AnnotatedString("WACHY-${room.roomCode}"))
-                                        viewModel.triggerToast("Room code copied: WACHY-${room.roomCode}")
-                                    },
-                                    onViewerCountClick = { selectedRoomForParticipants = room }
-                                )
-                            }
-                        } else {
-                            // Specific Category Filtered or Search Query active
-                            item(key = "sec_filtered_hdr") {
-                                CategorySectionMarker(
-                                    title = if (uiState.searchQuery.isNotBlank()) "Search Results" else uiState.selectedCategory.displayName,
-                                    count = uiState.filteredPartyRooms.size,
-                                    description = if (uiState.searchQuery.isNotBlank()) "Matching \"${uiState.searchQuery}\"" else uiState.selectedCategory.headingDescription
-                                )
-                            }
-                            items(uiState.filteredPartyRooms, key = { it.id }) { room ->
-                                WatchPartyFeedCard(
-                                    room = room,
-                                    onThumbnailClick = { confirmJoinRoom = room },
-                                    onHostClick = onNavigateToProfile,
-                                    onCopyRoomCode = {
-                                        clipboardManager.setText(AnnotatedString("WACHY-${room.roomCode}"))
-                                        viewModel.triggerToast("Room code copied: WACHY-${room.roomCode}")
-                                    },
-                                    onViewerCountClick = { selectedRoomForParticipants = room }
-                                )
-                            }
+                        item(key = "sec_filtered_hdr") {
+                            CategorySectionMarker(
+                                title = "Search Results",
+                                count = uiState.filteredPartyRooms.size,
+                                description = "Matching \"${uiState.searchQuery}\""
+                            )
+                        }
+                        items(uiState.filteredPartyRooms, key = { "search_${it.id}" }) { room ->
+                            WatchPartyFeedCard(
+                                room = room,
+                                onThumbnailClick = { confirmJoinRoom = room },
+                                onHostClick = onNavigateToProfile,
+                                onCopyRoomCode = {
+                                    clipboardManager.setText(AnnotatedString("WACHY-${room.roomCode}"))
+                                    viewModel.triggerToast("Room code copied: WACHY-${room.roomCode}")
+                                },
+                                onViewerCountClick = { selectedRoomForParticipants = room }
+                            )
                         }
                     }
                 }
