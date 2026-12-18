@@ -15,6 +15,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -165,34 +167,44 @@ fun WelcomeConsentScreen(
                     .padding(bottom = 24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                // Interactive Legal Consent Text
+                // Interactive Legal Consent Text using modern LinkAnnotation
                 val consentString = buildAnnotatedString {
                     append("By continuing, you agree to Wachy's ")
-                    pushStringAnnotation(tag = "TERMS", annotation = "terms")
-                    withStyle(
-                        style = SpanStyle(
-                            color = colorScheme.primary,
-                            fontWeight = FontWeight.SemiBold
+                    append(
+                        AnnotatedString(
+                            text = "Terms of Service",
+                            spanStyle = SpanStyle(
+                                color = colorScheme.primary,
+                                fontWeight = FontWeight.SemiBold
+                            ),
+                            link = LinkAnnotation.Clickable(
+                                tag = "TERMS",
+                                linkInteractionListener = {
+                                    activeLegalDialog = "terms"
+                                }
+                            )
                         )
-                    ) {
-                        append("Terms of Service")
-                    }
-                    pop()
+                    )
                     append(" and acknowledge our ")
-                    pushStringAnnotation(tag = "PRIVACY", annotation = "privacy")
-                    withStyle(
-                        style = SpanStyle(
-                            color = colorScheme.primary,
-                            fontWeight = FontWeight.SemiBold
+                    append(
+                        AnnotatedString(
+                            text = "Privacy Policy",
+                            spanStyle = SpanStyle(
+                                color = colorScheme.primary,
+                                fontWeight = FontWeight.SemiBold
+                            ),
+                            link = LinkAnnotation.Clickable(
+                                tag = "PRIVACY",
+                                linkInteractionListener = {
+                                    activeLegalDialog = "privacy"
+                                }
+                            )
                         )
-                    ) {
-                        append("Privacy Policy")
-                    }
-                    pop()
+                    )
                     append(".")
                 }
 
-                androidx.compose.foundation.text.ClickableText(
+                Text(
                     text = consentString,
                     style = MaterialTheme.typography.bodySmall.copy(
                         color = colorScheme.onSurfaceVariant,
@@ -200,16 +212,6 @@ fun WelcomeConsentScreen(
                         fontSize = 13.sp,
                         lineHeight = 18.sp
                     ),
-                    onClick = { offset ->
-                        consentString.getStringAnnotations(tag = "TERMS", start = offset, end = offset)
-                            .firstOrNull()?.let {
-                                activeLegalDialog = "terms"
-                            }
-                        consentString.getStringAnnotations(tag = "PRIVACY", start = offset, end = offset)
-                            .firstOrNull()?.let {
-                                activeLegalDialog = "privacy"
-                            }
-                    },
                     modifier = Modifier.padding(horizontal = 8.dp)
                 )
 

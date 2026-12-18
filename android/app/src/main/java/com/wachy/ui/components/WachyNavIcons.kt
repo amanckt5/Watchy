@@ -296,7 +296,7 @@ fun WachyGlobalChatNavIcon(
     val equatorCurve = remember {
         Path().apply {
             moveTo(4.0f, 11.4f)
-            quadraticBezierTo(11.8f, 13.1f, 19.6f, 11.4f)
+            quadraticTo(11.8f, 13.1f, 19.6f, 11.4f)
         }
     }
 

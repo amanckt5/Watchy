@@ -8,6 +8,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ChevronRight
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
@@ -51,7 +53,7 @@ fun SettingsScreen(
                 navigationIcon = {
                     IconButton(onClick = onNavigateBack) {
                         Icon(
-                            imageVector = Icons.Default.ArrowBack,
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = "Back",
                             tint = MaterialTheme.colorScheme.onSurface
                         )
@@ -129,7 +131,7 @@ fun SettingsScreen(
                             onCheckedChange = { viewModel.toggleStopInvitations() }
                         )
 
-                        Divider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.2f))
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.2f))
 
                         // B. NSFW Content Filter Toggle
                         SettingsToggleRow(
@@ -140,7 +142,7 @@ fun SettingsScreen(
                             onCheckedChange = { viewModel.toggleNsfwContent() }
                         )
 
-                        Divider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.2f))
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.2f))
 
                         // C. Picture-in-Picture (PiP)
                         SettingsToggleRow(
@@ -187,7 +189,7 @@ fun SettingsScreen(
                             onRequest = { viewModel.requestPermission(WachyPermissionType.NOTIFICATIONS) }
                         )
 
-                        Divider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.2f))
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.2f))
 
                         PermissionStatusRow(
                             icon = Icons.Outlined.Mic,
@@ -196,7 +198,7 @@ fun SettingsScreen(
                             onRequest = { viewModel.requestPermission(WachyPermissionType.MICROPHONE) }
                         )
 
-                        Divider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.2f))
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.2f))
 
                         PermissionStatusRow(
                             icon = Icons.Outlined.PhotoLibrary,
@@ -414,7 +416,7 @@ fun SettingsNavigationRow(
         }
 
         Icon(
-            imageVector = Icons.Default.ChevronRight,
+            imageVector = Icons.AutoMirrored.Filled.ChevronRight,
             contentDescription = "Go",
             tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
             modifier = Modifier.size(20.dp)
@@ -466,7 +468,7 @@ fun SettingsValueRow(
                 fontWeight = FontWeight.Medium
             )
             Icon(
-                imageVector = Icons.Default.ChevronRight,
+                imageVector = Icons.AutoMirrored.Filled.ChevronRight,
                 contentDescription = "Edit",
                 tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
                 modifier = Modifier.size(18.dp)

@@ -8,6 +8,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
@@ -51,7 +52,7 @@ fun ProfileScreen(
                 navigationIcon = {
                     IconButton(onClick = onNavigateBack) {
                         Icon(
-                            imageVector = Icons.Default.ArrowBack,
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = "Back",
                             tint = MaterialTheme.colorScheme.onSurface
                         )
@@ -280,14 +281,14 @@ fun ProfileScreen(
                                 horizontalArrangement = Arrangement.SpaceEvenly
                             ) {
                                 ProfileStatItem("Parties", "14")
-                                Divider(
+                                HorizontalDivider(
                                     modifier = Modifier
                                         .height(28.dp)
                                         .width(1.dp),
                                     color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f)
                                 )
                                 ProfileStatItem("Hours", "42h")
-                                Divider(
+                                HorizontalDivider(
                                     modifier = Modifier
                                         .height(28.dp)
                                         .width(1.dp),
