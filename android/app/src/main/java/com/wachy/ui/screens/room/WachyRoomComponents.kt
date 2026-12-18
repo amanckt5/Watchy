@@ -775,188 +775,24 @@ fun WatchPartyRoomContent(
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
     ) {
-        // 1. Dominant Cinema Stage
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(stageHeight)
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(
-                            Color(0xFF1A162D),
-                            Color(0xFF0A0A12)
-                        )
-                    )
-                )
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null
-                ) { showOverlayControls = !showOverlayControls }
-        ) {
-            // Subtle Cinema Ambient Backdrop Content
-            Column(
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .padding(horizontal = 24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Text(
-                    text = "${videoSource?.platform?.displayName ?: "Video"} · Watch Party",
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = Color.White.copy(alpha = 0.72f)
-                )
-                Text(
-                    text = videoSource?.title ?: room.title,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = Color.White,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    textAlign = TextAlign.Center
-                )
-                Text(
-                    text = if (isMockPlaying) "Mock Playback Active (UI Preview)" else "Playback Paused (Mock Preview)",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = Color.White.copy(alpha = 0.56f)
-                )
-            }
-
-            // Minimal Overlaid Playback Controls (non-cluttering, toggleable on tap)
-            AnimatedVisibility(
-                visible = showOverlayControls,
-                enter = fadeIn(tween(160)),
-                exit = fadeOut(tween(160)),
-                modifier = Modifier.fillMaxSize()
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(
-                            Brush.verticalGradient(
-                                colors = listOf(
-                                    Color.Black.copy(alpha = 0.48f),
-                                    Color.Transparent,
-                                    Color.Black.copy(alpha = 0.74f)
-                                )
-                            )
-                        )
-                        .padding(horizontal = 12.dp, vertical = 10.dp)
-                ) {
-                    // Top overlay row: Change video (strictly owner/video-admin) + Expand toggle
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .align(Alignment.TopCenter),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        if (canManageVideo) {
-                            Surface(
-                                onClick = onChangeVideoSource,
-                                shape = RoundedCornerShape(10.dp),
-                                color = Color.White.copy(alpha = 0.14f)
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.SwapHoriz,
-                                        contentDescription = null,
-                                        tint = Color.White,
-                                        modifier = Modifier.size(14.dp)
-                                    )
-                                    Text(
-                                        text = "Change Video",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = Color.White
-                                    )
-                                }
-                            }
-                        } else {
-                            Spacer(modifier = Modifier.width(1.dp))
-                        }
-
-                        IconButton(
-                            onClick = onToggleTheaterExpanded,
-                            modifier = Modifier.size(40.dp)
-                        ) {
-                            Icon(
-                                imageVector = if (isTheaterExpanded) Icons.Default.FullscreenExit else Icons.Default.Fullscreen,
-                                contentDescription = if (isTheaterExpanded) "Exit Theater Size" else "Expand Stage",
-                                tint = Color.White
-                            )
-                        }
-                    }
-
-                    // Center Play/Pause button
-                    Surface(
-                        onClick = onToggleMockPlayPause,
-                        shape = CircleShape,
-                        color = WachyPrimary.copy(alpha = 0.88f),
-                        modifier = Modifier
-                            .align(Alignment.Center)
-                            .size(52.dp)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = if (isMockPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                                contentDescription = if (isMockPlaying) "Pause" else "Play",
-                                tint = Color.White,
-                                modifier = Modifier.size(28.dp)
-                            )
-                        }
-                    }
-
-                    // Bottom scrub timeline + audio output toggle
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .align(Alignment.BottomCenter)
-                    ) {
-                        Slider(
-                            value = mockProgressFraction,
-                            onValueChange = onSeekMockProgress,
-                            colors = SliderDefaults.colors(
-                                thumbColor = WachyPrimary,
-                                activeTrackColor = WachyPrimary,
-                                inactiveTrackColor = Color.White.copy(alpha = 0.28f)
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(26.dp)
-                        )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "$elapsedLabel / 2:49:00 · Mock Seek",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontFamily = FontFamily.Monospace,
-                                color = Color.White.copy(alpha = 0.82f)
-                            )
-                            IconButton(
-                                onClick = onToggleRoomAudio,
-                                modifier = Modifier.size(36.dp)
-                            ) {
-                                Icon(
-                                    imageVector = if (isRoomAudioMuted) Icons.Default.VolumeOff else Icons.Default.VolumeUp,
-                                    contentDescription = if (isRoomAudioMuted) "Unmute Audio" else "Mute Audio",
-                                    tint = Color.White,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
+        // 1. Dominant Cinema Stage (extracted into a private @Composable to isolate receiver scope for AnimatedVisibility)
+        WatchPartyCinemaStage(
+            room = room,
+            stageHeight = stageHeight,
+            showOverlayControls = showOverlayControls,
+            onToggleControls = { showOverlayControls = !showOverlayControls },
+            isMockPlaying = isMockPlaying,
+            mockProgressFraction = mockProgressFraction,
+            elapsedLabel = elapsedLabel,
+            isTheaterExpanded = isTheaterExpanded,
+            canManageVideo = canManageVideo,
+            onChangeVideoSource = onChangeVideoSource,
+            onToggleTheaterExpanded = onToggleTheaterExpanded,
+            onToggleMockPlayPause = onToggleMockPlayPause,
+            onSeekMockProgress = onSeekMockProgress,
+            isRoomAudioMuted = isRoomAudioMuted,
+            onToggleRoomAudio = onToggleRoomAudio
+        )
 
         // 2. Compact Participant Strip with Minimal Circular Speaking Rings
         Surface(
@@ -1664,4 +1500,206 @@ fun LeaveRoomConfirmDialog(
             }
         }
     )
+}
+
+@Composable
+private fun WatchPartyCinemaStage(
+    room: WachyRoom,
+    stageHeight: Dp,
+    showOverlayControls: Boolean,
+    onToggleControls: () -> Unit,
+    isMockPlaying: Boolean,
+    mockProgressFraction: Float,
+    elapsedLabel: String,
+    isTheaterExpanded: Boolean,
+    canManageVideo: Boolean,
+    onChangeVideoSource: () -> Unit,
+    onToggleTheaterExpanded: () -> Unit,
+    onToggleMockPlayPause: () -> Unit,
+    onSeekMockProgress: (Float) -> Unit,
+    isRoomAudioMuted: Boolean,
+    onToggleRoomAudio: () -> Unit
+) {
+    val videoSource = room.videoSource
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(stageHeight)
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(
+                        Color(0xFF1A162D),
+                        Color(0xFF0A0A12)
+                    )
+                )
+            )
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null
+            ) { onToggleControls() }
+    ) {
+        // Subtle Cinema Ambient Backdrop Content
+        Column(
+            modifier = Modifier
+                .align(Alignment.Center)
+                .padding(horizontal = 24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Text(
+                text = "${videoSource?.platform?.displayName ?: "Video"} · Watch Party",
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = Color.White.copy(alpha = 0.72f)
+            )
+            Text(
+                text = videoSource?.title ?: room.title,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = Color.White,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center
+            )
+            Text(
+                text = if (isMockPlaying) "Mock Playback Active (UI Preview)" else "Playback Paused (Mock Preview)",
+                style = MaterialTheme.typography.labelSmall,
+                color = Color.White.copy(alpha = 0.56f)
+            )
+        }
+
+        // Minimal Overlaid Playback Controls (non-cluttering, toggleable on tap)
+        AnimatedVisibility(
+            visible = showOverlayControls,
+            enter = fadeIn(tween(160)),
+            exit = fadeOut(tween(160)),
+            modifier = Modifier.fillMaxSize()
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                Color.Black.copy(alpha = 0.48f),
+                                Color.Transparent,
+                                Color.Black.copy(alpha = 0.74f)
+                            )
+                        )
+                    )
+                    .padding(horizontal = 12.dp, vertical = 10.dp)
+            ) {
+                // Top overlay row: Change video (strictly owner/video-admin) + Expand toggle
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .align(Alignment.TopCenter),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (canManageVideo) {
+                        Surface(
+                            onClick = onChangeVideoSource,
+                            shape = RoundedCornerShape(10.dp),
+                            color = Color.White.copy(alpha = 0.14f)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.SwapHoriz,
+                                    contentDescription = null,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Text(
+                                    text = "Change Video",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = Color.White
+                                )
+                            }
+                        }
+                    } else {
+                        Spacer(modifier = Modifier.width(1.dp))
+                    }
+
+                    IconButton(
+                        onClick = onToggleTheaterExpanded,
+                        modifier = Modifier.size(40.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (isTheaterExpanded) Icons.Default.FullscreenExit else Icons.Default.Fullscreen,
+                            contentDescription = if (isTheaterExpanded) "Exit Theater Size" else "Expand Stage",
+                            tint = Color.White
+                        )
+                    }
+                }
+
+                // Center Play/Pause button
+                Surface(
+                    onClick = onToggleMockPlayPause,
+                    shape = CircleShape,
+                    color = WachyPrimary.copy(alpha = 0.88f),
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .size(52.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = if (isMockPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                            contentDescription = if (isMockPlaying) "Pause" else "Play",
+                            tint = Color.White,
+                            modifier = Modifier.size(28.dp)
+                        )
+                    }
+                }
+
+                // Bottom scrub timeline + audio output toggle
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .align(Alignment.BottomCenter)
+                ) {
+                    Slider(
+                        value = mockProgressFraction,
+                        onValueChange = onSeekMockProgress,
+                        colors = SliderDefaults.colors(
+                            thumbColor = WachyPrimary,
+                            activeTrackColor = WachyPrimary,
+                            inactiveTrackColor = Color.White.copy(alpha = 0.28f)
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(26.dp)
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "$elapsedLabel / 2:49:00 · Mock Seek",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontFamily = FontFamily.Monospace,
+                            color = Color.White.copy(alpha = 0.82f)
+                        )
+                        IconButton(
+                            onClick = onToggleRoomAudio,
+                            modifier = Modifier.size(36.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (isRoomAudioMuted) Icons.Default.VolumeOff else Icons.Default.VolumeUp,
+                                contentDescription = if (isRoomAudioMuted) "Unmute Audio" else "Mute Audio",
+                                tint = Color.White,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
