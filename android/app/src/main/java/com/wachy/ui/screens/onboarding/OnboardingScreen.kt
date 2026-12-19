@@ -60,8 +60,6 @@ import com.wachy.ui.theme.WachyOnBackground
 import com.wachy.ui.theme.WachyOnSurfaceVariant
 import com.wachy.ui.theme.WachyOutline
 import com.wachy.ui.theme.WachyOutlineVariant
-import com.wachy.ui.theme.WachyPrimary
-import com.wachy.ui.theme.WachyPrimaryLight
 import com.wachy.ui.theme.WachySecondary
 import com.wachy.ui.theme.WachySurfaceVariant
 import kotlinx.coroutines.launch
@@ -361,7 +359,7 @@ private fun OnboardingPageContent(
                     fontWeight = FontWeight.Bold,
                     fontSize = 9.sp
                 ),
-                color = WachyPrimaryLight
+                color = MaterialTheme.colorScheme.primary
             )
         }
 
@@ -427,7 +425,7 @@ fun OnboardingPageIndicator(
                     .background(
                         if (isSelected) {
                             Brush.horizontalGradient(
-                                colors = listOf(WachyPrimary, WachySecondary)
+                                colors = listOf(MaterialTheme.colorScheme.primary, WachySecondary)
                             )
                         } else {
                             Brush.horizontalGradient(

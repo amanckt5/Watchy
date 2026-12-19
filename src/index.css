@@ -1,5 +1,29 @@
 @import "tailwindcss";
 
+:root {
+  --wachy-accent: #6C5CE7;
+  --wachy-accent-dark: #8C7FF8;
+  --wachy-accent-active: #8C7FF8;
+  --wachy-accent-start: #6C5CE7;
+  --wachy-accent-middle: #7668EC;
+  --wachy-accent-end: #8273F5;
+  --wachy-on-accent: #12101A;
+  --wachy-on-accent-light: #FFFFFF;
+  --wachy-accent-light: #A29BFE;
+}
+
+@theme inline {
+  --color-wachy-accent: var(--wachy-accent);
+  --color-wachy-accent-dark: var(--wachy-accent-dark);
+  --color-wachy-accent-active: var(--wachy-accent-active);
+  --color-wachy-accent-start: var(--wachy-accent-start);
+  --color-wachy-accent-middle: var(--wachy-accent-middle);
+  --color-wachy-accent-end: var(--wachy-accent-end);
+  --color-wachy-on-accent: var(--wachy-on-accent);
+  --color-wachy-on-accent-light: var(--wachy-on-accent-light);
+  --color-wachy-accent-light: var(--wachy-accent-light);
+}
+
 /* Experimental Light Mode App Background Gradient (Champagne/Pastel Green -> Muted Lavender/Dusty Lilac) */
 .wachy-gradient-bg-light {
   background: linear-gradient(180deg, #F0F2E4 0%, #EAECE1 35%, #E0DBEC 70%, #DCD7E8 100%);
@@ -54,4 +78,3 @@
   animation: wachySpeakingBreath 0.52s ease-in-out infinite;
   will-change: transform, opacity;
 }
-

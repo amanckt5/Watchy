@@ -713,7 +713,7 @@ export const HomeScreenPreview: React.FC<HomeScreenPreviewProps> = ({
     <div
       key={`${keyPrefix}-${party.id}`}
       onClick={() => setConfirmJoinParty(party)}
-      className={`relative w-full h-[148px] rounded-2xl overflow-hidden border transition shadow-xs hover:border-[#6C5CE7]/50 cursor-pointer ${
+      className={`relative w-full h-[148px] rounded-2xl overflow-hidden border transition shadow-xs hover:border-wachy-accent-active/50 cursor-pointer ${
         themeMode === 'light'
           ? 'border-slate-200/80 bg-slate-900'
           : 'border-[#242438] bg-[#161626]'
@@ -768,7 +768,7 @@ export const HomeScreenPreview: React.FC<HomeScreenPreviewProps> = ({
                   className="w-[44px] h-[44px] rounded-full object-cover border-1.5 border-white/80 shadow-md group-hover:scale-105 transition-transform duration-200"
                 />
               ) : (
-                <div className="w-[44px] h-[44px] rounded-full bg-[#6C5CE7]/60 border-1.5 border-white/80 flex items-center justify-center shadow-md">
+                <div className="w-[44px] h-[44px] rounded-full bg-gradient-to-r from-wachy-accent-start via-wachy-accent-middle to-wachy-accent-end/60 border-1.5 border-white/80 flex items-center justify-center shadow-md">
                   <span className="text-[17px] font-bold text-white">
                     {party.hostName.charAt(0).toUpperCase()}
                   </span>
@@ -884,10 +884,10 @@ export const HomeScreenPreview: React.FC<HomeScreenPreviewProps> = ({
           <button
             type="button"
             onClick={onNavigateToProfile}
-            className="w-8 h-8 rounded-full border-2 border-[#6C5CE7] bg-[#6C5CE7]/15 flex items-center justify-center ml-0.5 active:scale-95 transition cursor-pointer overflow-hidden"
+            className="w-8 h-8 rounded-full border-2 border-wachy-accent-active bg-gradient-to-r from-wachy-accent-start via-wachy-accent-middle to-wachy-accent-end/15 flex items-center justify-center ml-0.5 active:scale-95 transition cursor-pointer overflow-hidden"
             title="My Profile"
           >
-            <User className="w-4 h-4 text-[#6C5CE7]" />
+            <User className="w-4 h-4 text-wachy-accent-active" />
           </button>
         </div>
       </header>
@@ -912,8 +912,8 @@ export const HomeScreenPreview: React.FC<HomeScreenPreviewProps> = ({
           <div
             className={`flex-1 flex items-center px-3.5 h-11 rounded-[24px] transition-all ${
               themeMode === 'light'
-                ? 'frosted-glass-light focus-within:bg-white/70 focus-within:border-[#6C5CE7] text-slate-800'
-                : 'frosted-glass-dark focus-within:bg-white/10 focus-within:border-[#6C5CE7] text-white'
+                ? 'frosted-glass-light focus-within:bg-white/70 focus-within:border-wachy-accent-active text-slate-800'
+                : 'frosted-glass-dark focus-within:bg-white/10 focus-within:border-wachy-accent-active text-white'
             }`}
           >
             <Search className="w-4 h-4 text-slate-500 shrink-0 mr-2" />
@@ -945,7 +945,7 @@ export const HomeScreenPreview: React.FC<HomeScreenPreviewProps> = ({
             }`}
             title="Watched History"
           >
-            <History className="w-4 h-4 text-[#6C5CE7]" />
+            <History className="w-4 h-4 text-wachy-accent-active" />
             <span>History</span>
           </button>
         </div>
@@ -966,7 +966,7 @@ export const HomeScreenPreview: React.FC<HomeScreenPreviewProps> = ({
                 onClick={() => handleCategoryClick(cat.id)}
                 className={`px-4 py-2 rounded-[22px] text-xs font-semibold whitespace-nowrap transition active:scale-95 cursor-pointer ${
                   isSelected
-                    ? 'bg-[#6C5CE7] text-white border border-[#6C5CE7] shadow-sm shadow-[#6C5CE7]/30'
+                    ? 'bg-gradient-to-r from-wachy-accent-start via-wachy-accent-middle to-wachy-accent-end text-wachy-on-accent border border-wachy-accent-active shadow-sm shadow-wachy-accent-active/30'
                     : themeMode === 'light'
                     ? 'frosted-glass-light hover:bg-white/75 text-slate-700'
                     : 'frosted-glass-dark hover:bg-white/12 text-slate-300'
@@ -989,11 +989,11 @@ export const HomeScreenPreview: React.FC<HomeScreenPreviewProps> = ({
                     key={req.id}
                     className={`p-3 rounded-xl border flex items-center space-x-2.5 ${
                       themeMode === 'light'
-                        ? 'bg-[#6C5CE7]/10 border-[#6C5CE7]/30 text-slate-900'
-                        : 'bg-[#6C5CE7]/15 border-[#6C5CE7]/35 text-white'
+                        ? 'bg-gradient-to-r from-wachy-accent-start via-wachy-accent-middle to-wachy-accent-end/10 border-wachy-accent-active/30 text-slate-900'
+                        : 'bg-gradient-to-r from-wachy-accent-start via-wachy-accent-middle to-wachy-accent-end/15 border-wachy-accent-active/35 text-white'
                     }`}
                   >
-                    <Hourglass className="w-4 h-4 text-[#6C5CE7] shrink-0" />
+                    <Hourglass className="w-4 h-4 text-wachy-accent-active shrink-0" />
                     <div className="min-w-0 flex-1">
                       <div className="text-xs font-bold">
                         Pending Approval • Room {req.roomCode}
@@ -1023,7 +1023,7 @@ export const HomeScreenPreview: React.FC<HomeScreenPreviewProps> = ({
                 <button
                   type="button"
                   onClick={onNavigateToCreateRoom}
-                  className="mt-4 px-4 py-2 rounded-xl bg-[#6C5CE7] hover:bg-[#5849DF] text-white text-xs font-semibold shadow-md shadow-[#6C5CE7]/30 transition active:scale-95 cursor-pointer"
+                  className="mt-4 px-4 py-2 rounded-xl bg-gradient-to-r from-wachy-accent-start via-wachy-accent-middle to-wachy-accent-end hover:brightness-95 text-wachy-on-accent text-xs font-semibold shadow-md shadow-wachy-accent-active/30 transition active:scale-95 cursor-pointer"
                 >
                   Create Room
                 </button>
@@ -1065,12 +1065,12 @@ export const HomeScreenPreview: React.FC<HomeScreenPreviewProps> = ({
               <div
                 className={`p-3.5 rounded-2xl border flex items-center justify-between ${
                   themeMode === 'light'
-                    ? 'bg-white border-[#6C5CE7]/40 text-slate-900'
-                    : 'bg-[#17172A] border-[#6C5CE7]/40 text-white'
+                    ? 'bg-white border-wachy-accent-active/40 text-slate-900'
+                    : 'bg-[#17172A] border-wachy-accent-active/40 text-white'
                 }`}
               >
                 <div className="flex items-center space-x-3">
-                  <div className="w-9 h-9 rounded-full bg-[#6C5CE7]/15 text-[#6C5CE7] flex items-center justify-center">
+                  <div className="w-9 h-9 rounded-full bg-gradient-to-r from-wachy-accent-start via-wachy-accent-middle to-wachy-accent-end/15 text-wachy-accent-active flex items-center justify-center">
                     <Lock className="w-4 h-4" />
                   </div>
                   <div>
@@ -1085,7 +1085,7 @@ export const HomeScreenPreview: React.FC<HomeScreenPreviewProps> = ({
                 <button
                   type="button"
                   onClick={() => openPasswordPromptForCode(searchCodeLookup.roomCode)}
-                  className="px-3 py-1.5 rounded-xl bg-[#6C5CE7] text-white text-xs font-bold cursor-pointer"
+                  className="px-3 py-1.5 rounded-xl bg-gradient-to-r from-wachy-accent-start via-wachy-accent-middle to-wachy-accent-end text-wachy-on-accent text-xs font-bold cursor-pointer"
                 >
                   Unlock
                 </button>
@@ -1096,11 +1096,11 @@ export const HomeScreenPreview: React.FC<HomeScreenPreviewProps> = ({
               <div
                 className={`p-3 rounded-xl border flex items-center space-x-2.5 ${
                   themeMode === 'light'
-                    ? 'bg-[#6C5CE7]/10 border-[#6C5CE7]/30'
-                    : 'bg-[#6C5CE7]/15 border-[#6C5CE7]/35'
+                    ? 'bg-gradient-to-r from-wachy-accent-start via-wachy-accent-middle to-wachy-accent-end/10 border-wachy-accent-active/30'
+                    : 'bg-gradient-to-r from-wachy-accent-start via-wachy-accent-middle to-wachy-accent-end/15 border-wachy-accent-active/35'
                 }`}
               >
-                <Hourglass className="w-4 h-4 text-[#6C5CE7]" />
+                <Hourglass className="w-4 h-4 text-wachy-accent-active" />
                 <div className="text-xs font-semibold">
                   Pending Approval • Room {searchCodeLookup.roomCode}
                 </div>
@@ -1142,7 +1142,7 @@ export const HomeScreenPreview: React.FC<HomeScreenPreviewProps> = ({
                     <button
                       type="button"
                       onClick={() => handleSearchChange('')}
-                      className="mt-4 px-4 py-2 rounded-xl bg-[#6C5CE7] hover:bg-[#5849DF] text-white text-xs font-semibold cursor-pointer"
+                      className="mt-4 px-4 py-2 rounded-xl bg-gradient-to-r from-wachy-accent-start via-wachy-accent-middle to-wachy-accent-end hover:brightness-95 text-wachy-on-accent text-xs font-semibold cursor-pointer"
                     >
                       Clear search
                     </button>
@@ -1150,7 +1150,7 @@ export const HomeScreenPreview: React.FC<HomeScreenPreviewProps> = ({
                     <button
                       type="button"
                       onClick={onNavigateToCreateRoom}
-                      className="mt-4 px-4 py-2 rounded-xl bg-[#6C5CE7] hover:bg-[#5849DF] text-white text-xs font-semibold cursor-pointer"
+                      className="mt-4 px-4 py-2 rounded-xl bg-gradient-to-r from-wachy-accent-start via-wachy-accent-middle to-wachy-accent-end hover:brightness-95 text-wachy-on-accent text-xs font-semibold cursor-pointer"
                     >
                       Create Room
                     </button>
@@ -1185,7 +1185,7 @@ export const HomeScreenPreview: React.FC<HomeScreenPreviewProps> = ({
       {showExitToast && (
         <div className="absolute bottom-24 left-1/2 -translate-x-1/2 z-50 pointer-events-none">
           <div className="px-4 py-2 rounded-full shadow-2xl flex items-center space-x-2 border text-xs font-semibold bg-[#181824]/95 text-white border-white/15">
-            <span className="w-2 h-2 rounded-full bg-[#6C5CE7] animate-pulse" />
+            <span className="w-2 h-2 rounded-full bg-gradient-to-r from-wachy-accent-start via-wachy-accent-middle to-wachy-accent-end animate-pulse" />
             <span>Press back again to exit</span>
           </div>
         </div>
@@ -1230,9 +1230,9 @@ export const HomeScreenPreview: React.FC<HomeScreenPreviewProps> = ({
                     setCodeLookupInput('');
                     setCodeLookupError(null);
                   }}
-                  className="w-full p-2.5 rounded-xl text-left hover:bg-[#6C5CE7]/10 flex items-center space-x-2.5 text-xs font-semibold cursor-pointer"
+                  className="w-full p-2.5 rounded-xl text-left hover:bg-gradient-to-r from-wachy-accent-start via-wachy-accent-middle to-wachy-accent-end/10 flex items-center space-x-2.5 text-xs font-semibold cursor-pointer"
                 >
-                  <KeyRound className="w-4 h-4 text-[#6C5CE7]" />
+                  <KeyRound className="w-4 h-4 text-wachy-accent-active" />
                   <span>Enter Room Code</span>
                 </button>
 
@@ -1242,9 +1242,9 @@ export const HomeScreenPreview: React.FC<HomeScreenPreviewProps> = ({
                     setIsDrawerOpen(false);
                     onNavigateToProfile();
                   }}
-                  className="w-full p-2.5 rounded-xl text-left hover:bg-[#6C5CE7]/10 flex items-center space-x-2.5 text-xs font-semibold cursor-pointer"
+                  className="w-full p-2.5 rounded-xl text-left hover:bg-gradient-to-r from-wachy-accent-start via-wachy-accent-middle to-wachy-accent-end/10 flex items-center space-x-2.5 text-xs font-semibold cursor-pointer"
                 >
-                  <User className="w-4 h-4 text-[#6C5CE7]" />
+                  <User className="w-4 h-4 text-wachy-accent-active" />
                   <span>My Profile</span>
                 </button>
 
@@ -1254,9 +1254,9 @@ export const HomeScreenPreview: React.FC<HomeScreenPreviewProps> = ({
                     setIsDrawerOpen(false);
                     onNavigateToGlobalChat();
                   }}
-                  className="w-full p-2.5 rounded-xl text-left hover:bg-[#6C5CE7]/10 flex items-center space-x-2.5 text-xs font-semibold cursor-pointer"
+                  className="w-full p-2.5 rounded-xl text-left hover:bg-gradient-to-r from-wachy-accent-start via-wachy-accent-middle to-wachy-accent-end/10 flex items-center space-x-2.5 text-xs font-semibold cursor-pointer"
                 >
-                  <MessageSquare className="w-4 h-4 text-[#6C5CE7]" />
+                  <MessageSquare className="w-4 h-4 text-wachy-accent-active" />
                   <span>Global Chat Lounge</span>
                 </button>
 
@@ -1266,9 +1266,9 @@ export const HomeScreenPreview: React.FC<HomeScreenPreviewProps> = ({
                     setIsDrawerOpen(false);
                     onNavigateToNotifications();
                   }}
-                  className="w-full p-2.5 rounded-xl text-left hover:bg-[#6C5CE7]/10 flex items-center space-x-2.5 text-xs font-semibold cursor-pointer"
+                  className="w-full p-2.5 rounded-xl text-left hover:bg-gradient-to-r from-wachy-accent-start via-wachy-accent-middle to-wachy-accent-end/10 flex items-center space-x-2.5 text-xs font-semibold cursor-pointer"
                 >
-                  <Bell className="w-4 h-4 text-[#6C5CE7]" />
+                  <Bell className="w-4 h-4 text-wachy-accent-active" />
                   <span>Notifications</span>
                 </button>
 
@@ -1278,9 +1278,9 @@ export const HomeScreenPreview: React.FC<HomeScreenPreviewProps> = ({
                     setIsDrawerOpen(false);
                     onNavigateToSettings();
                   }}
-                  className="w-full p-2.5 rounded-xl text-left hover:bg-[#6C5CE7]/10 flex items-center space-x-2.5 text-xs font-semibold cursor-pointer"
+                  className="w-full p-2.5 rounded-xl text-left hover:bg-gradient-to-r from-wachy-accent-start via-wachy-accent-middle to-wachy-accent-end/10 flex items-center space-x-2.5 text-xs font-semibold cursor-pointer"
                 >
-                  <Settings className="w-4 h-4 text-[#6C5CE7]" />
+                  <Settings className="w-4 h-4 text-wachy-accent-active" />
                   <span>Application Settings</span>
                 </button>
 
@@ -1290,7 +1290,7 @@ export const HomeScreenPreview: React.FC<HomeScreenPreviewProps> = ({
                     setIsDrawerOpen(false);
                     setIsPremiumModalOpen(true);
                   }}
-                  className="w-full p-2.5 rounded-xl text-left hover:bg-[#6C5CE7]/10 flex items-center space-x-2.5 text-xs font-semibold text-[#6C5CE7] cursor-pointer"
+                  className="w-full p-2.5 rounded-xl text-left hover:bg-gradient-to-r from-wachy-accent-start via-wachy-accent-middle to-wachy-accent-end/10 flex items-center space-x-2.5 text-xs font-semibold text-wachy-accent-active cursor-pointer"
                 >
                   <Crown className="w-4 h-4" />
                   <span>Wachy Premium</span>
@@ -1315,7 +1315,7 @@ export const HomeScreenPreview: React.FC<HomeScreenPreviewProps> = ({
                 : 'bg-[#151528] border-[#2A2A44] text-white'
             }`}
           >
-            <div className="w-12 h-12 rounded-2xl bg-[#6C5CE7]/20 mx-auto mb-3 flex items-center justify-center text-[#6C5CE7]">
+            <div className="w-12 h-12 rounded-2xl bg-gradient-to-r from-wachy-accent-start via-wachy-accent-middle to-wachy-accent-end/20 mx-auto mb-3 flex items-center justify-center text-wachy-accent-active">
               <Crown className="w-6 h-6" />
             </div>
             <h4 className="text-base font-bold mb-1">Wachy Premium</h4>
@@ -1324,11 +1324,11 @@ export const HomeScreenPreview: React.FC<HomeScreenPreviewProps> = ({
             </p>
             <div className="space-y-2 mb-5 text-left text-xs">
               <div className="flex items-center space-x-2 text-slate-300">
-                <CheckCircle className="w-4 h-4 text-[#6C5CE7]" />
+                <CheckCircle className="w-4 h-4 text-wachy-accent-active" />
                 <span>4K Ultra HD & Spatial Audio</span>
               </div>
               <div className="flex items-center space-x-2 text-slate-300">
-                <CheckCircle className="w-4 h-4 text-[#6C5CE7]" />
+                <CheckCircle className="w-4 h-4 text-wachy-accent-active" />
                 <span>Priority Sub-second Room Sync</span>
               </div>
             </div>
@@ -1338,7 +1338,7 @@ export const HomeScreenPreview: React.FC<HomeScreenPreviewProps> = ({
                 setIsPremiumModalOpen(false);
                 onShowToast('Premium subscriptions will be available in future release!');
               }}
-              className="w-full h-11 rounded-xl bg-[#6C5CE7] text-white text-xs font-bold cursor-pointer"
+              className="w-full h-11 rounded-xl bg-gradient-to-r from-wachy-accent-start via-wachy-accent-middle to-wachy-accent-end text-wachy-on-accent text-xs font-bold cursor-pointer"
             >
               Get Premium (Preview)
             </button>
@@ -1363,7 +1363,7 @@ export const HomeScreenPreview: React.FC<HomeScreenPreviewProps> = ({
                 : 'bg-[#151528] border-[#2A2A44] text-white'
             }`}
           >
-            <div className="w-12 h-12 rounded-2xl bg-[#6C5CE7]/20 mx-auto mb-3 flex items-center justify-center text-[#6C5CE7]">
+            <div className="w-12 h-12 rounded-2xl bg-gradient-to-r from-wachy-accent-start via-wachy-accent-middle to-wachy-accent-end/20 mx-auto mb-3 flex items-center justify-center text-wachy-accent-active">
               {confirmJoinParty.roomType === 'HANGOUT' ? (
                 <Headphones className="w-6 h-6" />
               ) : (
@@ -1395,7 +1395,7 @@ export const HomeScreenPreview: React.FC<HomeScreenPreviewProps> = ({
                 <span className="font-medium text-slate-500 dark:text-slate-400">
                   In Room ({confirmJoinParty.roomCode})
                 </span>
-                <span className="font-bold text-[#6C5CE7]">
+                <span className="font-bold text-wachy-accent-active">
                   {confirmJoinParty.currentViewers} active
                 </span>
               </div>
@@ -1409,7 +1409,7 @@ export const HomeScreenPreview: React.FC<HomeScreenPreviewProps> = ({
                   setConfirmJoinParty(null);
                   onEnterRoom(target.id);
                 }}
-                className="w-full h-11 rounded-xl bg-[#6C5CE7] hover:bg-[#5849DF] text-white text-xs font-bold cursor-pointer"
+                className="w-full h-11 rounded-xl bg-gradient-to-r from-wachy-accent-start via-wachy-accent-middle to-wachy-accent-end hover:brightness-95 text-wachy-on-accent text-xs font-bold cursor-pointer"
               >
                 Join Room
               </button>
@@ -1452,7 +1452,7 @@ export const HomeScreenPreview: React.FC<HomeScreenPreviewProps> = ({
             <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-white/10 mb-4">
               <div>
                 <h4 className="text-sm font-bold flex items-center gap-1.5">
-                  <Users className="w-4 h-4 text-[#6C5CE7]" />
+                  <Users className="w-4 h-4 text-wachy-accent-active" />
                   <span>Room Viewers ({selectedPartyViewers.currentViewers})</span>
                 </h4>
                 <p className="text-[11px] text-slate-400 truncate max-w-[200px]">
@@ -1476,7 +1476,7 @@ export const HomeScreenPreview: React.FC<HomeScreenPreviewProps> = ({
                     setSelectedPartyViewers(null);
                     onNavigateToProfile();
                   }}
-                  className="flex items-center justify-between p-2 rounded-xl hover:bg-[#6C5CE7]/10 transition cursor-pointer"
+                  className="flex items-center justify-between p-2 rounded-xl hover:bg-gradient-to-r from-wachy-accent-start via-wachy-accent-middle to-wachy-accent-end/10 transition cursor-pointer"
                 >
                   <div className="flex items-center space-x-2.5">
                     {p.avatarUrl ? (
@@ -1484,10 +1484,10 @@ export const HomeScreenPreview: React.FC<HomeScreenPreviewProps> = ({
                         src={p.avatarUrl}
                         alt={p.displayName}
                         referrerPolicy="no-referrer"
-                        className="w-9 h-9 rounded-full object-cover border border-[#6C5CE7]"
+                        className="w-9 h-9 rounded-full object-cover border border-wachy-accent-active"
                       />
                     ) : (
-                      <div className="w-9 h-9 rounded-full bg-[#6C5CE7]/40 flex items-center justify-center text-white font-bold text-xs">
+                      <div className="w-9 h-9 rounded-full bg-gradient-to-r from-wachy-accent-start via-wachy-accent-middle to-wachy-accent-end/40 flex items-center justify-center text-white font-bold text-xs">
                         {p.displayName.charAt(0).toUpperCase()}
                       </div>
                     )}
@@ -1497,7 +1497,7 @@ export const HomeScreenPreview: React.FC<HomeScreenPreviewProps> = ({
                     </div>
                   </div>
                   {p.isOwner ? (
-                    <span className="px-2 py-0.5 rounded-md bg-[#6C5CE7]/20 text-[#6C5CE7] text-[10px] font-bold">
+                    <span className="px-2 py-0.5 rounded-md bg-gradient-to-r from-wachy-accent-start via-wachy-accent-middle to-wachy-accent-end/20 text-wachy-accent-active text-[10px] font-bold">
                       Host
                     </span>
                   ) : (
@@ -1551,7 +1551,7 @@ export const HomeScreenPreview: React.FC<HomeScreenPreviewProps> = ({
                 type="button"
                 disabled={!codeLookupInput.trim()}
                 onClick={handleCodeLookupSubmit}
-                className="flex-1 h-10 rounded-xl bg-[#6C5CE7] text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+                className="flex-1 h-10 rounded-xl bg-gradient-to-r from-wachy-accent-start via-wachy-accent-middle to-wachy-accent-end text-wachy-on-accent text-xs font-bold cursor-pointer disabled:opacity-50"
               >
                 Continue
               </button>
@@ -1571,7 +1571,7 @@ export const HomeScreenPreview: React.FC<HomeScreenPreviewProps> = ({
             }`}
           >
             <div className="flex items-center space-x-2">
-              <Lock className="w-4 h-4 text-[#6C5CE7]" />
+              <Lock className="w-4 h-4 text-wachy-accent-active" />
               <h4 className="text-sm font-bold">Private Room {privatePasswordTargetCode}</h4>
             </div>
             <p className="text-xs text-slate-400">
@@ -1621,7 +1621,7 @@ export const HomeScreenPreview: React.FC<HomeScreenPreviewProps> = ({
                 type="button"
                 disabled={!privatePasswordInput}
                 onClick={handlePasswordSubmit}
-                className="flex-1 h-10 rounded-xl bg-[#6C5CE7] text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+                className="flex-1 h-10 rounded-xl bg-gradient-to-r from-wachy-accent-start via-wachy-accent-middle to-wachy-accent-end text-wachy-on-accent text-xs font-bold cursor-pointer disabled:opacity-50"
               >
                 Request Join
               </button>
@@ -1640,7 +1640,7 @@ export const HomeScreenPreview: React.FC<HomeScreenPreviewProps> = ({
                 : 'bg-[#151528] border-[#2A2A44] text-white'
             }`}
           >
-            <div className="w-11 h-11 rounded-full bg-[#6C5CE7]/15 text-[#6C5CE7] mx-auto flex items-center justify-center">
+            <div className="w-11 h-11 rounded-full bg-gradient-to-r from-wachy-accent-start via-wachy-accent-middle to-wachy-accent-end/15 text-wachy-accent-active mx-auto flex items-center justify-center">
               <Hourglass className="w-5 h-5" />
             </div>
             <h4 className="text-sm font-bold">Pending Approval</h4>
@@ -1652,7 +1652,7 @@ export const HomeScreenPreview: React.FC<HomeScreenPreviewProps> = ({
             <button
               type="button"
               onClick={() => setPendingApprovalModalCode(null)}
-              className="w-full h-10 rounded-xl bg-[#6C5CE7] text-white text-xs font-bold cursor-pointer"
+              className="w-full h-10 rounded-xl bg-gradient-to-r from-wachy-accent-start via-wachy-accent-middle to-wachy-accent-end text-wachy-on-accent text-xs font-bold cursor-pointer"
             >
               OK
             </button>

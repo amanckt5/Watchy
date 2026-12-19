@@ -33,7 +33,7 @@ import {
 } from '../types/room';
 
 const AVATAR_GRADIENTS = [
-  'from-[#6C5CE7] to-[#4834D4]',
+  'from-wachy-accent-active to-[#4834D4]',
   'from-[#00CEC9] to-[#0097A7]',
   'from-[#4F7CAC] to-[#2E527D]',
   'from-[#D97757] to-[#B45339]',
@@ -153,7 +153,7 @@ export const WachyParticipantAvatar: React.FC<WachyParticipantAvatarProps> = ({
       {participant.isOwner && (
         <div
           title="Room Host"
-          className={`absolute top-0.5 right-0.5 rounded-full bg-[#6C5CE7] text-white flex items-center justify-center border ${
+          className={`absolute top-0.5 right-0.5 rounded-full bg-gradient-to-r from-wachy-accent-start via-wachy-accent-middle to-wachy-accent-end text-wachy-on-accent flex items-center justify-center border ${
             themeMode === 'light' ? 'border-white' : 'border-[#12101A]'
           }`}
           style={{ width: sizePx >= 60 ? 20 : 16, height: sizePx >= 60 ? 20 : 16 }}
@@ -236,7 +236,7 @@ export const WachyRoomTopHeader: React.FC<WachyRoomTopHeaderProps> = ({
             <button
               type="button"
               onClick={onCopyCode}
-              className="inline-flex items-center space-x-0.5 font-mono font-bold text-[#6C5CE7] hover:underline shrink-0 cursor-pointer"
+              className="inline-flex items-center space-x-0.5 font-mono font-bold text-wachy-accent-active hover:underline shrink-0 cursor-pointer"
               title="Copy Room Code"
             >
               <span>#{room.roomCode}</span>
@@ -269,7 +269,7 @@ export const WachyRoomTopHeader: React.FC<WachyRoomTopHeaderProps> = ({
           aria-label="Participants"
         >
           <Users className="w-4 h-4" />
-          <span className="absolute top-1 right-0.5 min-w-[16px] h-4 px-1 rounded-full bg-[#6C5CE7] text-white text-[9px] font-bold flex items-center justify-center">
+          <span className="absolute top-1 right-0.5 min-w-[16px] h-4 px-1 rounded-full bg-gradient-to-r from-wachy-accent-start via-wachy-accent-middle to-wachy-accent-end text-wachy-on-accent text-[9px] font-bold flex items-center justify-center">
             {room.participants.length}
           </span>
         </button>
@@ -283,7 +283,7 @@ export const WachyRoomTopHeader: React.FC<WachyRoomTopHeaderProps> = ({
           title="Room Settings"
           aria-label="Room Settings"
         >
-          <Settings className="w-4 h-4 text-[#6C5CE7]" />
+          <Settings className="w-4 h-4 text-wachy-accent-active" />
           {canManageRoom && pendingRequestsCount > 0 && (
             <span className="absolute top-1 right-1 w-4 h-4 rounded-full bg-rose-500 text-white text-[9px] font-bold flex items-center justify-center">
               {pendingRequestsCount}
@@ -337,7 +337,7 @@ export const HangoutRoomView: React.FC<HangoutRoomViewProps> = ({
       >
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center space-x-2 min-w-0">
-            <div className="w-7 h-7 rounded-lg bg-[#6C5CE7]/15 text-[#6C5CE7] flex items-center justify-center shrink-0">
+            <div className="w-7 h-7 rounded-lg bg-gradient-to-r from-wachy-accent-start via-wachy-accent-middle to-wachy-accent-end/15 text-wachy-accent-active flex items-center justify-center shrink-0">
               <Headphones className="w-4 h-4" />
             </div>
             <div className="min-w-0">
@@ -645,7 +645,7 @@ export const WatchPartyRoomView: React.FC<WatchPartyRoomViewProps> = ({
                       onClick={onToggleNoDisturbance}
                       className={`px-2.5 py-1 rounded-lg border text-[11px] font-semibold inline-flex items-center space-x-1 cursor-pointer transition ${
                         isNoDisturbance
-                          ? 'bg-[#6C5CE7]/85 border-white/50 text-white'
+                          ? 'bg-gradient-to-r from-wachy-accent-start via-wachy-accent-middle to-wachy-accent-end/85 border-white/50 text-white'
                           : 'bg-black/40 border-white/20 text-white/90 hover:bg-black/60'
                       }`}
                       title="Toggle overlay chats on video"
@@ -695,7 +695,7 @@ export const WatchPartyRoomView: React.FC<WatchPartyRoomViewProps> = ({
                 }
                 className={`w-12 h-12 rounded-full text-white flex items-center justify-center shadow-lg cursor-pointer transition active:scale-95 ${
                   canControlPlayback
-                    ? 'bg-[#6C5CE7]/90 hover:bg-[#5849DF]'
+                    ? 'bg-gradient-to-r from-wachy-accent-start via-wachy-accent-middle to-wachy-accent-end/90 hover:bg-wachy-accent'
                     : 'bg-white/20 hover:bg-white/30'
                 }`}
                 title={
@@ -756,7 +756,7 @@ export const WatchPartyRoomView: React.FC<WatchPartyRoomViewProps> = ({
                   onSeekMockProgress(Number(e.target.value) / 1000);
                 }}
                 aria-label="Mock playback progress"
-                className="w-full h-1.5 accent-[#6C5CE7] cursor-pointer"
+                className="w-full h-1.5 accent-wachy-accent-active cursor-pointer"
               />
               <div className="flex items-center justify-between text-[10px] font-mono text-white/85">
                 <span>
@@ -819,7 +819,7 @@ export const WatchPartyRoomView: React.FC<WatchPartyRoomViewProps> = ({
                   : 'bg-white/5 hover:bg-white/10 text-slate-300'
               }`}
             >
-              <div className="text-xs font-bold text-[#6C5CE7]">{room.participants.length}</div>
+              <div className="text-xs font-bold text-wachy-accent-active">{room.participants.length}</div>
               <div className="text-[9px] text-slate-400">People</div>
             </button>
           </div>
@@ -835,7 +835,7 @@ export const WatchPartyRoomView: React.FC<WatchPartyRoomViewProps> = ({
             }`}
           >
             <div className="flex items-center space-x-2 min-w-0 flex-1">
-              <MessageCircle className="w-4 h-4 text-[#6C5CE7] shrink-0" />
+              <MessageCircle className="w-4 h-4 text-wachy-accent-active shrink-0" />
               <span className="text-xs font-semibold truncate">
                 {isChatPanelOpen
                   ? `Room Chat (${chatMessages.length})`
@@ -912,12 +912,12 @@ export const CommunalRoomChatLine: React.FC<CommunalRoomChatLineProps> = ({
         <div
           className={`max-w-[82%] px-3 py-2 rounded-2xl rounded-br-xs border space-y-0.5 ${
             themeMode === 'light'
-              ? 'bg-[#6C5CE7]/12 border-[#6C5CE7]/25 text-slate-900'
-              : 'bg-[#6C5CE7]/22 border-[#6C5CE7]/35 text-white'
+              ? 'bg-gradient-to-r from-wachy-accent-start via-wachy-accent-middle to-wachy-accent-end/12 border-wachy-accent-active/25 text-slate-900'
+              : 'bg-gradient-to-r from-wachy-accent-start via-wachy-accent-middle to-wachy-accent-end/22 border-wachy-accent-active/35 text-white'
           }`}
         >
           <div className="flex items-baseline space-x-1.5">
-            <span className="text-[11px] font-bold text-[#6C5CE7] dark:text-[#A29BFE]">You</span>
+            <span className="text-[11px] font-bold text-wachy-accent-active dark:text-wachy-accent-light">You</span>
             {isHost && <span className="text-[9px] font-semibold text-[#00CEC9]">Host</span>}
             <span className="text-[9px] text-slate-400">{message.timestampLabel}</span>
           </div>
@@ -1017,8 +1017,8 @@ export const WachyRoomBottomBar: React.FC<WachyRoomBottomBarProps> = ({
               !canSendChat ? 'opacity-60 cursor-not-allowed' : ''
             } ${
               themeMode === 'light'
-                ? 'bg-slate-50 border-slate-200 focus:border-[#6C5CE7]'
-                : 'bg-[#1A1A28] border-[#2A2A40] focus:border-[#6C5CE7]'
+                ? 'bg-slate-50 border-slate-200 focus:border-wachy-accent-active'
+                : 'bg-[#1A1A28] border-[#2A2A40] focus:border-wachy-accent-active'
             }`}
           />
           <button
@@ -1027,7 +1027,7 @@ export const WachyRoomBottomBar: React.FC<WachyRoomBottomBarProps> = ({
             onClick={onSendChat}
             className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 transition ${
               canSendChat && chatDraft.trim()
-                ? 'bg-[#6C5CE7] text-white cursor-pointer'
+                ? 'bg-gradient-to-r from-wachy-accent-start via-wachy-accent-middle to-wachy-accent-end text-wachy-on-accent cursor-pointer'
                 : 'bg-slate-500/20 text-slate-400 cursor-not-allowed'
             }`}
             aria-label="Send message"
@@ -1088,7 +1088,7 @@ export const WachyRoomBottomBar: React.FC<WachyRoomBottomBarProps> = ({
           type="button"
           onClick={onToggleChat}
           className={`min-w-[48px] min-h-[44px] px-1.5 rounded-xl flex flex-col items-center justify-center cursor-pointer transition ${
-            isChatVisible ? 'text-[#6C5CE7] dark:text-[#A29BFE]' : 'text-slate-400'
+            isChatVisible ? 'text-wachy-accent-active dark:text-wachy-accent-light' : 'text-slate-400'
           }`}
         >
           <MessageSquare className="w-4 h-4" />
@@ -1208,7 +1208,7 @@ export const RoomParticipantsModal: React.FC<RoomParticipantsModalProps> = ({
                   <button
                     type="button"
                     onClick={() => onWaveParticipant(member)}
-                    className="px-3 py-1.5 rounded-xl border border-[#6C5CE7]/40 text-[#6C5CE7] dark:text-[#A29BFE] text-[11px] font-bold shrink-0 cursor-pointer hover:bg-[#6C5CE7]/10"
+                    className="px-3 py-1.5 rounded-xl border border-wachy-accent-active/40 text-wachy-accent-active dark:text-wachy-accent-light text-[11px] font-bold shrink-0 cursor-pointer hover:bg-gradient-to-r from-wachy-accent-start via-wachy-accent-middle to-wachy-accent-end/10"
                   >
                     Wave
                   </button>

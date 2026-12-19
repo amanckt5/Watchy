@@ -91,8 +91,6 @@ import com.wachy.ui.theme.Dimens
 import com.wachy.ui.theme.PillShape
 import com.wachy.ui.theme.WachyError
 import com.wachy.ui.theme.WachyOnline
-import com.wachy.ui.theme.WachyPrimary
-import com.wachy.ui.theme.WachyPrimaryLight
 import com.wachy.ui.theme.WachySecondary
 import com.wachy.viewmodel.ALLOWED_GLOBAL_CHAT_EMOJIS
 import com.wachy.viewmodel.GlobalChatMessage
@@ -394,10 +392,10 @@ fun GlobalChatMessageRow(
                     bottomStart = if (message.isSelf) 16.dp else 4.dp,
                     bottomEnd = if (message.isSelf) 4.dp else 16.dp
                 ),
-                color = if (message.isSelf) WachyPrimary else MaterialTheme.colorScheme.surfaceVariant,
+                color = if (message.isSelf) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
                 border = androidx.compose.foundation.BorderStroke(
                     width = 1.dp,
-                    color = if (message.isSelf) WachyPrimaryLight.copy(alpha = 0.3f) else MaterialTheme.colorScheme.outline
+                    color = if (message.isSelf) MaterialTheme.colorScheme.primary.copy(alpha = 0.3f) else MaterialTheme.colorScheme.outline
                 ),
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -435,7 +433,7 @@ fun GlobalChatMessageRow(
                                     imageVector = if (message.userReaction != null) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
                                     contentDescription = "React",
                                     tint = if (message.userReaction != null) {
-                                        if (message.isSelf) Color.White else WachyPrimary
+                                        if (message.isSelf) Color.White else MaterialTheme.colorScheme.primary
                                     } else {
                                         if (message.isSelf) Color.White.copy(alpha = 0.7f) else MaterialTheme.colorScheme.onSurfaceVariant
                                     },
@@ -547,7 +545,7 @@ fun GlobalChatMessageRow(
                                 modifier = Modifier
                                     .clip(CircleShape)
                                     .background(
-                                        if (isSelected) WachyPrimary.copy(alpha = 0.3f) else Color.Transparent
+                                        if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.3f) else Color.Transparent
                                     )
                                     .clickable {
                                         onAddReaction(emoji)
@@ -572,10 +570,10 @@ fun GlobalChatMessageRow(
                         val isUserReacted = message.userReaction == emoji
                         Surface(
                             shape = PillShape,
-                            color = if (isUserReacted) WachyPrimary.copy(alpha = 0.25f) else MaterialTheme.colorScheme.surfaceVariant,
+                            color = if (isUserReacted) MaterialTheme.colorScheme.primary.copy(alpha = 0.25f) else MaterialTheme.colorScheme.surfaceVariant,
                             border = androidx.compose.foundation.BorderStroke(
                                 width = 1.dp,
-                                color = if (isUserReacted) WachyPrimary else MaterialTheme.colorScheme.outline
+                                color = if (isUserReacted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
                             ),
                             modifier = Modifier.clickable { onAddReaction(emoji) }
                         ) {
@@ -588,7 +586,7 @@ fun GlobalChatMessageRow(
                                 Text(
                                     text = "$count",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = if (isUserReacted) WachyPrimary else MaterialTheme.colorScheme.onSurface,
+                                    color = if (isUserReacted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold
                                 )
@@ -646,9 +644,9 @@ fun GlobalChatInputBar(
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
                     unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-                    focusedBorderColor = WachyPrimary,
+                    focusedBorderColor = MaterialTheme.colorScheme.primary,
                     unfocusedBorderColor = MaterialTheme.colorScheme.outline,
-                    cursorColor = WachyPrimary,
+                    cursorColor = MaterialTheme.colorScheme.primary,
                     focusedTextColor = MaterialTheme.colorScheme.onSurface,
                     unfocusedTextColor = MaterialTheme.colorScheme.onSurface
                 ),
@@ -665,7 +663,7 @@ fun GlobalChatInputBar(
                     .clip(CircleShape)
                     .background(
                         brush = if (inputText.isNotBlank()) {
-                            Brush.linearGradient(listOf(WachyPrimary, WachySecondary))
+                            Brush.linearGradient(listOf(MaterialTheme.colorScheme.primary, WachySecondary))
                         } else {
                             Brush.linearGradient(listOf(MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.colorScheme.surfaceVariant))
                         }
@@ -748,7 +746,7 @@ fun GlobalChatSettingsBottomSheet(
                     onCheckedChange = { onToggleNotifications() },
                     colors = SwitchDefaults.colors(
                         checkedThumbColor = Color.White,
-                        checkedTrackColor = WachyPrimary,
+                        checkedTrackColor = MaterialTheme.colorScheme.primary,
                         uncheckedThumbColor = MaterialTheme.colorScheme.onSurfaceVariant,
                         uncheckedTrackColor = MaterialTheme.colorScheme.outline
                     )

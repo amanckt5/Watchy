@@ -32,7 +32,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.wachy.data.model.*
 import com.wachy.ui.theme.WachyError
-import com.wachy.ui.theme.WachyPrimary
 import com.wachy.ui.theme.WachySuccess
 import com.wachy.viewmodel.HomeViewModel
 
@@ -145,7 +144,7 @@ fun CreatePartyScreen(
                             .height(52.dp),
                         shape = RoundedCornerShape(14.dp),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = WachyPrimary,
+                            containerColor = MaterialTheme.colorScheme.primary,
                             contentColor = Color.White
                         )
                     ) {
@@ -231,8 +230,8 @@ fun CreatePartyScreen(
             if (selectedRoomType == RoomType.HANGOUT) {
                 Surface(
                     shape = RoundedCornerShape(14.dp),
-                    color = WachyPrimary.copy(alpha = 0.08f),
-                    border = BorderStroke(1.dp, WachyPrimary.copy(alpha = 0.22f)),
+                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.08f),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
@@ -243,7 +242,7 @@ fun CreatePartyScreen(
                         Icon(
                             imageVector = Icons.Default.HeadsetMic,
                             contentDescription = null,
-                            tint = WachyPrimary,
+                            tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(22.dp)
                         )
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -287,7 +286,7 @@ fun CreatePartyScreen(
                                 Icon(
                                     imageVector = Icons.Default.Link,
                                     contentDescription = null,
-                                    tint = WachyPrimary
+                                    tint = MaterialTheme.colorScheme.primary
                                 )
                             },
                             trailingIcon = {
@@ -419,14 +418,14 @@ fun CreatePartyScreen(
                     Surface(
                         shape = RoundedCornerShape(14.dp),
                         color = if (isSelected) {
-                            WachyPrimary.copy(alpha = 0.10f)
+                            MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)
                         } else {
                             MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
                         },
                         border = BorderStroke(
                             width = if (isSelected) 1.5.dp else 1.dp,
                             color = if (isSelected) {
-                                WachyPrimary
+                                MaterialTheme.colorScheme.primary
                             } else {
                                 MaterialTheme.colorScheme.outline.copy(alpha = 0.18f)
                             }
@@ -453,7 +452,7 @@ fun CreatePartyScreen(
                                     Icons.Outlined.Lock
                                 },
                                 contentDescription = privacyOption.displayName,
-                                tint = if (isSelected) WachyPrimary else MaterialTheme.colorScheme.onSurfaceVariant
+                                tint = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
@@ -499,7 +498,7 @@ fun CreatePartyScreen(
                                 Icon(
                                     imageVector = Icons.Default.Pin,
                                     contentDescription = null,
-                                    tint = WachyPrimary
+                                    tint = MaterialTheme.colorScheme.primary
                                 )
                             },
                             trailingIcon = {
@@ -587,7 +586,7 @@ private fun VideoSourcePreviewCard(
                     .clip(RoundedCornerShape(10.dp))
                     .background(
                         Brush.linearGradient(
-                            colors = listOf(Color(0xFF1F1B3A), WachyPrimary.copy(alpha = 0.7f))
+                            colors = listOf(Color(0xFF1F1B3A), MaterialTheme.colorScheme.primary.copy(alpha = 0.7f))
                         )
                     ),
                 contentAlignment = Alignment.Center
@@ -605,7 +604,7 @@ private fun VideoSourcePreviewCard(
                     text = metadata.platform.displayName,
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold,
-                    color = WachyPrimary
+                    color = MaterialTheme.colorScheme.primary
                 )
                 Text(
                     text = metadata.title,
@@ -724,14 +723,14 @@ private fun RoomModeOptionCard(
     Surface(
         shape = RoundedCornerShape(14.dp),
         color = if (isSelected) {
-            WachyPrimary.copy(alpha = 0.12f)
+            MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
         } else {
             MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
         },
         border = BorderStroke(
             width = if (isSelected) 1.5.dp else 1.dp,
             color = if (isSelected) {
-                WachyPrimary
+                MaterialTheme.colorScheme.primary
             } else {
                 MaterialTheme.colorScheme.outline.copy(alpha = 0.18f)
             }
@@ -754,14 +753,14 @@ private fun RoomModeOptionCard(
                 Icon(
                     imageVector = icon,
                     contentDescription = title,
-                    tint = if (isSelected) WachyPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    tint = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(20.dp)
                 )
                 if (isSelected) {
                     Icon(
                         imageVector = Icons.Default.CheckCircle,
                         contentDescription = null,
-                        tint = WachyPrimary,
+                        tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(16.dp)
                     )
                 }

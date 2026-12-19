@@ -19,7 +19,6 @@ import com.wachy.ui.theme.Dimens
 import com.wachy.ui.theme.PillShape
 import com.wachy.ui.theme.WachyLiveBadge
 import com.wachy.ui.theme.WachyOnline
-import com.wachy.ui.theme.WachyPrimary
 
 enum class BadgeStyle {
     LIVE,
@@ -38,7 +37,11 @@ fun WachyBadge(
     val (backgroundColor, textColor, dotColor) = when (style) {
         BadgeStyle.LIVE -> Triple(WachyLiveBadge.copy(alpha = 0.2f), WachyLiveBadge, WachyLiveBadge)
         BadgeStyle.ONLINE -> Triple(WachyOnline.copy(alpha = 0.2f), WachyOnline, WachyOnline)
-        BadgeStyle.HOST -> Triple(WachyPrimary.copy(alpha = 0.2f), WachyPrimary, WachyPrimary)
+        BadgeStyle.HOST -> Triple(
+            MaterialTheme.colorScheme.primary.copy(alpha = 0.2f),
+            MaterialTheme.colorScheme.primary,
+            MaterialTheme.colorScheme.primary
+        )
         BadgeStyle.DEFAULT -> Triple(Color(0xFF26263D), Color.White, Color.White)
     }
 

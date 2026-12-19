@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import com.wachy.R
 import com.wachy.data.manager.RoomCodeManager
 import com.wachy.data.model.*
+import com.wachy.ui.theme.WachyAccentPreset
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -63,6 +64,8 @@ data class HomeUiState(
     val pipEnabled: Boolean = true,
     val selectedLanguage: AppLanguage = AppLanguage.ENGLISH,
     val isLanguagePickerOpen: Boolean = false,
+    val accentPreset: WachyAccentPreset = WachyAccentPreset.DEFAULT,
+    val isAccentPickerOpen: Boolean = false,
     val grantedPermissions: Set<WachyPermissionType> = setOf(WachyPermissionType.NOTIFICATIONS),
     val showOnlineStatus: Boolean = true,
 
@@ -164,6 +167,7 @@ class HomeViewModel(
 
     companion object {
         private const val KEY_SHOW_ONLINE_STATUS = "show_online_status"
+        private const val KEY_APP_ACCENT_COLOR = WachyAccentPreset.PREFS_KEY
         private const val MAX_ROOM_CHAT_MESSAGES = 100
         private const val MAX_ROOM_PARTICIPANTS = 50
         private const val MAX_OWNER_NOTIFICATIONS = 50
@@ -205,6 +209,9 @@ class HomeViewModel(
             activeFriends = createInitialActiveFriends(),
             recentPeople = createInitialRecentPeople(),
             roomChatMessagesByRoomId = createInitialRoomChats(initialRooms),
+            accentPreset = WachyAccentPreset.fromId(
+                prefs?.getString(KEY_APP_ACCENT_COLOR, WachyAccentPreset.DEFAULT.id)
+            ),
             showOnlineStatus = prefs?.getBoolean(KEY_SHOW_ONLINE_STATUS, true) ?: true
         )
     }
@@ -325,6 +332,24 @@ class HomeViewModel(
                 selectedLanguage = language,
                 isLanguagePickerOpen = false,
                 toastMessage = "Language set to ${language.nativeName}"
+            )
+        }
+    }
+
+    fun setAccentPickerOpen(isOpen: Boolean) {
+        _uiState.update { it.copy(isAccentPickerOpen = isOpen) }
+    }
+
+    fun selectAccent(preset: WachyAccentPreset) {
+        prefs?.edit()?.putString(KEY_APP_ACCENT_COLOR, preset.id)?.apply()
+        _uiState.update {
+            it.copy(
+                accentPreset = preset,
+                toastMessage = if (preset == WachyAccentPreset.DEFAULT) {
+                    "App accent reset to Default"
+                } else {
+                    "App accent set to ${preset.displayName}"
+                }
             )
         }
     }

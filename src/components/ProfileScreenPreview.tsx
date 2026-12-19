@@ -92,10 +92,10 @@ export const ProfileScreenPreview: React.FC<ProfileScreenPreviewProps> = ({
                     src={inspectedUser.avatarUrl}
                     alt={inspectedUser.displayName}
                     referrerPolicy="no-referrer"
-                    className="w-full h-full rounded-full object-cover ring-4 ring-[#6C5CE7]/30"
+                    className="w-full h-full rounded-full object-cover ring-4 ring-wachy-accent-active/30"
                   />
                 ) : (
-                  <div className="w-full h-full rounded-full bg-gradient-to-tr from-[#6C5CE7] to-[#00CEC9] ring-4 ring-[#6C5CE7]/30 flex items-center justify-center text-2xl font-black text-white">
+                  <div className="w-full h-full rounded-full bg-gradient-to-tr from-wachy-accent-active to-[#00CEC9] ring-4 ring-wachy-accent-active/30 flex items-center justify-center text-2xl font-black text-white">
                     {inspectedUser.displayName.charAt(0).toUpperCase()}
                   </div>
                 )}
@@ -128,7 +128,7 @@ export const ProfileScreenPreview: React.FC<ProfileScreenPreviewProps> = ({
                 themeMode === 'light' ? 'bg-white border-slate-200 shadow-xs' : 'bg-[#151526] border-[#25253C]'
               }`}
             >
-              <div className="text-xs font-bold text-[#6C5CE7] uppercase tracking-wider">
+              <div className="text-xs font-bold text-wachy-accent-active uppercase tracking-wider">
                 Random Room Interaction
               </div>
               <div className="flex items-center justify-between text-xs py-1 gap-2">
@@ -146,7 +146,7 @@ export const ProfileScreenPreview: React.FC<ProfileScreenPreviewProps> = ({
               {inspectedUser.lastRoomCode && (
                 <div className="flex items-center justify-between text-xs py-1">
                   <span className="text-slate-400">Room Code</span>
-                  <span className="font-mono font-semibold text-[#6C5CE7]">
+                  <span className="font-mono font-semibold text-wachy-accent-active">
                     {inspectedUser.lastRoomCode}
                   </span>
                 </div>
@@ -163,12 +163,12 @@ export const ProfileScreenPreview: React.FC<ProfileScreenPreviewProps> = ({
             >
               {/* Avatar with photo permission trigger */}
               <div className="relative w-20 h-20 mx-auto mb-3">
-                <div className="w-full h-full rounded-full bg-gradient-to-tr from-[#6C5CE7] to-[#A29BFE] ring-4 ring-[#6C5CE7]/30 flex items-center justify-center text-2xl font-black text-white">
+                <div className="w-full h-full rounded-full bg-gradient-to-tr from-wachy-accent-active to-wachy-accent-light ring-4 ring-wachy-accent-active/30 flex items-center justify-center text-2xl font-black text-white">
                   A
                 </div>
                 <button
                   onClick={() => onRequestPermission('gallery')}
-                  className="w-7 h-7 rounded-full bg-[#6C5CE7] text-white flex items-center justify-center ring-2 ring-[#151526] absolute bottom-0 right-0 hover:scale-105 transition"
+                  className="w-7 h-7 rounded-full bg-gradient-to-r from-wachy-accent-start via-wachy-accent-middle to-wachy-accent-end text-wachy-on-accent flex items-center justify-center ring-2 ring-[#151526] absolute bottom-0 right-0 hover:scale-105 transition"
                   title="Change Avatar"
                 >
                   <Camera className="w-3.5 h-3.5" />
@@ -178,7 +178,7 @@ export const ProfileScreenPreview: React.FC<ProfileScreenPreviewProps> = ({
               <h3 className="text-base font-bold">Alex Rivers</h3>
               <p className="text-xs text-[#00CEC9] font-medium">@alex_watcher</p>
 
-              <div className="inline-flex items-center space-x-1.5 px-3 py-1 rounded-full bg-[#6C5CE7]/15 text-[#6C5CE7] dark:text-[#A29BFE] text-[11px] font-bold mt-2.5">
+              <div className="inline-flex items-center space-x-1.5 px-3 py-1 rounded-full bg-gradient-to-r from-wachy-accent-start via-wachy-accent-middle to-wachy-accent-end/15 text-wachy-accent-active dark:text-wachy-accent-light text-[11px] font-bold mt-2.5">
                 <Sparkles className="w-3.5 h-3.5" />
                 <span>Watch Party Host</span>
               </div>
@@ -210,7 +210,7 @@ export const ProfileScreenPreview: React.FC<ProfileScreenPreviewProps> = ({
             <div className="grid grid-cols-2 gap-2.5">
               <button
                 onClick={() => onShowToast('Edit profile details dialog...')}
-                className="h-11 rounded-2xl bg-[#6C5CE7] hover:bg-[#5849DF] text-white text-xs font-bold shadow-md shadow-[#6C5CE7]/20 transition active:scale-95 flex items-center justify-center space-x-2"
+                className="h-11 rounded-2xl bg-gradient-to-r from-wachy-accent-start via-wachy-accent-middle to-wachy-accent-end hover:brightness-95 text-wachy-on-accent text-xs font-bold shadow-md shadow-wachy-accent-active/20 transition active:scale-95 flex items-center justify-center space-x-2"
               >
                 <Edit className="w-3.5 h-3.5" />
                 <span>Edit Profile</span>
@@ -235,7 +235,7 @@ export const ProfileScreenPreview: React.FC<ProfileScreenPreviewProps> = ({
                 themeMode === 'light' ? 'bg-white border-slate-200 shadow-xs' : 'bg-[#151526] border-[#25253C]'
               }`}
             >
-              <div className="text-xs font-bold text-[#6C5CE7] uppercase tracking-wider">
+              <div className="text-xs font-bold text-wachy-accent-active uppercase tracking-wider">
                 Preferences Summary
               </div>
 

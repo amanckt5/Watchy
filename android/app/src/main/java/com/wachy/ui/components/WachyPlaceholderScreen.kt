@@ -28,7 +28,6 @@ import androidx.compose.ui.unit.dp
 import com.wachy.ui.theme.Dimens
 import com.wachy.ui.theme.WachyBackground
 import com.wachy.ui.theme.WachyOnSurfaceVariant
-import com.wachy.ui.theme.WachyPrimary
 import com.wachy.ui.theme.WachySecondary
 import com.wachy.ui.theme.WachySurface
 
@@ -68,7 +67,7 @@ fun WachyPlaceholderScreen(
                     .size(96.dp)
                     .background(
                         brush = Brush.radialGradient(
-                            colors = listOf(WachyPrimary.copy(alpha = 0.35f), WachySurface)
+                            colors = listOf(MaterialTheme.colorScheme.primary.copy(alpha = 0.35f), WachySurface)
                         ),
                         shape = CircleShape
                     ),

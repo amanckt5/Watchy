@@ -37,12 +37,12 @@ interface RecentPeopleScreenProps {
 }
 
 const AVATAR_TONES = [
-  'from-[#6C5CE7] to-[#8E7DF8]',
+  'from-wachy-accent-active to-[#8E7DF8]',
   'from-[#00B894] to-[#00CEC9]',
   'from-[#0984E3] to-[#74B9FF]',
   'from-[#E17055] to-[#FAB1A0]',
   'from-[#D63031] to-[#FF7675]',
-  'from-[#6C5CE7] to-[#00CEC9]'
+  'from-wachy-accent-active to-[#00CEC9]'
 ];
 
 function avatarToneFor(userId: string): string {
@@ -160,7 +160,7 @@ export const RecentPeopleScreen: React.FC<RecentPeopleScreenProps> = ({
             <button
               type="button"
               onClick={onClearHistory}
-              className="px-2.5 py-1 rounded-lg text-[11px] font-semibold text-[#6C5CE7] dark:text-[#A29BFE] hover:bg-[#6C5CE7]/10 transition whitespace-nowrap cursor-pointer"
+              className="px-2.5 py-1 rounded-lg text-[11px] font-semibold text-wachy-accent-active dark:text-wachy-accent-light hover:bg-gradient-to-r from-wachy-accent-start via-wachy-accent-middle to-wachy-accent-end/10 transition whitespace-nowrap cursor-pointer"
             >
               Clear
             </button>
@@ -185,7 +185,7 @@ export const RecentPeopleScreen: React.FC<RecentPeopleScreenProps> = ({
       <div className="flex-1 overflow-y-auto custom-scrollbar px-3.5 pt-3 pb-28">
         {recentPeople.length === 0 ? (
           <div className="h-full min-h-[380px] flex flex-col items-center justify-center px-6 text-center">
-            <div className="w-16 h-16 rounded-full bg-[#6C5CE7]/12 text-[#6C5CE7] dark:text-[#A29BFE] flex items-center justify-center mb-3.5">
+            <div className="w-16 h-16 rounded-full bg-gradient-to-r from-wachy-accent-start via-wachy-accent-middle to-wachy-accent-end/12 text-wachy-accent-active dark:text-wachy-accent-light flex items-center justify-center mb-3.5">
               <WachyRecentPeopleNavIcon selected={false} className="w-7 h-7" />
             </div>
             <h4 className="text-sm font-bold mb-1">No recent interactions yet</h4>
@@ -239,7 +239,7 @@ export const RecentPeopleScreen: React.FC<RecentPeopleScreenProps> = ({
                       <button
                         type="button"
                         onClick={() => onOpenProfile(person)}
-                        className="text-xs font-bold truncate hover:text-[#6C5CE7] dark:hover:text-[#A29BFE] transition-colors cursor-pointer text-left block max-w-full"
+                        className="text-xs font-bold truncate hover:text-wachy-accent-active dark:hover:text-wachy-accent-light transition-colors cursor-pointer text-left block max-w-full"
                       >
                         {person.displayName}
                       </button>
@@ -322,7 +322,7 @@ export const RecentPeopleScreen: React.FC<RecentPeopleScreenProps> = ({
                         </>
                       ) : isOutgoingRequested ? (
                         <span
-                          className="inline-flex items-center space-x-1 px-2.5 py-1.5 rounded-xl bg-[#6C5CE7]/15 text-[#6C5CE7] dark:text-[#A29BFE] text-[11px] font-bold"
+                          className="inline-flex items-center space-x-1 px-2.5 py-1.5 rounded-xl bg-gradient-to-r from-wachy-accent-start via-wachy-accent-middle to-wachy-accent-end/15 text-wachy-accent-active dark:text-wachy-accent-light text-[11px] font-bold"
                           aria-label="Friend request sent"
                         >
                           <Clock className="w-3.5 h-3.5 shrink-0" />
@@ -334,7 +334,7 @@ export const RecentPeopleScreen: React.FC<RecentPeopleScreenProps> = ({
                           onClick={() => onSendFriendRequest(person.userId, person.displayName)}
                           title="Send friend request"
                           aria-label={`Add ${person.displayName} as friend`}
-                          className="min-h-[36px] px-2.5 py-1.5 rounded-xl bg-[#6C5CE7]/12 hover:bg-[#6C5CE7]/20 border border-[#6C5CE7]/30 text-[#6C5CE7] dark:text-[#A29BFE] text-[11px] font-bold inline-flex items-center space-x-1 whitespace-nowrap cursor-pointer transition active:scale-95"
+                          className="min-h-[36px] px-2.5 py-1.5 rounded-xl bg-gradient-to-r from-wachy-accent-start via-wachy-accent-middle to-wachy-accent-end/12 hover:bg-gradient-to-r from-wachy-accent-start via-wachy-accent-middle to-wachy-accent-end/20 border border-wachy-accent-active/30 text-wachy-accent-active dark:text-wachy-accent-light text-[11px] font-bold inline-flex items-center space-x-1 whitespace-nowrap cursor-pointer transition active:scale-95"
                         >
                           <UserPlus className="w-3.5 h-3.5 shrink-0" />
                           <span>Add Friend</span>
@@ -399,7 +399,7 @@ export const RecentPeopleScreen: React.FC<RecentPeopleScreenProps> = ({
             }`}
           >
             <div className="flex items-center space-x-2">
-              <div className="w-8 h-8 rounded-full bg-[#6C5CE7]/15 text-[#6C5CE7] flex items-center justify-center shrink-0">
+              <div className="w-8 h-8 rounded-full bg-gradient-to-r from-wachy-accent-start via-wachy-accent-middle to-wachy-accent-end/15 text-wachy-accent-active flex items-center justify-center shrink-0">
                 <HistoryMinusIcon className="w-4 h-4" />
               </div>
               <h4 className="text-sm font-bold">Remove from Recent People?</h4>
@@ -421,7 +421,7 @@ export const RecentPeopleScreen: React.FC<RecentPeopleScreenProps> = ({
                   onRemoveRecentPerson(pendingRemoveTarget.userId);
                   setPendingRemoveTarget(null);
                 }}
-                className="flex-1 h-10 rounded-xl bg-[#6C5CE7] hover:bg-[#5849DF] text-white text-xs font-bold cursor-pointer"
+                className="flex-1 h-10 rounded-xl bg-gradient-to-r from-wachy-accent-start via-wachy-accent-middle to-wachy-accent-end hover:brightness-95 text-wachy-on-accent text-xs font-bold cursor-pointer"
               >
                 Remove
               </button>

@@ -46,7 +46,6 @@ import com.wachy.navigation.Screen
 import com.wachy.ui.components.WachyBottomNavigationBar
 import com.wachy.ui.components.WachyRecentPeopleNavIcon
 import com.wachy.ui.theme.WachyError
-import com.wachy.ui.theme.WachyPrimary
 import com.wachy.ui.theme.WachySuccess
 import com.wachy.viewmodel.DmViewModel
 import com.wachy.viewmodel.HomeViewModel
@@ -126,7 +125,7 @@ fun RecentPeopleScreen(
                             TextButton(onClick = { viewModel.clearRecentPeople() }) {
                                 Text(
                                     text = "Clear",
-                                    color = WachyPrimary,
+                                    color = MaterialTheme.colorScheme.primary,
                                     fontWeight = FontWeight.SemiBold,
                                     maxLines = 1
                                 )
@@ -158,12 +157,12 @@ fun RecentPeopleScreen(
                             modifier = Modifier
                                 .size(64.dp)
                                 .clip(CircleShape)
-                                .background(WachyPrimary.copy(alpha = 0.12f)),
+                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)),
                             contentAlignment = Alignment.Center
                         ) {
                             WachyRecentPeopleNavIcon(
                                 selected = false,
-                                tint = WachyPrimary,
+                                tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(28.dp)
                             )
                         }
@@ -272,7 +271,7 @@ fun RecentPeopleScreen(
                         viewModel.removeRecentPerson(target.userId)
                         pendingRemoveTarget = null
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = WachyPrimary)
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
                 ) {
                     Text("Remove", fontWeight = FontWeight.Bold)
                 }
@@ -385,7 +384,7 @@ private fun RecentPersonRow(
                     Text(
                         text = "@${person.username}",
                         style = MaterialTheme.typography.labelSmall,
-                        color = WachyPrimary,
+                        color = MaterialTheme.colorScheme.primary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -526,7 +525,7 @@ private fun RecentPersonRow(
                         RecentRelationshipState.OutgoingRequested -> {
                             Surface(
                                 shape = RoundedCornerShape(10.dp),
-                                color = WachyPrimary.copy(alpha = 0.12f)
+                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
                             ) {
                                 Row(
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
@@ -536,14 +535,14 @@ private fun RecentPersonRow(
                                     Icon(
                                         imageVector = Icons.Outlined.Schedule,
                                         contentDescription = "Friend request sent",
-                                        tint = WachyPrimary,
+                                        tint = MaterialTheme.colorScheme.primary,
                                         modifier = Modifier.size(15.dp)
                                     )
                                     Text(
                                         text = "Requested",
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.Bold,
-                                        color = WachyPrimary
+                                        color = MaterialTheme.colorScheme.primary
                                     )
                                 }
                             }
@@ -553,8 +552,8 @@ private fun RecentPersonRow(
                             Surface(
                                 onClick = onAddFriend,
                                 shape = RoundedCornerShape(10.dp),
-                                color = WachyPrimary.copy(alpha = 0.14f),
-                                border = BorderStroke(1.dp, WachyPrimary.copy(alpha = 0.35f)),
+                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
                                 modifier = Modifier.defaultMinSize(minHeight = 36.dp)
                             ) {
                                 Row(
@@ -565,14 +564,14 @@ private fun RecentPersonRow(
                                     Icon(
                                         imageVector = Icons.Default.PersonAddAlt1,
                                         contentDescription = "Add Friend",
-                                        tint = WachyPrimary,
+                                        tint = MaterialTheme.colorScheme.primary,
                                         modifier = Modifier.size(16.dp)
                                     )
                                     Text(
                                         text = "Add Friend",
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.Bold,
-                                        color = WachyPrimary
+                                        color = MaterialTheme.colorScheme.primary
                                     )
                                 }
                             }

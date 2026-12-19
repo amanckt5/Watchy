@@ -89,7 +89,7 @@ export const DmAvatar: React.FC<DmAvatarProps> = ({
           className="w-full h-full rounded-full object-cover"
         />
       ) : (
-        <div className="w-full h-full rounded-full bg-gradient-to-tr from-[#6C5CE7] to-[#A29BFE] flex items-center justify-center font-bold text-white">
+        <div className="w-full h-full rounded-full bg-gradient-to-tr from-wachy-accent-active to-wachy-accent-light flex items-center justify-center font-bold text-white">
           {initial}
         </div>
       )}
@@ -191,7 +191,7 @@ export const DeleteConversationModal: React.FC<{
             onChange={(e) => {
               if (!isCountingDown) setDeleteForBothSides(e.target.checked);
             }}
-            className="w-4 h-4 rounded accent-[#6C5CE7]"
+            className="w-4 h-4 rounded accent-wachy-accent-active"
           />
           <span>Also delete for both sides</span>
         </label>
@@ -402,7 +402,7 @@ export const DmListScreen: React.FC<DmListScreenProps> = ({
               : 'hover:bg-white/10 text-slate-100'
           }`}
         >
-          <UserPlus className="w-4 h-4 text-[#6C5CE7]" />
+          <UserPlus className="w-4 h-4 text-wachy-accent-active" />
           <span>Requests</span>
           {pendingRequestsCount > 0 && (
             <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-[#2563EB] text-white text-[10px] font-bold flex items-center justify-center">
@@ -447,7 +447,7 @@ export const DmListScreen: React.FC<DmListScreenProps> = ({
         <div className="flex-1 overflow-y-auto pb-24 custom-scrollbar">
           {visibleConversations.length === 0 ? (
             <div className="h-full flex flex-col items-center justify-center px-6 text-center pb-16">
-              <div className="w-12 h-12 rounded-full bg-[#6C5CE7]/10 text-[#6C5CE7] flex items-center justify-center mb-3">
+              <div className="w-12 h-12 rounded-full bg-gradient-to-r from-wachy-accent-start via-wachy-accent-middle to-wachy-accent-end/10 text-wachy-accent-active flex items-center justify-center mb-3">
                 {searchQuery.trim() ? (
                   <Search className="w-6 h-6" />
                 ) : (
@@ -889,7 +889,7 @@ export const DmThreadScreen: React.FC<DmThreadScreenProps> = ({
               <div
                 className={`max-w-[78%] px-3.5 py-2 rounded-2xl text-xs leading-relaxed ${
                   isOutgoing
-                    ? 'bg-[#6C5CE7] text-white rounded-br-sm'
+                    ? 'bg-gradient-to-r from-wachy-accent-start via-wachy-accent-middle to-wachy-accent-end text-wachy-on-accent rounded-br-sm'
                     : themeMode === 'light'
                     ? 'bg-white border border-slate-200 text-slate-900 rounded-bl-sm'
                     : 'bg-[#171728] border border-[#26263E] text-slate-100 rounded-bl-sm'
@@ -1010,7 +1010,7 @@ export const DmThreadScreen: React.FC<DmThreadScreenProps> = ({
           disabled={!inputText.trim()}
           className={`w-9 h-9 rounded-full flex items-center justify-center transition shrink-0 ${
             inputText.trim()
-              ? 'bg-[#6C5CE7] text-white hover:bg-[#5849DF]'
+              ? 'bg-gradient-to-r from-wachy-accent-start via-wachy-accent-middle to-wachy-accent-end text-wachy-on-accent hover:bg-wachy-accent'
               : themeMode === 'light'
               ? 'bg-slate-200 text-slate-400'
               : 'bg-[#222236] text-slate-500'
@@ -1182,7 +1182,7 @@ export const DmRequestsScreen: React.FC<DmRequestsScreenProps> = ({
                   <button
                     type="button"
                     onClick={() => onAcceptRequest(req.id)}
-                    className="flex-1 h-9 rounded-xl bg-[#6C5CE7] hover:bg-[#5849DF] text-white text-xs font-semibold transition"
+                    className="flex-1 h-9 rounded-xl bg-gradient-to-r from-wachy-accent-start via-wachy-accent-middle to-wachy-accent-end hover:brightness-95 text-wachy-on-accent text-xs font-semibold transition"
                   >
                     Accept
                   </button>
@@ -1289,7 +1289,7 @@ export const DmContactProfileModal: React.FC<DmContactProfileModalProps> = ({
             showOnlineRing={showRing}
           />
           <h4 className="mt-3 text-base font-bold">{profile.displayName}</h4>
-          <p className="text-xs font-medium text-[#6C5CE7]">@{profile.username}</p>
+          <p className="text-xs font-medium text-wachy-accent-active">@{profile.username}</p>
         </div>
 
         <div
@@ -1324,7 +1324,7 @@ export const DmContactProfileModal: React.FC<DmContactProfileModalProps> = ({
             <button
               type="button"
               onClick={() => onMessage(profile)}
-              className="flex-1 h-9 rounded-xl bg-[#6C5CE7] hover:bg-[#5849DF] text-white text-xs font-semibold transition"
+              className="flex-1 h-9 rounded-xl bg-gradient-to-r from-wachy-accent-start via-wachy-accent-middle to-wachy-accent-end hover:brightness-95 text-wachy-on-accent text-xs font-semibold transition"
             >
               Message
             </button>

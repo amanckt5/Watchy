@@ -83,7 +83,7 @@ fun DmAvatar(
             .clip(CircleShape)
             .background(
                 Brush.linearGradient(
-                    colors = listOf(WachyPrimary, WachyPrimaryLight)
+                    colors = listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.primary)
                 )
             ),
         contentAlignment = Alignment.Center
@@ -176,7 +176,7 @@ fun DmListScreen(
                         Icon(
                             imageVector = Icons.Outlined.PersonAdd,
                             contentDescription = "Requests",
-                            tint = WachyPrimary,
+                            tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
@@ -255,7 +255,7 @@ fun DmListScreen(
                     singleLine = true,
                     shape = RoundedCornerShape(24.dp),
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = WachyPrimary,
+                        focusedBorderColor = MaterialTheme.colorScheme.primary,
                         unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.6f),
                         focusedContainerColor = MaterialTheme.colorScheme.surface,
                         unfocusedContainerColor = MaterialTheme.colorScheme.surface
@@ -830,7 +830,7 @@ fun DmThreadScreen(
                         singleLine = true,
                         shape = RoundedCornerShape(24.dp),
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = WachyPrimary,
+                            focusedBorderColor = MaterialTheme.colorScheme.primary,
                             unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f),
                             focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
                             unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
@@ -857,7 +857,7 @@ fun DmThreadScreen(
                         },
                         enabled = canSend,
                         colors = IconButtonDefaults.filledIconButtonColors(
-                            containerColor = WachyPrimary,
+                            containerColor = MaterialTheme.colorScheme.primary,
                             contentColor = Color.White,
                             disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant,
                             disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
@@ -960,7 +960,7 @@ private fun DmMessageBubble(message: DmMessage) {
         } else {
             RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomStart = 4.dp, bottomEnd = 18.dp)
         }
-        val bubbleColor = if (message.isOutgoing) WachyPrimary else MaterialTheme.colorScheme.surfaceVariant
+        val bubbleColor = if (message.isOutgoing) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant
         val textColor = if (message.isOutgoing) Color.White else MaterialTheme.colorScheme.onSurface
 
         Surface(
@@ -1223,7 +1223,7 @@ private fun ConnectionRequestCard(
                 Button(
                     onClick = onAccept,
                     shape = RoundedCornerShape(10.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = WachyPrimary),
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                     modifier = Modifier.weight(1f)
                 ) {
@@ -1316,7 +1316,7 @@ private fun DmContactProfileDialog(
                 Text(
                     text = "@${profile.username}",
                     style = MaterialTheme.typography.labelMedium,
-                    color = WachyPrimary
+                    color = MaterialTheme.colorScheme.primary
                 )
             }
         },
@@ -1352,7 +1352,7 @@ private fun DmContactProfileDialog(
             if (profile.canDirectMessage || profile.isFriend) {
                 Button(
                     onClick = onMessage,
-                    colors = ButtonDefaults.buttonColors(containerColor = WachyPrimary)
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
                 ) {
                     Text("Message")
                 }

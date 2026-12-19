@@ -86,7 +86,7 @@ function FutureSourceBadgeIcon({ id }: { id: string }) {
     case 'google_drive':
       return <HardDrive className="w-4 h-4 text-blue-400" />;
     default:
-      return <Play className="w-4 h-4 text-[#6C5CE7]" />;
+      return <Play className="w-4 h-4 text-wachy-accent-active" />;
   }
 }
 
@@ -177,7 +177,7 @@ export const CreateRoomScreen: React.FC<CreateRoomScreenProps> = ({
               }}
               className={`p-3 rounded-xl border text-left space-y-1 transition cursor-pointer ${
                 roomType === 'WATCH_PARTY'
-                  ? 'border-[#6C5CE7] bg-[#6C5CE7]/12'
+                  ? 'border-wachy-accent-active bg-gradient-to-r from-wachy-accent-start via-wachy-accent-middle to-wachy-accent-end/12'
                   : themeMode === 'light'
                   ? 'bg-white border-slate-200 hover:bg-slate-50'
                   : 'bg-[#171724] border-[#28283E] hover:bg-[#1D1D2E]'
@@ -186,11 +186,11 @@ export const CreateRoomScreen: React.FC<CreateRoomScreenProps> = ({
               <div className="flex items-center justify-between">
                 <Play
                   className={`w-4 h-4 ${
-                    roomType === 'WATCH_PARTY' ? 'text-[#6C5CE7]' : 'text-slate-400'
+                    roomType === 'WATCH_PARTY' ? 'text-wachy-accent-active' : 'text-slate-400'
                   }`}
                 />
                 {roomType === 'WATCH_PARTY' && (
-                  <CheckCircle2 className="w-4 h-4 text-[#6C5CE7]" />
+                  <CheckCircle2 className="w-4 h-4 text-wachy-accent-active" />
                 )}
               </div>
               <div className="text-xs font-bold">Watch Party</div>
@@ -205,7 +205,7 @@ export const CreateRoomScreen: React.FC<CreateRoomScreenProps> = ({
               }}
               className={`p-3 rounded-xl border text-left space-y-1 transition cursor-pointer ${
                 roomType === 'HANGOUT'
-                  ? 'border-[#6C5CE7] bg-[#6C5CE7]/12'
+                  ? 'border-wachy-accent-active bg-gradient-to-r from-wachy-accent-start via-wachy-accent-middle to-wachy-accent-end/12'
                   : themeMode === 'light'
                   ? 'bg-white border-slate-200 hover:bg-slate-50'
                   : 'bg-[#171724] border-[#28283E] hover:bg-[#1D1D2E]'
@@ -214,11 +214,11 @@ export const CreateRoomScreen: React.FC<CreateRoomScreenProps> = ({
               <div className="flex items-center justify-between">
                 <Headphones
                   className={`w-4 h-4 ${
-                    roomType === 'HANGOUT' ? 'text-[#6C5CE7]' : 'text-slate-400'
+                    roomType === 'HANGOUT' ? 'text-wachy-accent-active' : 'text-slate-400'
                   }`}
                 />
                 {roomType === 'HANGOUT' && (
-                  <CheckCircle2 className="w-4 h-4 text-[#6C5CE7]" />
+                  <CheckCircle2 className="w-4 h-4 text-wachy-accent-active" />
                 )}
               </div>
               <div className="text-xs font-bold">Hangout Room</div>
@@ -231,11 +231,11 @@ export const CreateRoomScreen: React.FC<CreateRoomScreenProps> = ({
           <div
             className={`p-3.5 rounded-xl border flex items-start space-x-3 ${
               themeMode === 'light'
-                ? 'bg-[#6C5CE7]/6 border-[#6C5CE7]/25'
-                : 'bg-[#6C5CE7]/10 border-[#6C5CE7]/30'
+                ? 'bg-gradient-to-r from-wachy-accent-start via-wachy-accent-middle to-wachy-accent-end/6 border-wachy-accent-active/25'
+                : 'bg-gradient-to-r from-wachy-accent-start via-wachy-accent-middle to-wachy-accent-end/10 border-wachy-accent-active/30'
             }`}
           >
-            <Headphones className="w-5 h-5 text-[#6C5CE7] shrink-0 mt-0.5" />
+            <Headphones className="w-5 h-5 text-wachy-accent-active shrink-0 mt-0.5" />
             <div className="space-y-0.5">
               <div className="text-xs font-bold">Hangout Mode Ready</div>
               <p className="text-[11px] text-slate-400 leading-snug">
@@ -253,11 +253,11 @@ export const CreateRoomScreen: React.FC<CreateRoomScreenProps> = ({
                   videoValidation.kind === 'invalid'
                     ? 'border-rose-500 bg-rose-500/5'
                     : themeMode === 'light'
-                    ? 'bg-white border-slate-200 focus-within:border-[#6C5CE7]'
-                    : 'bg-[#171724] border-[#28283E] focus-within:border-[#6C5CE7]'
+                    ? 'bg-white border-slate-200 focus-within:border-wachy-accent-active'
+                    : 'bg-[#171724] border-[#28283E] focus-within:border-wachy-accent-active'
                 }`}
               >
-                <Link2 className="w-4 h-4 text-[#6C5CE7] shrink-0 mr-2" />
+                <Link2 className="w-4 h-4 text-wachy-accent-active shrink-0 mr-2" />
                 <input
                   type="text"
                   value={videoUrlInput}
@@ -305,12 +305,12 @@ export const CreateRoomScreen: React.FC<CreateRoomScreenProps> = ({
                       className="w-16 h-11 rounded-lg object-cover shrink-0 bg-slate-800"
                     />
                   ) : (
-                    <div className="w-16 h-11 rounded-lg bg-[#6C5CE7]/25 flex items-center justify-center shrink-0">
-                      <Play className="w-5 h-5 text-[#6C5CE7]" />
+                    <div className="w-16 h-11 rounded-lg bg-gradient-to-r from-wachy-accent-start via-wachy-accent-middle to-wachy-accent-end/25 flex items-center justify-center shrink-0">
+                      <Play className="w-5 h-5 text-wachy-accent-active" />
                     </div>
                   )}
                   <div className="min-w-0 flex-1">
-                    <div className="text-[10px] font-bold text-[#6C5CE7] uppercase">
+                    <div className="text-[10px] font-bold text-wachy-accent-active uppercase">
                       {videoValidation.metadata.platform}
                     </div>
                     <div className="text-xs font-semibold truncate">{videoValidation.metadata.title}</div>
@@ -401,23 +401,23 @@ export const CreateRoomScreen: React.FC<CreateRoomScreenProps> = ({
             }}
             className={`w-full p-3 rounded-xl border text-left flex items-center space-x-3 transition cursor-pointer ${
               privacy === 'PUBLIC'
-                ? 'border-[#6C5CE7] bg-[#6C5CE7]/10'
+                ? 'border-wachy-accent-active bg-gradient-to-r from-wachy-accent-start via-wachy-accent-middle to-wachy-accent-end/10'
                 : themeMode === 'light'
                 ? 'bg-white border-slate-200'
                 : 'bg-[#171724] border-[#28283E]'
             }`}
           >
-            <Globe className={`w-4 h-4 ${privacy === 'PUBLIC' ? 'text-[#6C5CE7]' : 'text-slate-400'}`} />
+            <Globe className={`w-4 h-4 ${privacy === 'PUBLIC' ? 'text-wachy-accent-active' : 'text-slate-400'}`} />
             <div className="flex-1 min-w-0">
               <div className="text-xs font-bold">Public</div>
               <div className="text-[11px] text-slate-400">Visible in Discover feed • Anyone can join</div>
             </div>
             <div
               className={`w-4 h-4 rounded-full border-2 flex items-center justify-center ${
-                privacy === 'PUBLIC' ? 'border-[#6C5CE7]' : 'border-slate-500'
+                privacy === 'PUBLIC' ? 'border-wachy-accent-active' : 'border-slate-500'
               }`}
             >
-              {privacy === 'PUBLIC' && <div className="w-2 h-2 rounded-full bg-[#6C5CE7]" />}
+              {privacy === 'PUBLIC' && <div className="w-2 h-2 rounded-full bg-gradient-to-r from-wachy-accent-start via-wachy-accent-middle to-wachy-accent-end" />}
             </div>
           </button>
 
@@ -429,13 +429,13 @@ export const CreateRoomScreen: React.FC<CreateRoomScreenProps> = ({
             }}
             className={`w-full p-3 rounded-xl border text-left flex items-center space-x-3 transition cursor-pointer ${
               privacy === 'PRIVATE'
-                ? 'border-[#6C5CE7] bg-[#6C5CE7]/10'
+                ? 'border-wachy-accent-active bg-gradient-to-r from-wachy-accent-start via-wachy-accent-middle to-wachy-accent-end/10'
                 : themeMode === 'light'
                 ? 'bg-white border-slate-200'
                 : 'bg-[#171724] border-[#28283E]'
             }`}
           >
-            <Lock className={`w-4 h-4 ${privacy === 'PRIVATE' ? 'text-[#6C5CE7]' : 'text-slate-400'}`} />
+            <Lock className={`w-4 h-4 ${privacy === 'PRIVATE' ? 'text-wachy-accent-active' : 'text-slate-400'}`} />
             <div className="flex-1 min-w-0">
               <div className="text-xs font-bold">Private</div>
               <div className="text-[11px] text-slate-400">
@@ -444,10 +444,10 @@ export const CreateRoomScreen: React.FC<CreateRoomScreenProps> = ({
             </div>
             <div
               className={`w-4 h-4 rounded-full border-2 flex items-center justify-center ${
-                privacy === 'PRIVATE' ? 'border-[#6C5CE7]' : 'border-slate-500'
+                privacy === 'PRIVATE' ? 'border-wachy-accent-active' : 'border-slate-500'
               }`}
             >
-              {privacy === 'PRIVATE' && <div className="w-2 h-2 rounded-full bg-[#6C5CE7]" />}
+              {privacy === 'PRIVATE' && <div className="w-2 h-2 rounded-full bg-gradient-to-r from-wachy-accent-start via-wachy-accent-middle to-wachy-accent-end" />}
             </div>
           </button>
 
@@ -462,11 +462,11 @@ export const CreateRoomScreen: React.FC<CreateRoomScreenProps> = ({
                   numericPassword && !passwordValidation.valid
                     ? 'border-rose-500 bg-rose-500/5'
                     : themeMode === 'light'
-                    ? 'bg-white border-slate-200 focus-within:border-[#6C5CE7]'
-                    : 'bg-[#171724] border-[#28283E] focus-within:border-[#6C5CE7]'
+                    ? 'bg-white border-slate-200 focus-within:border-wachy-accent-active'
+                    : 'bg-[#171724] border-[#28283E] focus-within:border-wachy-accent-active'
                 }`}
               >
-                <Lock className="w-4 h-4 text-[#6C5CE7] shrink-0 mr-2" />
+                <Lock className="w-4 h-4 text-wachy-accent-active shrink-0 mr-2" />
                 <input
                   type={showPassword ? 'text' : 'password'}
                   inputMode="numeric"
@@ -522,7 +522,7 @@ export const CreateRoomScreen: React.FC<CreateRoomScreenProps> = ({
           disabled={!isFormValid || isSubmitting}
           className={`w-full h-12 rounded-2xl text-sm font-bold flex items-center justify-center space-x-2 transition ${
             isFormValid && !isSubmitting
-              ? 'bg-[#6C5CE7] hover:bg-[#5849DF] text-white shadow-lg shadow-[#6C5CE7]/25 active:scale-[0.98] cursor-pointer'
+              ? 'bg-gradient-to-r from-wachy-accent-start via-wachy-accent-middle to-wachy-accent-end hover:brightness-95 text-wachy-on-accent shadow-lg shadow-wachy-accent-active/25 active:scale-[0.98] cursor-pointer'
               : themeMode === 'light'
               ? 'bg-slate-200 text-slate-400 cursor-not-allowed'
               : 'bg-white/10 text-slate-500 cursor-not-allowed'
@@ -780,7 +780,7 @@ export const RoomScreen: React.FC<RoomScreenProps> = ({
         <button
           type="button"
           onClick={onLeaveRoom}
-          className="px-4 py-2 rounded-xl bg-[#6C5CE7] text-white text-xs font-bold cursor-pointer"
+          className="px-4 py-2 rounded-xl bg-gradient-to-r from-wachy-accent-start via-wachy-accent-middle to-wachy-accent-end text-wachy-on-accent text-xs font-bold cursor-pointer"
         >
           Back to Home
         </button>
@@ -1071,7 +1071,7 @@ export const RoomScreen: React.FC<RoomScreenProps> = ({
                 }}
                 className={`flex-1 h-10 rounded-xl text-xs font-bold ${
                   videoPickerValidation.kind === 'valid'
-                    ? 'bg-[#6C5CE7] text-white cursor-pointer'
+                    ? 'bg-gradient-to-r from-wachy-accent-start via-wachy-accent-middle to-wachy-accent-end text-wachy-on-accent cursor-pointer'
                     : 'bg-slate-500/20 text-slate-400 cursor-not-allowed'
                 }`}
               >
@@ -1094,7 +1094,7 @@ export const RoomScreen: React.FC<RoomScreenProps> = ({
           >
             <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-white/10 mb-3 shrink-0">
               <div className="flex items-center space-x-2">
-                <Settings className="w-4 h-4 text-[#6C5CE7]" />
+                <Settings className="w-4 h-4 text-wachy-accent-active" />
                 <div>
                   <h4 className="text-sm font-bold">Room Settings</h4>
                   <p className="text-[10px] text-slate-400">
@@ -1118,8 +1118,8 @@ export const RoomScreen: React.FC<RoomScreenProps> = ({
                 <div
                   className={`p-3 rounded-2xl border space-y-2 ${
                     themeMode === 'light'
-                      ? 'bg-[#6C5CE7]/6 border-[#6C5CE7]/25'
-                      : 'bg-[#6C5CE7]/12 border-[#6C5CE7]/30'
+                      ? 'bg-gradient-to-r from-wachy-accent-start via-wachy-accent-middle to-wachy-accent-end/6 border-wachy-accent-active/25'
+                      : 'bg-gradient-to-r from-wachy-accent-start via-wachy-accent-middle to-wachy-accent-end/12 border-wachy-accent-active/30'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
@@ -1136,7 +1136,7 @@ export const RoomScreen: React.FC<RoomScreenProps> = ({
                     type="button"
                     disabled={isConvertingType}
                     onClick={openChangeRoomTypeModal}
-                    className="w-full h-9 rounded-xl bg-[#6C5CE7] hover:bg-[#5849DF] disabled:opacity-60 text-white text-xs font-bold flex items-center justify-center space-x-1.5 cursor-pointer transition"
+                    className="w-full h-9 rounded-xl bg-gradient-to-r from-wachy-accent-start via-wachy-accent-middle to-wachy-accent-end hover:brightness-95 disabled:opacity-60 text-wachy-on-accent text-xs font-bold flex items-center justify-center space-x-1.5 cursor-pointer transition"
                   >
                     <ArrowLeftRight className="w-3.5 h-3.5" />
                     <span>
@@ -1162,7 +1162,7 @@ export const RoomScreen: React.FC<RoomScreenProps> = ({
                       onClick={() => onUpdateRoomPrivacy(room.internalId, 'PUBLIC')}
                       className={`h-9 rounded-xl border text-xs font-bold flex items-center justify-center space-x-1.5 cursor-pointer ${
                         room.privacy === 'PUBLIC'
-                          ? 'border-[#6C5CE7] bg-[#6C5CE7]/15 text-[#6C5CE7] dark:text-[#A29BFE]'
+                          ? 'border-wachy-accent-active bg-gradient-to-r from-wachy-accent-start via-wachy-accent-middle to-wachy-accent-end/15 text-wachy-accent-active dark:text-wachy-accent-light'
                           : themeMode === 'light'
                           ? 'border-slate-200 text-slate-600'
                           : 'border-white/10 text-slate-300'
@@ -1180,7 +1180,7 @@ export const RoomScreen: React.FC<RoomScreenProps> = ({
                       }}
                       className={`h-9 rounded-xl border text-xs font-bold flex items-center justify-center space-x-1.5 cursor-pointer ${
                         room.privacy === 'PRIVATE'
-                          ? 'border-[#6C5CE7] bg-[#6C5CE7]/15 text-[#6C5CE7] dark:text-[#A29BFE]'
+                          ? 'border-wachy-accent-active bg-gradient-to-r from-wachy-accent-start via-wachy-accent-middle to-wachy-accent-end/15 text-wachy-accent-active dark:text-wachy-accent-light'
                           : themeMode === 'light'
                           ? 'border-slate-200 text-slate-600'
                           : 'border-white/10 text-slate-300'
@@ -1222,7 +1222,7 @@ export const RoomScreen: React.FC<RoomScreenProps> = ({
                                 allowHostOnlyPlayback: e.target.checked
                               })
                             }
-                            className="accent-[#6C5CE7]"
+                            className="accent-wachy-accent-active"
                           />
                         </label>
 
@@ -1241,7 +1241,7 @@ export const RoomScreen: React.FC<RoomScreenProps> = ({
                                 allowVideoQueue: e.target.checked
                               })
                             }
-                            className="accent-[#6C5CE7]"
+                            className="accent-wachy-accent-active"
                           />
                         </label>
                       </>
@@ -1298,7 +1298,7 @@ export const RoomScreen: React.FC<RoomScreenProps> = ({
                             allowParticipantMic: e.target.checked
                           })
                         }
-                        className="accent-[#6C5CE7]"
+                        className="accent-wachy-accent-active"
                       />
                     </label>
 
@@ -1317,7 +1317,7 @@ export const RoomScreen: React.FC<RoomScreenProps> = ({
                             isVoiceEnabled: e.target.checked
                           })
                         }
-                        className="accent-[#6C5CE7]"
+                        className="accent-wachy-accent-active"
                       />
                     </label>
                   </>
@@ -1354,7 +1354,7 @@ export const RoomScreen: React.FC<RoomScreenProps> = ({
                           allowGroupChat: e.target.checked
                         })
                       }
-                      className="accent-[#6C5CE7]"
+                      className="accent-wachy-accent-active"
                     />
                   </label>
                 ) : (
@@ -1378,7 +1378,7 @@ export const RoomScreen: React.FC<RoomScreenProps> = ({
                       <button
                         type="button"
                         onClick={() => onSimulateJoinRequest(room.internalId)}
-                        className="text-[10px] font-semibold text-[#6C5CE7] hover:underline cursor-pointer"
+                        className="text-[10px] font-semibold text-wachy-accent-active hover:underline cursor-pointer"
                       >
                         Simulate Request
                       </button>
@@ -1409,7 +1409,7 @@ export const RoomScreen: React.FC<RoomScreenProps> = ({
                           <button
                             type="button"
                             onClick={() => onApproveRequest(req.id)}
-                            className="px-2.5 py-1 rounded-lg bg-[#6C5CE7] text-white text-[10px] font-bold cursor-pointer"
+                            className="px-2.5 py-1 rounded-lg bg-gradient-to-r from-wachy-accent-start via-wachy-accent-middle to-wachy-accent-end text-wachy-on-accent text-[10px] font-bold cursor-pointer"
                           >
                             Approve
                           </button>
@@ -1424,7 +1424,7 @@ export const RoomScreen: React.FC<RoomScreenProps> = ({
               {canInvite && (
                 <div className="space-y-2 pt-2 border-t border-slate-200 dark:border-white/10">
                   <div className="text-xs font-bold flex items-center space-x-1.5">
-                    <UserPlus className="w-3.5 h-3.5 text-[#6C5CE7]" />
+                    <UserPlus className="w-3.5 h-3.5 text-wachy-accent-active" />
                     <span>Invite Friends</span>
                   </div>
                   {DIRECTORY_PEERS.slice(0, 4).map((peer) => {
@@ -1452,7 +1452,7 @@ export const RoomScreen: React.FC<RoomScreenProps> = ({
                           <button
                             type="button"
                             onClick={() => onSendInvite(room.internalId, peer.userId)}
-                            className="px-2.5 py-1 rounded-lg bg-[#6C5CE7] text-white text-[10px] font-bold cursor-pointer"
+                            className="px-2.5 py-1 rounded-lg bg-gradient-to-r from-wachy-accent-start via-wachy-accent-middle to-wachy-accent-end text-wachy-on-accent text-[10px] font-bold cursor-pointer"
                           >
                             Invite
                           </button>
@@ -1509,7 +1509,7 @@ export const RoomScreen: React.FC<RoomScreenProps> = ({
                                   [key]: e.target.checked
                                 })
                               }
-                              className="accent-[#6C5CE7]"
+                              className="accent-wachy-accent-active"
                             />
                           </label>
                         ))}
@@ -1651,7 +1651,7 @@ export const RoomScreen: React.FC<RoomScreenProps> = ({
                 }}
                 className={`flex-1 h-10 rounded-xl text-xs font-bold ${
                   !isConvertingType && (!isHangout || convertVideoValidation.kind === 'valid')
-                    ? 'bg-[#6C5CE7] text-white cursor-pointer'
+                    ? 'bg-gradient-to-r from-wachy-accent-start via-wachy-accent-middle to-wachy-accent-end text-wachy-on-accent cursor-pointer'
                     : 'bg-slate-500/20 text-slate-400 cursor-not-allowed'
                 }`}
               >
@@ -1711,7 +1711,7 @@ export const RoomScreen: React.FC<RoomScreenProps> = ({
                     setPrivacyPinError(res.error);
                   }
                 }}
-                className="flex-1 h-10 rounded-xl bg-[#6C5CE7] text-white text-xs font-bold cursor-pointer"
+                className="flex-1 h-10 rounded-xl bg-gradient-to-r from-wachy-accent-start via-wachy-accent-middle to-wachy-accent-end text-wachy-on-accent text-xs font-bold cursor-pointer"
               >
                 Save Private PIN
               </button>

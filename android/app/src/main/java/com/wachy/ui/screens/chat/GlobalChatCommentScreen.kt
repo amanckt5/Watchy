@@ -76,8 +76,6 @@ import com.wachy.ui.components.WachyAvatar
 import com.wachy.ui.theme.Dimens
 import com.wachy.ui.theme.PillShape
 import com.wachy.ui.theme.WachyError
-import com.wachy.ui.theme.WachyPrimary
-import com.wachy.ui.theme.WachyPrimaryLight
 import com.wachy.ui.theme.WachySecondary
 import com.wachy.viewmodel.ALLOWED_GLOBAL_CHAT_EMOJIS
 import com.wachy.viewmodel.GlobalChatComment
@@ -379,7 +377,7 @@ fun OriginalMessageHeaderCard(
                                 Text(
                                     text = "(You)",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = WachyPrimaryLight,
+                                    color = MaterialTheme.colorScheme.primary,
                                     fontWeight = FontWeight.Bold
                                 )
                             }
@@ -465,7 +463,7 @@ fun OriginalMessageHeaderCard(
                         Icon(
                             imageVector = if (message.userReaction != null) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
                             contentDescription = "React",
-                            tint = if (message.userReaction != null) WachyPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            tint = if (message.userReaction != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(18.dp)
                         )
                     }
@@ -475,10 +473,10 @@ fun OriginalMessageHeaderCard(
                         val isUserReacted = message.userReaction == emoji
                         Surface(
                             shape = PillShape,
-                            color = if (isUserReacted) WachyPrimary.copy(alpha = 0.2f) else MaterialTheme.colorScheme.surfaceVariant,
+                            color = if (isUserReacted) MaterialTheme.colorScheme.primary.copy(alpha = 0.2f) else MaterialTheme.colorScheme.surfaceVariant,
                             border = androidx.compose.foundation.BorderStroke(
                                 width = 1.dp,
-                                color = if (isUserReacted) WachyPrimary else MaterialTheme.colorScheme.outline
+                                color = if (isUserReacted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
                             ),
                             modifier = Modifier.clickable { onAddReaction(emoji) }
                         ) {
@@ -491,7 +489,7 @@ fun OriginalMessageHeaderCard(
                                 Text(
                                     text = "$count",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = if (isUserReacted) WachyPrimary else MaterialTheme.colorScheme.onSurface,
+                                    color = if (isUserReacted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold
                                 )
@@ -524,7 +522,7 @@ fun OriginalMessageHeaderCard(
                                 modifier = Modifier
                                     .clip(CircleShape)
                                     .background(
-                                        if (isSelected) WachyPrimary.copy(alpha = 0.3f) else Color.Transparent
+                                        if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.3f) else Color.Transparent
                                     )
                                     .clickable {
                                         onAddReaction(emoji)
@@ -606,10 +604,10 @@ fun CommentItemRow(
                     bottomStart = if (comment.isSelf) 14.dp else 4.dp,
                     bottomEnd = if (comment.isSelf) 4.dp else 14.dp
                 ),
-                color = if (comment.isSelf) WachyPrimary else MaterialTheme.colorScheme.surfaceVariant,
+                color = if (comment.isSelf) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
                 border = androidx.compose.foundation.BorderStroke(
                     width = 1.dp,
-                    color = if (comment.isSelf) WachyPrimaryLight.copy(alpha = 0.3f) else MaterialTheme.colorScheme.outline
+                    color = if (comment.isSelf) MaterialTheme.colorScheme.primary.copy(alpha = 0.3f) else MaterialTheme.colorScheme.outline
                 ),
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -645,7 +643,7 @@ fun CommentItemRow(
                                     imageVector = if (comment.userReaction != null) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
                                     contentDescription = "React",
                                     tint = if (comment.userReaction != null) {
-                                        if (comment.isSelf) Color.White else WachyPrimary
+                                        if (comment.isSelf) Color.White else MaterialTheme.colorScheme.primary
                                     } else {
                                         if (comment.isSelf) Color.White.copy(alpha = 0.7f) else MaterialTheme.colorScheme.onSurfaceVariant
                                     },
@@ -728,7 +726,7 @@ fun CommentItemRow(
                                 modifier = Modifier
                                     .clip(CircleShape)
                                     .background(
-                                        if (isSelected) WachyPrimary.copy(alpha = 0.3f) else Color.Transparent
+                                        if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.3f) else Color.Transparent
                                     )
                                     .clickable {
                                         onAddReaction(emoji)
@@ -753,10 +751,10 @@ fun CommentItemRow(
                         val isUserReacted = comment.userReaction == emoji
                         Surface(
                             shape = PillShape,
-                            color = if (isUserReacted) WachyPrimary.copy(alpha = 0.25f) else MaterialTheme.colorScheme.surfaceVariant,
+                            color = if (isUserReacted) MaterialTheme.colorScheme.primary.copy(alpha = 0.25f) else MaterialTheme.colorScheme.surfaceVariant,
                             border = androidx.compose.foundation.BorderStroke(
                                 width = 1.dp,
-                                color = if (isUserReacted) WachyPrimary else MaterialTheme.colorScheme.outline
+                                color = if (isUserReacted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
                             ),
                             modifier = Modifier.clickable { onAddReaction(emoji) }
                         ) {
@@ -769,7 +767,7 @@ fun CommentItemRow(
                                 Text(
                                     text = "$count",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = if (isUserReacted) WachyPrimary else MaterialTheme.colorScheme.onSurface,
+                                    color = if (isUserReacted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.Bold
                                 )
@@ -826,9 +824,9 @@ fun CommentInputSection(
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
                     unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-                    focusedBorderColor = WachyPrimary,
+                    focusedBorderColor = MaterialTheme.colorScheme.primary,
                     unfocusedBorderColor = MaterialTheme.colorScheme.outline,
-                    cursorColor = WachyPrimary,
+                    cursorColor = MaterialTheme.colorScheme.primary,
                     focusedTextColor = MaterialTheme.colorScheme.onSurface,
                     unfocusedTextColor = MaterialTheme.colorScheme.onSurface
                 ),
@@ -845,7 +843,7 @@ fun CommentInputSection(
                     .clip(CircleShape)
                     .background(
                         brush = if (inputText.isNotBlank()) {
-                            Brush.linearGradient(listOf(WachyPrimary, WachySecondary))
+                            Brush.linearGradient(listOf(MaterialTheme.colorScheme.primary, WachySecondary))
                         } else {
                             Brush.linearGradient(listOf(MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.colorScheme.surfaceVariant))
                         }

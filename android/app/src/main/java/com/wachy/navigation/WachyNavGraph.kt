@@ -16,6 +16,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -51,6 +52,7 @@ import com.wachy.ui.screens.recents.RecentPeopleScreen
 import com.wachy.ui.screens.room.WatchRoomScreen
 import com.wachy.ui.screens.settings.SettingsScreen
 import com.wachy.ui.screens.splash.SplashScreen
+import com.wachy.ui.theme.WachyAccentPreset
 import com.wachy.viewmodel.AuthViewModel
 import com.wachy.viewmodel.DmViewModel
 import com.wachy.viewmodel.GlobalChatViewModel
@@ -59,7 +61,8 @@ import com.wachy.viewmodel.HomeViewModel
 @Composable
 fun WachyNavGraph(
     navController: NavHostController,
-    startDestination: String = Screen.Splash.route
+    startDestination: String = Screen.Splash.route,
+    onAccentChanged: (WachyAccentPreset) -> Unit = {}
 ) {
     val context = LocalContext.current
     val appPrefs = remember(context) {
@@ -70,8 +73,32 @@ fun WachyNavGraph(
     val authViewModel = remember { AuthViewModel(authRepository, wachyRepository) }
     val authState by authViewModel.uiState.collectAsState()
     val homeViewModel = remember(appPrefs) { HomeViewModel(appPrefs) }
+    val homeState by homeViewModel.uiState.collectAsState()
     val dmViewModel = remember { DmViewModel() }
     val globalChatViewModel = remember { GlobalChatViewModel() }
+
+    LaunchedEffect(homeState.accentPreset) {
+        onAccentChanged(homeState.accentPreset)
+    }
+
+    val navigatePrimaryTab: (String) -> Unit = remember(navController) {
+        { route ->
+            if (route == Screen.Home.route) {
+                navController.navigate(Screen.Home.route) {
+                    popUpTo(Screen.Home.route) { inclusive = true }
+                    launchSingleTop = true
+                }
+            } else {
+                navController.navigate(route) {
+                    popUpTo(Screen.Home.route) {
+                        saveState = true
+                    }
+                    launchSingleTop = true
+                    restoreState = true
+                }
+            }
+        }
+    }
 
     NavHost(
         navController = navController,
@@ -231,56 +258,68 @@ fun WachyNavGraph(
 
         // 8. Official NEW Home Screen
         composable(Screen.Home.route) {
-            HomeScreen(
-                viewModel = homeViewModel,
-                onNavigateToGlobalChat = {
-                    navController.navigate(Screen.GlobalChat.route)
-                },
-                onNavigateToNotifications = {
-                    navController.navigate(Screen.Notifications.route)
-                },
-                onNavigateToSettings = {
-                    navController.navigate(Screen.Settings.route)
-                },
-                onNavigateToProfile = {
-                    navController.navigate(Screen.Profile.route)
-                },
-                onNavigateToHistory = {
-                    navController.navigate(Screen.History.route)
-                },
-                onNavigateToChat = {
-                    navController.navigate(Screen.Chat.route)
-                },
-                onNavigateToRecents = {
-                    navController.navigate(Screen.Recents.route)
-                },
-                onNavigateToRecentPeople = {
-                    navController.navigate(Screen.RecentPeople.route)
-                },
-                onNavigateToCreateParty = {
-                    navController.navigate(Screen.CreateParty.route)
-                },
-                onJoinParty = { roomId ->
-                    val joined = homeViewModel.enterRoomById(roomId)
-                    if (joined != null) {
-                        navController.navigate(Screen.WatchRoom.createRoute(joined.internalId))
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .wachyHorizontalTabSwipe(
+                        currentRoute = Screen.Home.route,
+                        onNavigateToRoute = navigatePrimaryTab
+                    )
+            ) {
+                HomeScreen(
+                    viewModel = homeViewModel,
+                    onNavigateToGlobalChat = { navigatePrimaryTab(Screen.GlobalChat.route) },
+                    onNavigateToNotifications = {
+                        navController.navigate(Screen.Notifications.route)
+                    },
+                    onNavigateToSettings = {
+                        navController.navigate(Screen.Settings.route)
+                    },
+                    onNavigateToProfile = {
+                        navController.navigate(Screen.Profile.route)
+                    },
+                    onNavigateToHistory = {
+                        navController.navigate(Screen.History.route)
+                    },
+                    onNavigateToChat = { navigatePrimaryTab(Screen.Chat.route) },
+                    onNavigateToRecents = {
+                        navController.navigate(Screen.Recents.route)
+                    },
+                    onNavigateToRecentPeople = { navigatePrimaryTab(Screen.RecentPeople.route) },
+                    onNavigateToCreateParty = {
+                        navController.navigate(Screen.CreateParty.route)
+                    },
+                    onJoinParty = { roomId ->
+                        val joined = homeViewModel.enterRoomById(roomId)
+                        if (joined != null) {
+                            navController.navigate(Screen.WatchRoom.createRoute(joined.internalId))
+                        }
                     }
-                }
-            )
+                )
+            }
         }
 
         // 9. Global Chat Screen
         composable(Screen.GlobalChat.route) {
-            GlobalChatScreen(
-                viewModel = globalChatViewModel,
-                onNavigateBack = { navController.popBackStack() },
-                onOpenComments = { messageId ->
-                    navController.navigate(Screen.GlobalChatComments.createRoute(messageId))
-                },
-                onNavigateToNotifications = {
-                    navController.navigate(Screen.Notifications.route)
-                }
-            )
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .wachyHorizontalTabSwipe(
+                        currentRoute = Screen.GlobalChat.route,
+                        onNavigateToRoute = navigatePrimaryTab
+                    )
+            ) {
+                GlobalChatScreen(
+                    viewModel = globalChatViewModel,
+                    onNavigateBack = { navController.popBackStack() },
+                    onOpenComments = { messageId ->
+                        navController.navigate(Screen.GlobalChatComments.createRoute(messageId))
+                    },
+                    onNavigateToNotifications = {
+                        navController.navigate(Screen.Notifications.route)
+                    }
+                )
+            }
         }
 
         // 10. Dedicated Comment Thread Screen
@@ -336,29 +375,32 @@ fun WachyNavGraph(
         }
 
         composable(Screen.Chat.route) {
-            DmListScreen(
-                dmViewModel = dmViewModel,
-                onOpenConversation = { conversationId ->
-                    navController.navigate(Screen.DmThread.createRoute(conversationId))
-                },
-                onOpenRequests = {
-                    navController.navigate(Screen.DmRequests.route)
-                },
-                onNavigateToRoute = { route ->
-                    when (route) {
-                        Screen.Chat.route -> { /* Already on Chats */ }
-                        Screen.Home.route -> {
-                            navController.navigate(Screen.Home.route) {
-                                popUpTo(Screen.Home.route) { inclusive = true }
-                            }
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .wachyHorizontalTabSwipe(
+                        currentRoute = Screen.Chat.route,
+                        onNavigateToRoute = navigatePrimaryTab
+                    )
+            ) {
+                DmListScreen(
+                    dmViewModel = dmViewModel,
+                    onOpenConversation = { conversationId ->
+                        navController.navigate(Screen.DmThread.createRoute(conversationId))
+                    },
+                    onOpenRequests = {
+                        navController.navigate(Screen.DmRequests.route)
+                    },
+                    onNavigateToRoute = { route ->
+                        if (route != Screen.Chat.route) {
+                            navigatePrimaryTab(route)
                         }
-                        else -> navController.navigate(route)
+                    },
+                    onCreateParty = {
+                        navController.navigate(Screen.CreateParty.route)
                     }
-                },
-                onCreateParty = {
-                    navController.navigate(Screen.CreateParty.route)
-                }
-            )
+                )
+            }
         }
 
         composable(
@@ -384,29 +426,30 @@ fun WachyNavGraph(
         }
 
         composable(Screen.RecentPeople.route) {
-            RecentPeopleScreen(
-                viewModel = homeViewModel,
-                dmViewModel = dmViewModel,
-                onOpenProfile = { userId ->
-                    navController.navigate(Screen.UserProfile.createRoute(userId))
-                },
-                onNavigateToRoute = { route ->
-                    when (route) {
-                        Screen.RecentPeople.route -> { /* Already on Recent People */ }
-                        Screen.Home.route -> {
-                            navController.navigate(Screen.Home.route) {
-                                popUpTo(Screen.Home.route) { inclusive = true }
-                            }
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .wachyHorizontalTabSwipe(
+                        currentRoute = Screen.RecentPeople.route,
+                        onNavigateToRoute = navigatePrimaryTab
+                    )
+            ) {
+                RecentPeopleScreen(
+                    viewModel = homeViewModel,
+                    dmViewModel = dmViewModel,
+                    onOpenProfile = { userId ->
+                        navController.navigate(Screen.UserProfile.createRoute(userId))
+                    },
+                    onNavigateToRoute = { route ->
+                        if (route != Screen.RecentPeople.route) {
+                            navigatePrimaryTab(route)
                         }
-                        else -> navController.navigate(route) {
-                            launchSingleTop = true
-                        }
+                    },
+                    onCreateParty = {
+                        navController.navigate(Screen.CreateParty.route)
                     }
-                },
-                onCreateParty = {
-                    navController.navigate(Screen.CreateParty.route)
-                }
-            )
+                )
+            }
         }
 
         composable(

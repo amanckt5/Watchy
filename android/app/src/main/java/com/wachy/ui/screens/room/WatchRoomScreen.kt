@@ -39,7 +39,6 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.wachy.data.model.*
 import com.wachy.ui.theme.WachyError
-import com.wachy.ui.theme.WachyPrimary
 import com.wachy.ui.theme.WachySuccess
 import com.wachy.viewmodel.HomeViewModel
 import com.wachy.viewmodel.PreviewPeerOption
@@ -261,7 +260,7 @@ fun WatchRoomScreen(
                 Spacer(modifier = Modifier.height(16.dp))
                 Button(
                     onClick = onNavigateBack,
-                    colors = ButtonDefaults.buttonColors(containerColor = WachyPrimary)
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
                 ) {
                     Text("Back to Home")
                 }
@@ -724,7 +723,7 @@ private fun UpdateWatchPartyVideoDialog(
             Button(
                 onClick = { onConfirmVideo(linkText) },
                 enabled = validation is VideoLinkValidationResult.Valid,
-                colors = ButtonDefaults.buttonColors(containerColor = WachyPrimary)
+                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
             ) {
                 Text("Update Video", fontWeight = FontWeight.Bold)
             }
@@ -786,7 +785,7 @@ private fun ChangeRoomTypeConfirmDialog(
                         text = "A valid playable video link must be provided first before switching to Watch Party.",
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold,
-                        color = WachyPrimary
+                        color = MaterialTheme.colorScheme.primary
                     )
                     OutlinedTextField(
                         value = videoUrlInput,
@@ -839,7 +838,7 @@ private fun ChangeRoomTypeConfirmDialog(
                     onConfirmConvert(targetRoomType, videoUrlInput)
                 },
                 enabled = canConfirm,
-                colors = ButtonDefaults.buttonColors(containerColor = WachyPrimary)
+                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
             ) {
                 Text(
                     text = if (isConverting) "Switching..." else if (needsVideo) "Switch to Watch Party" else "Switch to Hangout",
@@ -900,7 +899,7 @@ private fun PrivateRoomPinDialog(
             Button(
                 onClick = { onConfirmPin(pinInput) },
                 enabled = pinValidation is NumericPasswordValidationResult.Valid,
-                colors = ButtonDefaults.buttonColors(containerColor = WachyPrimary)
+                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
             ) {
                 Text("Make Private", fontWeight = FontWeight.Bold)
             }
@@ -1220,7 +1219,7 @@ private fun RoomSettingsBottomSheet(
                                     }
                                     Button(
                                         onClick = { onApproveRequest(req.id) },
-                                        colors = ButtonDefaults.buttonColors(containerColor = WachyPrimary)
+                                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
                                     ) {
                                         Text("Approve", fontSize = 11.sp)
                                     }
@@ -1266,7 +1265,7 @@ private fun RoomSettingsBottomSheet(
                             } else {
                                 Button(
                                     onClick = { onSendInvite(peer) },
-                                    colors = ButtonDefaults.buttonColors(containerColor = WachyPrimary)
+                                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
                                 ) {
                                     Text("Invite", fontSize = 11.sp)
                                 }
@@ -1339,8 +1338,8 @@ private fun RoomSettingsBottomSheet(
                     Spacer(modifier = Modifier.height(4.dp))
                     Surface(
                         shape = RoundedCornerShape(14.dp),
-                        color = WachyPrimary.copy(alpha = 0.09f),
-                        border = BorderStroke(1.dp, WachyPrimary.copy(alpha = 0.28f)),
+                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.09f),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
@@ -1351,7 +1350,7 @@ private fun RoomSettingsBottomSheet(
                                 text = "Change Room Type (Owner Only)",
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.Bold,
-                                color = WachyPrimary
+                                color = MaterialTheme.colorScheme.primary
                             )
                             Text(
                                 text = if (isWatchParty) {
@@ -1365,7 +1364,7 @@ private fun RoomSettingsBottomSheet(
                             Button(
                                 onClick = onRequestChangeRoomType,
                                 enabled = !isConvertingRoomType,
-                                colors = ButtonDefaults.buttonColors(containerColor = WachyPrimary),
+                                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                                 shape = RoundedCornerShape(12.dp),
                                 modifier = Modifier.fillMaxWidth()
                             ) {

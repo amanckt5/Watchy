@@ -18,7 +18,6 @@ import androidx.compose.ui.unit.dp
 import com.wachy.ui.theme.Dimens
 import com.wachy.ui.theme.WachyBackground
 import com.wachy.ui.theme.WachyOnline
-import com.wachy.ui.theme.WachyPrimary
 import com.wachy.ui.theme.WachySecondary
 
 @Composable
@@ -37,13 +36,13 @@ fun WachyAvatar(
                 .size(size)
                 .then(
                     if (showBorder) {
-                        Modifier.border(2.dp, WachyPrimary, CircleShape)
+                        Modifier.border(2.dp, MaterialTheme.colorScheme.primary, CircleShape)
                     } else Modifier
                 )
                 .clip(CircleShape)
                 .background(
                     brush = Brush.linearGradient(
-                        colors = listOf(WachyPrimary, WachySecondary)
+                        colors = listOf(MaterialTheme.colorScheme.primary, WachySecondary)
                     )
                 ),
             contentAlignment = Alignment.Center

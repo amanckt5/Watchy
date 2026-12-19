@@ -18,7 +18,6 @@ import com.wachy.ui.theme.CardShape
 import com.wachy.ui.theme.Dimens
 import com.wachy.ui.theme.WachyError
 import com.wachy.ui.theme.WachyOutline
-import com.wachy.ui.theme.WachyPrimary
 import com.wachy.ui.theme.WachySurfaceVariant
 
 @Composable
@@ -50,13 +49,13 @@ fun WachyTextField(
             visualTransformation = visualTransformation,
             shape = CardShape,
             colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = WachyPrimary,
+                focusedBorderColor = MaterialTheme.colorScheme.primary,
                 unfocusedBorderColor = WachyOutline,
                 focusedContainerColor = WachySurfaceVariant,
                 unfocusedContainerColor = WachySurfaceVariant,
-                cursorColor = WachyPrimary,
+                cursorColor = MaterialTheme.colorScheme.primary,
                 errorBorderColor = WachyError,
-                focusedLabelColor = WachyPrimary,
+                focusedLabelColor = MaterialTheme.colorScheme.primary,
                 unfocusedLabelColor = Color(0xFFA4B0BE)
             ),
             keyboardOptions = keyboardOptions,

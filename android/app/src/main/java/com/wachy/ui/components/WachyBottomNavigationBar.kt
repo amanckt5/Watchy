@@ -24,7 +24,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.wachy.navigation.Screen
-import com.wachy.ui.theme.WachyPrimary
+import com.wachy.ui.theme.wachyAccentGradientEnd
 
 /**
  * Wachy Floating Translucent Bottom Navigation Bar
@@ -56,7 +56,7 @@ fun WachyBottomNavigationBar(
     } else {
         Color(0xFF1F2687).copy(alpha = 0.08f)
     }
-    val activeTint = if (isDark) Color(0xFF8C7FF8) else WachyPrimary
+    val activeTint = MaterialTheme.colorScheme.primary
     val inactiveTint = if (isDark) {
         Color(0xFF94A3B8)
     } else {
@@ -124,19 +124,22 @@ fun WachyBottomNavigationBar(
                     contentAlignment = Alignment.Center
                 ) {
                     val squircleShape = RoundedCornerShape(16.dp)
+                    val accentPrimary = MaterialTheme.colorScheme.primary
+                    val accentEnd = wachyAccentGradientEnd()
+                    val onAccent = MaterialTheme.colorScheme.onPrimary
                     Box(
                         modifier = Modifier
                             .size(46.dp)
                             .shadow(
                                 elevation = 5.dp,
                                 shape = squircleShape,
-                                spotColor = WachyPrimary.copy(alpha = 0.35f),
-                                ambientColor = WachyPrimary.copy(alpha = 0.25f)
+                                spotColor = accentPrimary.copy(alpha = 0.35f),
+                                ambientColor = accentPrimary.copy(alpha = 0.25f)
                             )
                             .clip(squircleShape)
                             .background(
                                 Brush.linearGradient(
-                                    listOf(WachyPrimary, Color(0xFF8273F5))
+                                    listOf(accentPrimary, accentEnd)
                                 )
                             )
                             .border(
@@ -147,7 +150,7 @@ fun WachyBottomNavigationBar(
                             .clickable(role = Role.Button, onClick = onCreateParty),
                         contentAlignment = Alignment.Center
                     ) {
-                        WachyCreateNavIcon(tint = Color.White)
+                        WachyCreateNavIcon(tint = onAccent)
                     }
                 }
 
@@ -201,7 +204,7 @@ private fun BottomNavTabSlot(
             .padding(horizontal = 2.dp)
     ) {
         iconContent(isSelected, contentTint)
-        Spacer(modifier = Modifier.height(3.dp))
+        Spacer(modifier = Modifier.height(2.5.dp))
         Text(
             text = label,
             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,

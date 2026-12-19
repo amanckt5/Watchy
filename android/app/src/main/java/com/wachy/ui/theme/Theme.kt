@@ -6,14 +6,17 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
-import androidx.compose.ui.graphics.toArgb
+import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 
-private val DarkColorScheme = darkColorScheme(
-    primary = WachyPrimary,
-    onPrimary = WachyDarkOnBackground,
+private fun buildDarkColorScheme(accent: WachyAccentPreset) = darkColorScheme(
+    primary = accent.primaryFor(darkTheme = true),
+    onPrimary = accent.onPrimaryFor(darkTheme = true),
+    primaryContainer = accent.primaryFor(darkTheme = true).copy(alpha = 0.2f),
+    onPrimaryContainer = accent.primaryFor(darkTheme = true),
     secondary = WachySecondary,
     onSecondary = WachyDarkBackground,
     tertiary = WachyTertiary,
@@ -27,9 +30,11 @@ private val DarkColorScheme = darkColorScheme(
     outlineVariant = WachyDarkFooterText
 )
 
-private val LightColorScheme = lightColorScheme(
-    primary = WachyPrimary,
-    onPrimary = WachyLightSurface,
+private fun buildLightColorScheme(accent: WachyAccentPreset) = lightColorScheme(
+    primary = accent.primaryFor(darkTheme = false),
+    onPrimary = accent.onPrimaryFor(darkTheme = false),
+    primaryContainer = accent.primaryFor(darkTheme = false).copy(alpha = 0.14f),
+    onPrimaryContainer = accent.primaryFor(darkTheme = false),
     secondary = WachySecondary,
     onSecondary = WachyLightSurface,
     tertiary = WachyTertiary,
@@ -46,9 +51,12 @@ private val LightColorScheme = lightColorScheme(
 @Composable
 fun WachyTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
+    accentPreset: WachyAccentPreset = WachyAccentPreset.DEFAULT,
     content: @Composable () -> Unit
 ) {
-    val colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme
+    val colorScheme = remember(darkTheme, accentPreset) {
+        if (darkTheme) buildDarkColorScheme(accentPreset) else buildLightColorScheme(accentPreset)
+    }
     val view = LocalView.current
 
     if (!view.isInEditMode) {
@@ -60,8 +68,10 @@ fun WachyTheme(
         }
     }
 
-    MaterialTheme(
-        colorScheme = colorScheme,
-        content = content
-    )
+    CompositionLocalProvider(LocalWachyAccent provides accentPreset) {
+        MaterialTheme(
+            colorScheme = colorScheme,
+            content = content
+        )
+    }
 }

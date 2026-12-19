@@ -25,7 +25,6 @@ import com.wachy.data.model.RecentPersonInteraction
 import com.wachy.data.model.WachyPermissionType
 import com.wachy.ui.components.WachyPermissionDialog
 import com.wachy.ui.theme.Dimens
-import com.wachy.ui.theme.WachyPrimary
 import com.wachy.viewmodel.HomeViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -103,10 +102,10 @@ fun ProfileScreen(
                                     .clip(CircleShape)
                                     .background(
                                         Brush.linearGradient(
-                                            listOf(Color(0xFF6C5CE7), Color(0xFF00CEC9))
+                                            listOf(MaterialTheme.colorScheme.primary, Color(0xFF00CEC9))
                                         )
                                     )
-                                    .border(3.dp, WachyPrimary, CircleShape),
+                                    .border(3.dp, MaterialTheme.colorScheme.primary, CircleShape),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
@@ -129,7 +128,7 @@ fun ProfileScreen(
                             Text(
                                 text = "@${inspectedUser.username}",
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = WachyPrimary
+                                color = MaterialTheme.colorScheme.primary
                             )
 
                             Spacer(modifier = Modifier.height(8.dp))
@@ -200,10 +199,10 @@ fun ProfileScreen(
                                         .clip(CircleShape)
                                         .background(
                                             Brush.linearGradient(
-                                                listOf(Color(0xFF6C5CE7), Color(0xFFA29BFE))
+                                                listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.primary.copy(alpha = 0.65f))
                                             )
                                         )
-                                        .border(3.dp, WachyPrimary, CircleShape),
+                                        .border(3.dp, MaterialTheme.colorScheme.primary, CircleShape),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Text(
@@ -219,7 +218,7 @@ fun ProfileScreen(
                                     modifier = Modifier
                                         .size(28.dp)
                                         .clip(CircleShape)
-                                        .background(WachyPrimary)
+                                        .background(MaterialTheme.colorScheme.primary)
                                         .border(2.dp, MaterialTheme.colorScheme.surface, CircleShape)
                                         .clickable {
                                             // Contextual permission prompt for gallery
@@ -258,12 +257,12 @@ fun ProfileScreen(
                             Box(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(12.dp))
-                                    .background(WachyPrimary.copy(alpha = 0.15f))
+                                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.15f))
                                     .padding(horizontal = 12.dp, vertical = 4.dp)
                             ) {
                                 Text(
                                     text = "✨ Watch Party Host",
-                                    color = WachyPrimary,
+                                    color = MaterialTheme.colorScheme.primary,
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold
                                 )
@@ -310,7 +309,7 @@ fun ProfileScreen(
                             onClick = { isEditProfileOpen = true },
                             modifier = Modifier.weight(1f),
                             shape = RoundedCornerShape(12.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = WachyPrimary)
+                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Edit,

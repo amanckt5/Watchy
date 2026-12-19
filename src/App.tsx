@@ -70,6 +70,14 @@ import { PermissionDialogPreview, PermissionType } from './components/Permission
 import { WachyBottomNav, MainNavRoute } from './components/WachyBottomNav';
 import { WachyWordmark } from './components/WachyWordmark';
 import {
+  applyAccentCssVars,
+  getAccentPresetById,
+  getNextSwipeRoute,
+  loadSavedAccentId,
+  PRIMARY_SWIPE_ORDER,
+  saveAccentId
+} from './utils/accentTheme';
+import {
   DmContactProfileModal,
   DmListScreen,
   DmRequestsScreen,
@@ -1729,6 +1737,76 @@ export default function App() {
     });
   };
 
+  // Theme Accent Colour Setting (persisted in localStorage, synced to CSS vars)
+  const [selectedAccentId, setSelectedAccentId] = useState<string>(() => loadSavedAccentId());
+
+  useEffect(() => {
+    applyAccentCssVars(getAccentPresetById(selectedAccentId), themeMode);
+  }, [selectedAccentId, themeMode]);
+
+  const handleSelectAccent = (accentId: string) => {
+    const resolved = getAccentPresetById(accentId).id;
+    setSelectedAccentId(resolved);
+    saveAccentId(resolved);
+  };
+
+  // Lightweight horizontal swipe navigation across primary bottom-nav tabs
+  // Strictly excludes central '+' Create Room, modals, inputs, buttons & horizontal scroll containers
+  const swipeStartRef = useRef<{ x: number; y: number; pointerId: number } | null>(null);
+
+  const shouldIgnoreSwipeTarget = (target: EventTarget | null): boolean => {
+    if (!(target instanceof HTMLElement)) return true;
+    if (
+      target.closest(
+        'input, textarea, select, button, a, [role="dialog"], [contenteditable="true"], [data-no-swipe="true"]'
+      )
+    ) {
+      return true;
+    }
+    let node: HTMLElement | null = target;
+    while (node) {
+      const style = window.getComputedStyle(node);
+      if (
+        (style.overflowX === 'auto' || style.overflowX === 'scroll') &&
+        node.scrollWidth > node.clientWidth + 2
+      ) {
+        return true;
+      }
+      node = node.parentElement;
+    }
+    return false;
+  };
+
+  const handleViewportPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    if (!(PRIMARY_SWIPE_ORDER as readonly string[]).includes(currentScreenId)) {
+      swipeStartRef.current = null;
+      return;
+    }
+    if (shouldIgnoreSwipeTarget(e.target)) {
+      swipeStartRef.current = null;
+      return;
+    }
+    swipeStartRef.current = { x: e.clientX, y: e.clientY, pointerId: e.pointerId };
+  };
+
+  const handleViewportPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    const start = swipeStartRef.current;
+    swipeStartRef.current = null;
+    if (!start || start.pointerId !== e.pointerId) return;
+    const dx = e.clientX - start.x;
+    const dy = e.clientY - start.y;
+    if (Math.abs(dx) < 64 || Math.abs(dx) <= Math.abs(dy) * 1.6) return;
+    const nextRoute = getNextSwipeRoute(currentScreenId, dx < 0 ? 'left' : 'right');
+    if (nextRoute && nextRoute !== currentScreenId) {
+      setCurrentScreenId(nextRoute);
+    }
+  };
+
+  const handleViewportPointerCancel = () => {
+    swipeStartRef.current = null;
+  };
+
   // One-to-One DM State (isolated from Global Chat; Friend = DM Contact)
   const [dmConversations, setDmConversations] = useState<DmConversation[]>(INITIAL_DM_CONVERSATIONS);
   const [dmMessagesByConv, setDmMessagesByConv] = useState<Record<string, DmMessage[]>>(INITIAL_DM_MESSAGES);
@@ -3289,7 +3367,7 @@ export default function App() {
                 <div className="p-3 rounded-xl bg-[#141424] border border-[#222238] text-xs space-y-1">
                   <div className="flex items-center justify-between">
                     <span className="text-slate-400">Unlisted Private Room:</span>
-                    <span className="font-mono font-bold text-[#A29BFE]">W0014</span>
+                    <span className="font-mono font-bold text-wachy-accent-light">W0014</span>
                   </div>
                   <div className="flex items-center justify-between">
                     <span className="text-slate-400">Numeric Password:</span>
@@ -3339,10 +3417,10 @@ export default function App() {
               <div className="bg-[#0E0E1B] border border-[#202035] rounded-2xl p-5 shadow-xl space-y-3">
                 <div className="flex items-center justify-between">
                   <h3 className="text-sm font-bold text-white uppercase tracking-wider flex items-center space-x-2">
-                    <Users className="w-4 h-4 text-[#A29BFE]" />
+                    <Users className="w-4 h-4 text-wachy-accent-light" />
                     <span>Recent People Tester</span>
                   </h3>
-                  <span className="text-[10px] font-mono text-[#A29BFE] bg-[#6C5CE7]/15 px-2 py-0.5 rounded border border-[#6C5CE7]/30">
+                  <span className="text-[10px] font-mono text-wachy-accent-light bg-gradient-to-r from-wachy-accent-start via-wachy-accent-middle to-wachy-accent-end/15 px-2 py-0.5 rounded border border-wachy-accent-active/30">
                     {recentPeople.length} / 100
                   </span>
                 </div>
@@ -3368,7 +3446,7 @@ export default function App() {
                       setCurrentScreenId('recent_people');
                       showNotification('Simulated 105 interactions → capped at 100');
                     }}
-                    className="py-2 px-2 rounded-xl bg-[#6C5CE7]/20 hover:bg-[#6C5CE7]/30 border border-[#6C5CE7]/50 text-[11px] font-semibold text-white transition cursor-pointer"
+                    className="py-2 px-2 rounded-xl bg-gradient-to-r from-wachy-accent-start via-wachy-accent-middle to-wachy-accent-end/20 hover:bg-gradient-to-r from-wachy-accent-start via-wachy-accent-middle to-wachy-accent-end/30 border border-wachy-accent-active/50 text-[11px] font-semibold text-white transition cursor-pointer"
                   >
                     Cap 105 → 100
                   </button>
@@ -3389,7 +3467,7 @@ export default function App() {
 
             {/* Right Column: Android Device Simulator */}
             <div className="lg:col-span-7 flex justify-center">
-              <div className="relative w-full max-w-[390px] bg-[#0A0A12] rounded-[52px] p-4 shadow-2xl shadow-[#6C5CE7]/15 border-[5px] border-[#25253A] ring-1 ring-white/10">
+              <div className="relative w-full max-w-[390px] bg-[#0A0A12] rounded-[52px] p-4 shadow-2xl shadow-wachy-accent-active/15 border-[5px] border-[#25253A] ring-1 ring-white/10">
                 {/* Speaker & Camera Island */}
                 <div className="absolute top-6 left-1/2 -translate-x-1/2 w-32 h-5 bg-[#10101C] rounded-full z-40 flex items-center justify-center space-x-2 border border-white/5 shadow-inner">
                   <div className="w-3 h-3 rounded-full bg-[#05050A] border border-[#2E2E4A]" />
@@ -3398,6 +3476,9 @@ export default function App() {
 
                 {/* Inner Device Screen */}
                 <div
+                  onPointerDown={handleViewportPointerDown}
+                  onPointerUp={handleViewportPointerUp}
+                  onPointerCancel={handleViewportPointerCancel}
                   className={`rounded-[42px] overflow-hidden min-h-[680px] flex flex-col relative border transition-colors duration-300 ${
                     themeMode === 'light' ? 'wachy-gradient-bg-light border-slate-200 text-[#0F172A]' : 'bg-[#0E0E12] border-[#1C1C2E] text-white'
                   }`}
@@ -3454,7 +3535,7 @@ export default function App() {
                       {/* Bottom Loading Indicator & Skip */}
                       <div className="w-full flex flex-col items-center space-y-4 pb-4">
                         <div
-                          className={`w-6 h-6 border-2 border-[#6C5CE7] border-t-transparent rounded-full animate-spin transition-opacity duration-500 ${
+                          className={`w-6 h-6 border-2 border-wachy-accent-active border-t-transparent rounded-full animate-spin transition-opacity duration-500 ${
                             splashAnimationStep >= 3 ? 'opacity-100' : 'opacity-0'
                           }`}
                         />
@@ -3483,7 +3564,7 @@ export default function App() {
 
                       {/* Feedback Toast */}
                       {loginFeedback && (
-                        <div className="p-2.5 rounded-xl bg-[#6C5CE7]/20 border border-[#6C5CE7]/40 text-[#A29BFE] text-xs text-center animate-fade-in">
+                        <div className="p-2.5 rounded-xl bg-gradient-to-r from-wachy-accent-start via-wachy-accent-middle to-wachy-accent-end/20 border border-wachy-accent-active/40 text-wachy-accent-light text-xs text-center animate-fade-in">
                           {loginFeedback}
                         </div>
                       )}
@@ -3646,8 +3727,8 @@ export default function App() {
                               placeholder={selectedCountry.hint}
                               className={`w-full h-14 px-4 pr-10 rounded-2xl border text-sm font-medium tracking-wide transition outline-none ${
                                 themeMode === 'light'
-                                  ? 'bg-white border-slate-200 focus:border-[#6C5CE7] text-slate-900 placeholder:text-slate-400'
-                                  : 'bg-[#191922] border-[#2A2A38] focus:border-[#6C5CE7] text-white placeholder:text-slate-500'
+                                  ? 'bg-white border-slate-200 focus:border-wachy-accent-active text-slate-900 placeholder:text-slate-400'
+                                  : 'bg-[#191922] border-[#2A2A38] focus:border-wachy-accent-active text-white placeholder:text-slate-500'
                               }`}
                             />
                             {phoneNumber && (
@@ -3682,7 +3763,7 @@ export default function App() {
                           disabled={!isPhoneValid() || isLoadingSend}
                           className={`w-full h-14 rounded-2xl font-semibold text-sm transition flex items-center justify-center space-x-2 ${
                             isPhoneValid() && !isLoadingSend
-                              ? 'bg-[#6C5CE7] hover:bg-[#5849DF] text-white shadow-lg shadow-[#6C5CE7]/30 active:scale-[0.98]'
+                              ? 'bg-gradient-to-r from-wachy-accent-start via-wachy-accent-middle to-wachy-accent-end hover:brightness-95 text-wachy-on-accent shadow-lg shadow-wachy-accent-active/30 active:scale-[0.98]'
                               : 'bg-slate-200 dark:bg-[#1E1E2C] text-slate-400 dark:text-slate-600 cursor-not-allowed'
                           }`}
                         >
@@ -3745,7 +3826,7 @@ export default function App() {
                                   }}
                                   className={`w-full p-2.5 rounded-xl flex items-center justify-between text-xs transition ${
                                     selectedCountry.code === country.code
-                                      ? 'bg-[#6C5CE7]/20 text-[#6C5CE7] dark:text-[#A29BFE] font-bold'
+                                      ? 'bg-gradient-to-r from-wachy-accent-start via-wachy-accent-middle to-wachy-accent-end/20 text-wachy-accent-active dark:text-wachy-accent-light font-bold'
                                       : 'hover:bg-slate-100 dark:hover:bg-white/5 text-slate-700 dark:text-slate-300'
                                   }`}
                                 >
@@ -3795,8 +3876,8 @@ export default function App() {
                             placeholder="name@example.com"
                             className={`w-full h-14 pl-11 pr-10 rounded-2xl border text-sm font-medium transition outline-none ${
                               themeMode === 'light'
-                                ? 'bg-white border-slate-200 focus:border-[#6C5CE7] text-slate-900 placeholder:text-slate-400'
-                                : 'bg-[#191922] border-[#2A2A38] focus:border-[#6C5CE7] text-white placeholder:text-slate-500'
+                                ? 'bg-white border-slate-200 focus:border-wachy-accent-active text-slate-900 placeholder:text-slate-400'
+                                : 'bg-[#191922] border-[#2A2A38] focus:border-wachy-accent-active text-white placeholder:text-slate-500'
                             }`}
                           />
                           <Mail className="w-5 h-5 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
@@ -3828,7 +3909,7 @@ export default function App() {
                           disabled={!isEmailValid() || isLoadingSend}
                           className={`w-full h-14 rounded-2xl font-semibold text-sm transition flex items-center justify-center space-x-2 ${
                             isEmailValid() && !isLoadingSend
-                              ? 'bg-[#6C5CE7] hover:bg-[#5849DF] text-white shadow-lg shadow-[#6C5CE7]/30 active:scale-[0.98]'
+                              ? 'bg-gradient-to-r from-wachy-accent-start via-wachy-accent-middle to-wachy-accent-end hover:brightness-95 text-wachy-on-accent shadow-lg shadow-wachy-accent-active/30 active:scale-[0.98]'
                               : 'bg-slate-200 dark:bg-[#1E1E2C] text-slate-400 dark:text-slate-600 cursor-not-allowed'
                           }`}
                         >
@@ -3870,7 +3951,7 @@ export default function App() {
                             </div>
                             <button
                               onClick={() => setCurrentScreenId(authType === 'phone' ? 'phone_input' : 'email_input')}
-                              className="text-xs font-semibold text-[#6C5CE7] dark:text-[#A29BFE] hover:underline flex items-center space-x-1 pt-1"
+                              className="text-xs font-semibold text-wachy-accent-active dark:text-wachy-accent-light hover:underline flex items-center space-x-1 pt-1"
                             >
                               <Edit3 className="w-3 h-3" />
                               <span>Edit</span>
@@ -3885,10 +3966,10 @@ export default function App() {
                               otpError
                                 ? 'border-red-500 bg-red-500/10'
                                 : otpValue.length > 0
-                                ? 'border-[#6C5CE7] bg-[#6C5CE7]/5 shadow-sm shadow-[#6C5CE7]/10'
+                                ? 'border-wachy-accent-active bg-gradient-to-r from-wachy-accent-start via-wachy-accent-middle to-wachy-accent-end/5 shadow-sm shadow-wachy-accent-active/10'
                                 : themeMode === 'light'
-                                ? 'bg-white border-slate-200 focus-within:border-[#6C5CE7]'
-                                : 'bg-[#191922] border-[#2A2A38] focus-within:border-[#6C5CE7]'
+                                ? 'bg-white border-slate-200 focus-within:border-wachy-accent-active'
+                                : 'bg-[#191922] border-[#2A2A38] focus-within:border-wachy-accent-active'
                             }`}
                           >
                             <input
@@ -3938,14 +4019,14 @@ export default function App() {
                           {canResend ? (
                             <button
                               onClick={handleResendCode}
-                              className="text-xs font-semibold text-[#6C5CE7] dark:text-[#A29BFE] hover:underline inline-flex items-center space-x-1.5"
+                              className="text-xs font-semibold text-wachy-accent-active dark:text-wachy-accent-light hover:underline inline-flex items-center space-x-1.5"
                             >
                               <RefreshCw className="w-3.5 h-3.5" />
                               <span>Resend Code</span>
                             </button>
                           ) : (
                             <p className="text-xs text-slate-400">
-                              Resend code in <span className="font-bold text-[#6C5CE7] dark:text-[#A29BFE]">{resendCountdown}s</span>
+                              Resend code in <span className="font-bold text-wachy-accent-active dark:text-wachy-accent-light">{resendCountdown}s</span>
                             </p>
                           )}
                         </div>
@@ -3964,7 +4045,7 @@ export default function App() {
                           disabled={otpValue.length !== expectedCodeLength || isVerifying}
                           className={`w-full h-14 rounded-2xl font-semibold text-sm transition flex items-center justify-center space-x-2 ${
                             otpValue.length === expectedCodeLength && !isVerifying
-                              ? 'bg-[#6C5CE7] hover:bg-[#5849DF] text-white shadow-lg shadow-[#6C5CE7]/30 active:scale-[0.98]'
+                              ? 'bg-gradient-to-r from-wachy-accent-start via-wachy-accent-middle to-wachy-accent-end hover:brightness-95 text-wachy-on-accent shadow-lg shadow-wachy-accent-active/30 active:scale-[0.98]'
                               : 'bg-slate-200 dark:bg-[#1E1E2C] text-slate-400 dark:text-slate-600 cursor-not-allowed'
                           }`}
                         >
@@ -3997,7 +4078,7 @@ export default function App() {
                             <ArrowLeft className="w-5 h-5" />
                           </button>
                           <span className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full ${
-                            themeMode === 'light' ? 'bg-[#6C5CE7]/10 text-[#6C5CE7]' : 'bg-[#6C5CE7]/20 text-[#A29BFE]'
+                            themeMode === 'light' ? 'bg-gradient-to-r from-wachy-accent-start via-wachy-accent-middle to-wachy-accent-end/10 text-wachy-accent-active' : 'bg-gradient-to-r from-wachy-accent-start via-wachy-accent-middle to-wachy-accent-end/20 text-wachy-accent-light'
                           }`}>
                             Step 1 of 2
                           </span>
@@ -4040,7 +4121,7 @@ export default function App() {
                                   value={profileName}
                                   onChange={(e) => setProfileName(e.target.value)}
                                   placeholder="Enter your name"
-                                  className={`w-full h-12 pl-10 pr-4 rounded-xl border text-sm font-medium transition focus:outline-none focus:ring-2 focus:ring-[#6C5CE7]/50 ${
+                                  className={`w-full h-12 pl-10 pr-4 rounded-xl border text-sm font-medium transition focus:outline-none focus:ring-2 focus:ring-wachy-accent-active/50 ${
                                     themeMode === 'light'
                                       ? 'bg-slate-50 border-slate-300 text-slate-900 focus:bg-white placeholder:text-slate-400'
                                       : 'bg-[#151525] border-[#2A2A40] text-white focus:bg-[#19192C] placeholder:text-slate-500'
@@ -4072,7 +4153,7 @@ export default function App() {
                                   max={new Date().toISOString().split('T')[0]}
                                   value={profileDob}
                                   onChange={(e) => setProfileDob(e.target.value)}
-                                  className={`w-full h-12 pl-10 pr-4 rounded-xl border text-sm font-medium transition focus:outline-none focus:ring-2 focus:ring-[#6C5CE7]/50 ${
+                                  className={`w-full h-12 pl-10 pr-4 rounded-xl border text-sm font-medium transition focus:outline-none focus:ring-2 focus:ring-wachy-accent-active/50 ${
                                     themeMode === 'light'
                                       ? 'bg-slate-50 border-slate-300 text-slate-900 focus:bg-white placeholder:text-slate-400'
                                       : 'bg-[#151525] border-[#2A2A40] text-white focus:bg-[#19192C] placeholder:text-slate-500'
@@ -4104,8 +4185,8 @@ export default function App() {
                                   className={`p-3 rounded-2xl border flex flex-col items-center justify-center text-center transition active:scale-95 ${
                                     profileGender === 'male'
                                       ? themeMode === 'light'
-                                        ? 'border-[#6C5CE7] bg-[#6C5CE7]/10 text-[#6C5CE7] ring-1 ring-[#6C5CE7]'
-                                        : 'border-[#6C5CE7] bg-[#6C5CE7]/20 text-[#A29BFE] ring-1 ring-[#6C5CE7]'
+                                        ? 'border-wachy-accent-active bg-gradient-to-r from-wachy-accent-start via-wachy-accent-middle to-wachy-accent-end/10 text-wachy-accent-active ring-1 ring-wachy-accent-active'
+                                        : 'border-wachy-accent-active bg-gradient-to-r from-wachy-accent-start via-wachy-accent-middle to-wachy-accent-end/20 text-wachy-accent-light ring-1 ring-wachy-accent-active'
                                       : themeMode === 'light'
                                       ? 'border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700'
                                       : 'border-[#222238] bg-[#141424] hover:bg-[#1C1C30] text-slate-300'
@@ -4113,14 +4194,14 @@ export default function App() {
                                 >
                                   <div className={`w-8 h-8 rounded-full flex items-center justify-center mb-1.5 ${
                                     profileGender === 'male'
-                                      ? 'bg-[#6C5CE7] text-white'
+                                      ? 'bg-gradient-to-r from-wachy-accent-start via-wachy-accent-middle to-wachy-accent-end text-wachy-on-accent'
                                       : themeMode === 'light' ? 'bg-slate-200 text-slate-700' : 'bg-white/10 text-slate-300'
                                   }`}>
                                     <span className="text-sm font-bold">♂</span>
                                   </div>
                                   <span className={`text-xs font-bold ${
                                     profileGender === 'male'
-                                      ? themeMode === 'light' ? 'text-[#6C5CE7]' : 'text-white'
+                                      ? themeMode === 'light' ? 'text-wachy-accent-active' : 'text-white'
                                       : themeMode === 'light' ? 'text-slate-700' : 'text-slate-300'
                                   }`}>Male</span>
                                 </button>
@@ -4133,8 +4214,8 @@ export default function App() {
                                   className={`p-3 rounded-2xl border flex flex-col items-center justify-center text-center transition active:scale-95 ${
                                     profileGender === 'female'
                                       ? themeMode === 'light'
-                                        ? 'border-[#6C5CE7] bg-[#6C5CE7]/10 text-[#6C5CE7] ring-1 ring-[#6C5CE7]'
-                                        : 'border-[#6C5CE7] bg-[#6C5CE7]/20 text-[#A29BFE] ring-1 ring-[#6C5CE7]'
+                                        ? 'border-wachy-accent-active bg-gradient-to-r from-wachy-accent-start via-wachy-accent-middle to-wachy-accent-end/10 text-wachy-accent-active ring-1 ring-wachy-accent-active'
+                                        : 'border-wachy-accent-active bg-gradient-to-r from-wachy-accent-start via-wachy-accent-middle to-wachy-accent-end/20 text-wachy-accent-light ring-1 ring-wachy-accent-active'
                                       : themeMode === 'light'
                                       ? 'border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700'
                                       : 'border-[#222238] bg-[#141424] hover:bg-[#1C1C30] text-slate-300'
@@ -4142,14 +4223,14 @@ export default function App() {
                                 >
                                   <div className={`w-8 h-8 rounded-full flex items-center justify-center mb-1.5 ${
                                     profileGender === 'female'
-                                      ? 'bg-[#6C5CE7] text-white'
+                                      ? 'bg-gradient-to-r from-wachy-accent-start via-wachy-accent-middle to-wachy-accent-end text-wachy-on-accent'
                                       : themeMode === 'light' ? 'bg-slate-200 text-slate-700' : 'bg-white/10 text-slate-300'
                                   }`}>
                                     <span className="text-sm font-bold">♀</span>
                                   </div>
                                   <span className={`text-xs font-bold ${
                                     profileGender === 'female'
-                                      ? themeMode === 'light' ? 'text-[#6C5CE7]' : 'text-white'
+                                      ? themeMode === 'light' ? 'text-wachy-accent-active' : 'text-white'
                                       : themeMode === 'light' ? 'text-slate-700' : 'text-slate-300'
                                   }`}>Female</span>
                                 </button>
@@ -4162,8 +4243,8 @@ export default function App() {
                                   className={`p-3 rounded-2xl border flex flex-col items-center justify-center text-center transition active:scale-95 ${
                                     profileGender === 'other'
                                       ? themeMode === 'light'
-                                        ? 'border-[#6C5CE7] bg-[#6C5CE7]/10 text-[#6C5CE7] ring-1 ring-[#6C5CE7]'
-                                        : 'border-[#6C5CE7] bg-[#6C5CE7]/20 text-[#A29BFE] ring-1 ring-[#6C5CE7]'
+                                        ? 'border-wachy-accent-active bg-gradient-to-r from-wachy-accent-start via-wachy-accent-middle to-wachy-accent-end/10 text-wachy-accent-active ring-1 ring-wachy-accent-active'
+                                        : 'border-wachy-accent-active bg-gradient-to-r from-wachy-accent-start via-wachy-accent-middle to-wachy-accent-end/20 text-wachy-accent-light ring-1 ring-wachy-accent-active'
                                       : themeMode === 'light'
                                       ? 'border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700'
                                       : 'border-[#222238] bg-[#141424] hover:bg-[#1C1C30] text-slate-300'
@@ -4171,14 +4252,14 @@ export default function App() {
                                 >
                                   <div className={`w-8 h-8 rounded-full flex items-center justify-center mb-1.5 ${
                                     profileGender === 'other'
-                                      ? 'bg-[#6C5CE7] text-white'
+                                      ? 'bg-gradient-to-r from-wachy-accent-start via-wachy-accent-middle to-wachy-accent-end text-wachy-on-accent'
                                       : themeMode === 'light' ? 'bg-slate-200 text-slate-700' : 'bg-white/10 text-slate-300'
                                   }`}>
                                     <Sparkles className="w-4 h-4" />
                                   </div>
                                   <span className={`text-[11px] font-bold tracking-tight ${
                                     profileGender === 'other'
-                                      ? themeMode === 'light' ? 'text-[#6C5CE7]' : 'text-white'
+                                      ? themeMode === 'light' ? 'text-wachy-accent-active' : 'text-white'
                                       : themeMode === 'light' ? 'text-slate-700' : 'text-slate-300'
                                   }`}>Other / LGBTQ+</span>
                                 </button>
@@ -4196,7 +4277,7 @@ export default function App() {
                           onClick={handleCompleteProfile}
                           className={`w-full h-14 rounded-2xl font-semibold text-sm transition flex items-center justify-center space-x-2 ${
                             isProfileComplete() && !isSavingProfile
-                              ? 'bg-[#6C5CE7] hover:bg-[#5849DF] text-white shadow-lg shadow-[#6C5CE7]/30 active:scale-[0.98]'
+                              ? 'bg-gradient-to-r from-wachy-accent-start via-wachy-accent-middle to-wachy-accent-end hover:brightness-95 text-wachy-on-accent shadow-lg shadow-wachy-accent-active/30 active:scale-[0.98]'
                               : themeMode === 'light'
                               ? 'bg-slate-200 text-slate-400 cursor-not-allowed'
                               : 'bg-white/10 text-slate-500 cursor-not-allowed'
@@ -4233,7 +4314,7 @@ export default function App() {
                             <ArrowLeft className="w-5 h-5" />
                           </button>
                           <span className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full ${
-                            themeMode === 'light' ? 'bg-[#6C5CE7]/10 text-[#6C5CE7]' : 'bg-[#6C5CE7]/20 text-[#A29BFE]'
+                            themeMode === 'light' ? 'bg-gradient-to-r from-wachy-accent-start via-wachy-accent-middle to-wachy-accent-end/10 text-wachy-accent-active' : 'bg-gradient-to-r from-wachy-accent-start via-wachy-accent-middle to-wachy-accent-end/20 text-wachy-accent-light'
                           }`}>
                             Step 2 of 2
                           </span>
@@ -4265,8 +4346,8 @@ export default function App() {
                           <div className="flex items-start space-x-3">
                             <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 mt-0.5 ${
                               themeMode === 'light'
-                                ? 'bg-[#6C5CE7]/10 text-[#6C5CE7]'
-                                : 'bg-[#6C5CE7]/20 text-[#A29BFE]'
+                                ? 'bg-gradient-to-r from-wachy-accent-start via-wachy-accent-middle to-wachy-accent-end/10 text-wachy-accent-active'
+                                : 'bg-gradient-to-r from-wachy-accent-start via-wachy-accent-middle to-wachy-accent-end/20 text-wachy-accent-light'
                             }`}>
                               <ShieldCheck className="w-5 h-5" />
                             </div>
@@ -4297,7 +4378,7 @@ export default function App() {
                             type="button"
                             onClick={() => setActiveLegalModal('terms')}
                             className={`font-semibold hover:underline inline cursor-pointer ${
-                              themeMode === 'light' ? 'text-[#6C5CE7]' : 'text-[#A29BFE]'
+                              themeMode === 'light' ? 'text-wachy-accent-active' : 'text-wachy-accent-light'
                             }`}
                           >
                             Terms of Service
@@ -4307,7 +4388,7 @@ export default function App() {
                             type="button"
                             onClick={() => setActiveLegalModal('privacy')}
                             className={`font-semibold hover:underline inline cursor-pointer ${
-                              themeMode === 'light' ? 'text-[#6C5CE7]' : 'text-[#A29BFE]'
+                              themeMode === 'light' ? 'text-wachy-accent-active' : 'text-wachy-accent-light'
                             }`}
                           >
                             Privacy Policy
@@ -4320,7 +4401,7 @@ export default function App() {
                           type="button"
                           onClick={handleAcceptTermsAndContinue}
                           disabled={isRecordingConsent}
-                          className="w-full h-14 rounded-2xl bg-[#6C5CE7] hover:bg-[#5849DF] text-white font-semibold text-sm shadow-lg shadow-[#6C5CE7]/30 transition active:scale-[0.98] flex items-center justify-center space-x-2"
+                          className="w-full h-14 rounded-2xl bg-gradient-to-r from-wachy-accent-start via-wachy-accent-middle to-wachy-accent-end hover:brightness-95 text-wachy-on-accent font-semibold text-sm shadow-lg shadow-wachy-accent-active/30 transition active:scale-[0.98] flex items-center justify-center space-x-2"
                         >
                           {isRecordingConsent ? (
                             <>
@@ -4345,7 +4426,7 @@ export default function App() {
                               themeMode === 'light' ? 'border-slate-200' : 'border-white/10'
                             }`}>
                               <div className="flex items-center space-x-2">
-                                <FileText className={`w-4 h-4 ${themeMode === 'light' ? 'text-[#6C5CE7]' : 'text-[#A29BFE]'}`} />
+                                <FileText className={`w-4 h-4 ${themeMode === 'light' ? 'text-wachy-accent-active' : 'text-wachy-accent-light'}`} />
                                 <h3 className={`text-sm font-bold ${
                                   themeMode === 'light' ? 'text-slate-900' : 'text-white'
                                 }`}>
@@ -4401,7 +4482,7 @@ export default function App() {
                             <button
                               type="button"
                               onClick={() => setActiveLegalModal(null)}
-                              className="w-full h-11 rounded-xl bg-[#6C5CE7] hover:bg-[#5849DF] text-white font-semibold text-xs transition"
+                              className="w-full h-11 rounded-xl bg-gradient-to-r from-wachy-accent-start via-wachy-accent-middle to-wachy-accent-end hover:brightness-95 text-wachy-on-accent font-semibold text-xs transition"
                             >
                               Close Document Preview
                             </button>
@@ -4702,7 +4783,7 @@ export default function App() {
                                     <div
                                       className={`p-3 rounded-2xl text-xs leading-relaxed ${
                                         isMe
-                                          ? 'bg-[#6C5CE7] text-white rounded-tr-xs shadow-sm shadow-[#6C5CE7]/20'
+                                          ? 'bg-gradient-to-r from-wachy-accent-start via-wachy-accent-middle to-wachy-accent-end text-wachy-on-accent rounded-tr-xs shadow-sm shadow-wachy-accent-active/20'
                                           : themeMode === 'light'
                                           ? 'bg-slate-100 text-slate-800 border border-slate-200 rounded-tl-xs'
                                           : 'bg-[#18182A] text-slate-200 border border-[#26263C] rounded-tl-xs'
@@ -4725,12 +4806,12 @@ export default function App() {
                                           }
                                           className={`w-6 h-6 rounded-full flex items-center justify-center text-[10px] transition ${
                                             msg.userReaction
-                                              ? 'text-[#6C5CE7] bg-[#6C5CE7]/10'
+                                              ? 'text-wachy-accent-active bg-gradient-to-r from-wachy-accent-start via-wachy-accent-middle to-wachy-accent-end/10'
                                               : 'text-slate-400 hover:text-slate-200'
                                           }`}
                                           title="Add Reaction"
                                         >
-                                          {msg.userReaction ? <Heart className="w-3.5 h-3.5 fill-[#6C5CE7]" /> : <Heart className="w-3.5 h-3.5" />}
+                                          {msg.userReaction ? <Heart className="w-3.5 h-3.5 fill-wachy-accent-active" /> : <Heart className="w-3.5 h-3.5" />}
                                         </button>
 
                                         {/* Dedicated Comment Thread Trigger */}
@@ -4739,7 +4820,7 @@ export default function App() {
                                             setActiveCommentMessageId(msg.id);
                                             setCurrentScreenId('global_chat_comments');
                                           }}
-                                          className="h-6 px-1.5 rounded-full flex items-center space-x-1 text-slate-400 hover:text-[#6C5CE7] transition"
+                                          className="h-6 px-1.5 rounded-full flex items-center space-x-1 text-slate-400 hover:text-wachy-accent-active transition"
                                           title="Open Comment Thread"
                                         >
                                           <MessageSquare className="w-3.5 h-3.5" />
@@ -4779,7 +4860,7 @@ export default function App() {
                                                       isOnline: msg.isOnline
                                                     });
                                                   }}
-                                                  className="w-full px-3 py-1.5 text-left hover:bg-[#6C5CE7]/10 flex items-center space-x-2"
+                                                  className="w-full px-3 py-1.5 text-left hover:bg-gradient-to-r from-wachy-accent-start via-wachy-accent-middle to-wachy-accent-end/10 flex items-center space-x-2"
                                                 >
                                                   <User className="w-3.5 h-3.5 text-[#00CEC9]" />
                                                   <span>View Profile</span>
@@ -4826,7 +4907,7 @@ export default function App() {
                                             key={emoji}
                                             onClick={() => handleToggleReaction(msg.id, emoji)}
                                             className={`w-7 h-7 rounded-full flex items-center justify-center text-sm transition active:scale-125 ${
-                                              msg.userReaction === emoji ? 'bg-[#6C5CE7]/30 ring-1 ring-[#6C5CE7]' : 'hover:bg-white/10'
+                                              msg.userReaction === emoji ? 'bg-gradient-to-r from-wachy-accent-start via-wachy-accent-middle to-wachy-accent-end/30 ring-1 ring-wachy-accent-active' : 'hover:bg-white/10'
                                             }`}
                                           >
                                             {emoji}
@@ -4846,7 +4927,7 @@ export default function App() {
                                               onClick={() => handleToggleReaction(msg.id, emoji)}
                                               className={`px-2 py-0.5 rounded-full text-[10px] flex items-center space-x-1 border transition active:scale-90 ${
                                                 userPicked
-                                                  ? 'bg-[#6C5CE7]/20 border-[#6C5CE7] text-[#6C5CE7] dark:text-[#A29BFE]'
+                                                  ? 'bg-gradient-to-r from-wachy-accent-start via-wachy-accent-middle to-wachy-accent-end/20 border-wachy-accent-active text-wachy-accent-active dark:text-wachy-accent-light'
                                                   : themeMode === 'light'
                                                   ? 'bg-white border-slate-200 text-slate-600 hover:bg-slate-100'
                                                   : 'bg-[#141422] border-[#222234] text-slate-400 hover:text-white'
@@ -4880,7 +4961,7 @@ export default function App() {
                               if (e.key === 'Enter') handleSendChatMessage();
                             }}
                             placeholder="Message Global Chat..."
-                            className={`flex-1 h-11 px-4 rounded-xl border text-xs font-medium outline-none transition focus:ring-2 focus:ring-[#6C5CE7]/50 ${
+                            className={`flex-1 h-11 px-4 rounded-xl border text-xs font-medium outline-none transition focus:ring-2 focus:ring-wachy-accent-active/50 ${
                               themeMode === 'light'
                                 ? 'bg-slate-50 border-slate-200 text-slate-900 focus:bg-white placeholder:text-slate-400'
                                 : 'bg-[#18182A] border-[#282840] text-white focus:bg-[#1E1E34] placeholder:text-slate-500'
@@ -4891,7 +4972,7 @@ export default function App() {
                             disabled={!chatInputText.trim()}
                             className={`w-11 h-11 rounded-xl flex items-center justify-center transition active:scale-95 ${
                               chatInputText.trim()
-                                ? 'bg-[#6C5CE7] hover:bg-[#5849DF] text-white shadow-md shadow-[#6C5CE7]/30'
+                                ? 'bg-gradient-to-r from-wachy-accent-start via-wachy-accent-middle to-wachy-accent-end hover:brightness-95 text-wachy-on-accent shadow-md shadow-wachy-accent-active/30'
                                 : 'bg-slate-200 dark:bg-white/10 text-slate-400 dark:text-slate-600 cursor-not-allowed'
                             }`}
                           >
@@ -5034,7 +5115,7 @@ export default function App() {
                                       <div
                                         className={`p-2.5 rounded-2xl text-xs leading-relaxed ${
                                           isMe
-                                            ? 'bg-[#6C5CE7] text-white rounded-tr-xs'
+                                            ? 'bg-gradient-to-r from-wachy-accent-start via-wachy-accent-middle to-wachy-accent-end text-wachy-on-accent rounded-tr-xs'
                                             : themeMode === 'light'
                                             ? 'bg-slate-100 text-slate-800 border border-slate-200 rounded-tl-xs'
                                             : 'bg-[#18182A] text-slate-200 border border-[#26263C] rounded-tl-xs'
@@ -5055,10 +5136,10 @@ export default function App() {
                                               )
                                             }
                                             className={`w-5 h-5 rounded-full flex items-center justify-center text-[9px] ${
-                                              comment.userReaction ? 'text-[#6C5CE7]' : 'text-slate-400 hover:text-slate-200'
+                                              comment.userReaction ? 'text-wachy-accent-active' : 'text-slate-400 hover:text-slate-200'
                                             }`}
                                           >
-                                            <Heart className={`w-3 h-3 ${comment.userReaction ? 'fill-[#6C5CE7]' : ''}`} />
+                                            <Heart className={`w-3 h-3 ${comment.userReaction ? 'fill-wachy-accent-active' : ''}`} />
                                           </button>
 
                                           {!isMe && (
@@ -5089,7 +5170,7 @@ export default function App() {
                                                         isOnline: comment.isOnline
                                                       });
                                                     }}
-                                                    className="w-full px-3 py-1.5 text-left hover:bg-[#6C5CE7]/10 flex items-center space-x-2"
+                                                    className="w-full px-3 py-1.5 text-left hover:bg-gradient-to-r from-wachy-accent-start via-wachy-accent-middle to-wachy-accent-end/10 flex items-center space-x-2"
                                                   >
                                                     <User className="w-3.5 h-3.5 text-[#00CEC9]" />
                                                     <span>View Profile</span>
@@ -5136,7 +5217,7 @@ export default function App() {
                                               key={emoji}
                                               onClick={() => handleToggleCommentReaction(activeCommentMessageId, comment.id, emoji)}
                                               className={`w-6 h-6 rounded-full flex items-center justify-center text-xs ${
-                                                comment.userReaction === emoji ? 'bg-[#6C5CE7]/30' : 'hover:bg-white/10'
+                                                comment.userReaction === emoji ? 'bg-gradient-to-r from-wachy-accent-start via-wachy-accent-middle to-wachy-accent-end/30' : 'hover:bg-white/10'
                                               }`}
                                             >
                                               {emoji}
@@ -5154,7 +5235,7 @@ export default function App() {
                                               onClick={() => handleToggleCommentReaction(activeCommentMessageId, comment.id, emoji)}
                                               className={`px-1.5 py-0.5 rounded-full text-[9px] flex items-center space-x-1 border ${
                                                 comment.userReaction === emoji
-                                                  ? 'bg-[#6C5CE7]/20 border-[#6C5CE7] text-[#6C5CE7]'
+                                                  ? 'bg-gradient-to-r from-wachy-accent-start via-wachy-accent-middle to-wachy-accent-end/20 border-wachy-accent-active text-wachy-accent-active'
                                                   : 'bg-black/10 border-white/10 text-slate-400'
                                               }`}
                                             >
@@ -5186,7 +5267,7 @@ export default function App() {
                               if (e.key === 'Enter') handleSendComment();
                             }}
                             placeholder="Write a reply..."
-                            className={`flex-1 h-10 px-3.5 rounded-xl border text-xs font-medium outline-none transition focus:ring-2 focus:ring-[#6C5CE7]/50 ${
+                            className={`flex-1 h-10 px-3.5 rounded-xl border text-xs font-medium outline-none transition focus:ring-2 focus:ring-wachy-accent-active/50 ${
                               themeMode === 'light'
                                 ? 'bg-slate-50 border-slate-200 text-slate-900 focus:bg-white placeholder:text-slate-400'
                                 : 'bg-[#18182A] border-[#282840] text-white focus:bg-[#1E1E34] placeholder:text-slate-500'
@@ -5197,7 +5278,7 @@ export default function App() {
                             disabled={!commentInputText.trim()}
                             className={`w-10 h-10 rounded-xl flex items-center justify-center transition active:scale-95 ${
                               commentInputText.trim()
-                                ? 'bg-[#6C5CE7] hover:bg-[#5849DF] text-white shadow-md'
+                                ? 'bg-gradient-to-r from-wachy-accent-start via-wachy-accent-middle to-wachy-accent-end hover:brightness-95 text-wachy-on-accent shadow-md'
                                 : 'bg-slate-200 dark:bg-white/10 text-slate-400 cursor-not-allowed'
                             }`}
                           >
@@ -5238,7 +5319,7 @@ export default function App() {
 
                       {/* Empty Notification State */}
                       <div className="flex-1 flex flex-col items-center justify-center p-6 text-center">
-                        <div className="w-16 h-16 rounded-full bg-[#6C5CE7]/10 flex items-center justify-center mb-4 text-[#6C5CE7]">
+                        <div className="w-16 h-16 rounded-full bg-gradient-to-r from-wachy-accent-start via-wachy-accent-middle to-wachy-accent-end/10 flex items-center justify-center mb-4 text-wachy-accent-active">
                           <Bell className="w-8 h-8" />
                         </div>
                         <h4 className={`text-base font-bold mb-1.5 ${themeMode === 'light' ? 'text-slate-900' : 'text-white'}`}>
@@ -5271,6 +5352,8 @@ export default function App() {
                       grantedPermissions={grantedPermissions}
                       showOnlineStatus={showOnlineStatus}
                       onToggleShowOnlineStatus={handleToggleShowOnlineStatus}
+                      selectedAccentId={selectedAccentId}
+                      onSelectAccent={handleSelectAccent}
                       onShowToast={showNotification}
                     />
                   )}
@@ -5364,7 +5447,7 @@ export default function App() {
                               showNotification(next ? 'Global Chat notifications turned ON' : 'Global Chat notifications turned OFF');
                             }}
                             className={`w-11 h-6 rounded-full transition-colors relative ${
-                              globalChatNotificationsEnabled ? 'bg-[#6C5CE7]' : 'bg-slate-600'
+                              globalChatNotificationsEnabled ? 'bg-gradient-to-r from-wachy-accent-start via-wachy-accent-middle to-wachy-accent-end' : 'bg-slate-600'
                             }`}
                           >
                             <span className={`w-4 h-4 rounded-full bg-white absolute top-1 transition-transform ${
@@ -5391,7 +5474,7 @@ export default function App() {
                                   </div>
                                   <button
                                     onClick={() => handleUnmuteUser(user.userId, user.username)}
-                                    className="px-2.5 py-1 rounded-lg border border-[#6C5CE7] text-[#6C5CE7] dark:text-[#A29BFE] text-[11px] font-semibold hover:bg-[#6C5CE7]/10"
+                                    className="px-2.5 py-1 rounded-lg border border-wachy-accent-active text-wachy-accent-active dark:text-wachy-accent-light text-[11px] font-semibold hover:bg-gradient-to-r from-wachy-accent-start via-wachy-accent-middle to-wachy-accent-end/10"
                                   >
                                     Unmute
                                   </button>
@@ -5403,7 +5486,7 @@ export default function App() {
 
                         <button
                           onClick={() => setIsGlobalChatSettingsOpen(false)}
-                          className="mt-4 w-full h-11 rounded-xl bg-[#6C5CE7] text-white text-xs font-semibold"
+                          className="mt-4 w-full h-11 rounded-xl bg-gradient-to-r from-wachy-accent-start via-wachy-accent-middle to-wachy-accent-end text-wachy-on-accent text-xs font-semibold"
                         >
                           Done
                         </button>
@@ -5417,7 +5500,7 @@ export default function App() {
                       <div className={`w-full max-w-xs rounded-3xl p-5 border shadow-2xl text-center ${
                         themeMode === 'light' ? 'bg-white border-slate-200 text-slate-900' : 'bg-[#161628] border-[#2C2C46] text-white'
                       }`}>
-                        <div className="w-16 h-16 rounded-full bg-gradient-to-tr from-[#6C5CE7] to-[#00CEC9] p-0.5 mx-auto mb-2">
+                        <div className="w-16 h-16 rounded-full bg-gradient-to-tr from-wachy-accent-active to-[#00CEC9] p-0.5 mx-auto mb-2">
                           <div className="w-full h-full rounded-full bg-[#18182C] flex items-center justify-center text-lg font-bold text-white">
                             {selectedProfileUser.displayName.charAt(0)}
                           </div>
@@ -5527,7 +5610,7 @@ export default function App() {
           <div className="space-y-6">
             <div className="bg-[#0E0E1B] border border-[#202035] rounded-2xl p-6 shadow-xl">
               <h2 className="text-lg font-bold text-white mb-2 flex items-center space-x-2">
-                <Layers className="w-5 h-5 text-[#6C5CE7]" />
+                <Layers className="w-5 h-5 text-wachy-accent-active" />
                 <span>Wachy New User Onboarding & Auth Architecture</span>
               </h2>
               <p className="text-sm text-slate-400 leading-relaxed mb-6">
@@ -5536,7 +5619,7 @@ export default function App() {
 
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
                 <div className="bg-[#141424] border border-[#232338] p-4 rounded-xl">
-                  <div className="text-xs font-bold text-[#A29BFE] uppercase mb-1">1. Login Entry</div>
+                  <div className="text-xs font-bold text-wachy-accent-light uppercase mb-1">1. Login Entry</div>
                   <h3 className="text-sm font-semibold text-white mb-2">Passwordless Auth</h3>
                   <p className="text-xs text-slate-400">
                     Google, Facebook, Phone + OTP, and Email + OTP with zero terms footer friction.
@@ -5544,7 +5627,7 @@ export default function App() {
                 </div>
 
                 <div className="bg-[#141424] border border-[#232338] p-4 rounded-xl">
-                  <div className="text-xs font-bold text-[#A29BFE] uppercase mb-1">2. OTP Verify</div>
+                  <div className="text-xs font-bold text-wachy-accent-light uppercase mb-1">2. OTP Verify</div>
                   <h3 className="text-sm font-semibold text-white mb-2">Length-Agnostic OTP</h3>
                   <p className="text-xs text-slate-400">
                     Unified single input field verifying phone or email code. Triggers backend user check.
@@ -5552,7 +5635,7 @@ export default function App() {
                 </div>
 
                 <div className="bg-[#141424] border border-[#232338] p-4 rounded-xl">
-                  <div className="text-xs font-bold text-[#A29BFE] uppercase mb-1">3. Profile Info</div>
+                  <div className="text-xs font-bold text-wachy-accent-light uppercase mb-1">3. Profile Info</div>
                   <h3 className="text-sm font-semibold text-white mb-2">Profile Details</h3>
                   <p className="text-xs text-slate-400">
                     Collects Name, Date of Birth (non-future calendar), and Gender (3 icon-based cards).
@@ -5560,7 +5643,7 @@ export default function App() {
                 </div>
 
                 <div className="bg-[#141424] border border-[#232338] p-4 rounded-xl">
-                  <div className="text-xs font-bold text-[#A29BFE] uppercase mb-1">4. Welcome Consent</div>
+                  <div className="text-xs font-bold text-wachy-accent-light uppercase mb-1">4. Welcome Consent</div>
                   <h3 className="text-sm font-semibold text-white mb-2">Terms & Privacy</h3>
                   <p className="text-xs text-slate-400">
                     "Your account is ready." screen with community responsibility guidelines & Terms acceptance.
@@ -5568,7 +5651,7 @@ export default function App() {
                 </div>
 
                 <div className="bg-[#141424] border border-[#232338] p-4 rounded-xl">
-                  <div className="text-xs font-bold text-[#A29BFE] uppercase mb-1">5. Global Chat</div>
+                  <div className="text-xs font-bold text-wachy-accent-light uppercase mb-1">5. Global Chat</div>
                   <h3 className="text-sm font-semibold text-white mb-2">Cinema Lounge</h3>
                   <p className="text-xs text-slate-400">
                     Existing users land directly after OTP. New users land after completing profile and terms consent.
@@ -5592,12 +5675,12 @@ export default function App() {
                     onClick={() => setActiveCodeFile(fileName)}
                     className={`w-full p-3 rounded-xl flex items-center justify-between text-left transition ${
                       isCurrent
-                        ? 'bg-[#6C5CE7]/20 border border-[#6C5CE7] text-white shadow-md'
+                        ? 'bg-gradient-to-r from-wachy-accent-start via-wachy-accent-middle to-wachy-accent-end/20 border border-wachy-accent-active text-white shadow-md'
                         : 'bg-[#141424] border border-[#1E1E30] hover:bg-[#1A1A2E] text-slate-300'
                     }`}
                   >
                     <div className="flex items-center space-x-2.5">
-                      <Code2 className={`w-4 h-4 ${isCurrent ? 'text-[#A29BFE]' : 'text-slate-400'}`} />
+                      <Code2 className={`w-4 h-4 ${isCurrent ? 'text-wachy-accent-light' : 'text-slate-400'}`} />
                       <span className="text-xs font-mono font-semibold">{fileName}</span>
                     </div>
                     {isCurrent && <div className="w-1.5 h-1.5 rounded-full bg-[#00CEC9]" />}

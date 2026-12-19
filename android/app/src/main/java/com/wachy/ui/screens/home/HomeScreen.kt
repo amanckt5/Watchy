@@ -402,7 +402,7 @@ fun HomeScreen(
                                     .height(52.dp),
                                 shape = RoundedCornerShape(24.dp),
                                 colors = OutlinedTextFieldDefaults.colors(
-                                    focusedBorderColor = WachyPrimary,
+                                    focusedBorderColor = MaterialTheme.colorScheme.primary,
                                     unfocusedBorderColor = frostedGlassBorder,
                                     focusedContainerColor = frostedGlassBg,
                                     unfocusedContainerColor = frostedGlassBg
@@ -429,7 +429,7 @@ fun HomeScreen(
                                     Icon(
                                         imageVector = Icons.Default.History,
                                         contentDescription = "Watched History",
-                                        tint = WachyPrimary,
+                                        tint = MaterialTheme.colorScheme.primary,
                                         modifier = Modifier.size(18.dp)
                                     )
                                     Text(
@@ -519,7 +519,7 @@ fun HomeScreen(
                                         },
                                         shape = RoundedCornerShape(22.dp),
                                         colors = FilterChipDefaults.filterChipColors(
-                                            selectedContainerColor = WachyPrimary,
+                                            selectedContainerColor = MaterialTheme.colorScheme.primary,
                                             selectedLabelColor = Color.White,
                                             containerColor = frostedGlassBg,
                                             labelColor = MaterialTheme.colorScheme.onSurfaceVariant
@@ -527,7 +527,7 @@ fun HomeScreen(
                                         border = FilterChipDefaults.filterChipBorder(
                                             enabled = true,
                                             selected = isSelected,
-                                            borderColor = if (isSelected) WachyPrimary else frostedGlassBorder,
+                                            borderColor = if (isSelected) MaterialTheme.colorScheme.primary else frostedGlassBorder,
                                             borderWidth = 1.dp
                                         )
                                     )
@@ -753,7 +753,7 @@ fun HomeScreen(
                             Icon(
                                 imageVector = Icons.Default.Info,
                                 contentDescription = null,
-                                tint = WachyPrimary,
+                                tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(16.dp)
                             )
                             Text(
@@ -823,7 +823,7 @@ confirmJoinRoom?.let { room ->
                         Icon(
                             imageVector = Icons.Default.Group,
                             contentDescription = null,
-                            tint = WachyPrimary,
+                            tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(16.dp)
                         )
                         Text(
@@ -844,7 +844,7 @@ confirmJoinRoom?.let { room ->
                     onJoinParty(roomToJoin.id)
                 },
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = WachyPrimary,
+                    containerColor = MaterialTheme.colorScheme.primary,
                     contentColor = Color.White
                 ),
                 shape = RoundedCornerShape(10.dp)
@@ -994,7 +994,7 @@ pendingApprovalCode?.let { code ->
         confirmButton = {
             Button(
                 onClick = { pendingApprovalCode = null },
-                colors = ButtonDefaults.buttonColors(containerColor = WachyPrimary)
+                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
             ) {
                 Text("OK", fontWeight = FontWeight.Bold)
             }
@@ -1105,15 +1105,15 @@ fun HomeTopBar(
                     modifier = Modifier
                         .size(36.dp)
                         .clip(CircleShape)
-                        .background(WachyPrimary.copy(alpha = 0.2f))
-                        .border(1.5.dp, WachyPrimary, CircleShape)
+                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.2f))
+                        .border(1.5.dp, MaterialTheme.colorScheme.primary, CircleShape)
                         .clickable { onNavigateToProfile() },
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.Default.Person,
                         contentDescription = "Profile",
-                        tint = WachyPrimary,
+                        tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(20.dp)
                     )
                 }
@@ -1273,7 +1273,7 @@ fun WatchPartyFeedCard(
                             modifier = Modifier
                                 .size(44.dp)
                                 .clip(CircleShape)
-                                .background(WachyPrimary.copy(alpha = 0.4f))
+                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.4f))
                                 .border(1.5.dp, Color.White.copy(alpha = 0.8f), CircleShape)
                                 .clickable(onClick = onHostClick),
                             contentAlignment = Alignment.Center
@@ -1484,9 +1484,10 @@ fun PlatformLogoBadge(
                     }
                 }
                 else -> {
+                    val accentColor = MaterialTheme.colorScheme.primary
                     Canvas(modifier = Modifier.size(22.dp)) {
                         drawRoundRect(
-                            color = Color(0xFF6C5CE7),
+                            color = accentColor,
                             cornerRadius = androidx.compose.ui.geometry.CornerRadius(6.dp.toPx(), 6.dp.toPx())
                         )
                         val path = Path().apply {
@@ -1680,12 +1681,12 @@ fun ParticipantRowItem(
                             .size(40.dp)
                             .clip(CircleShape)
                             .background(
-                                if (participant.isHost) WachyPrimary.copy(alpha = 0.25f)
+                                if (participant.isHost) MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)
                                 else MaterialTheme.colorScheme.primaryContainer
                             )
                             .border(
                                 1.5.dp,
-                                if (participant.isHost) WachyPrimary else MaterialTheme.colorScheme.outline.copy(alpha = 0.3f),
+                                if (participant.isHost) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.3f),
                                 CircleShape
                             ),
                         contentAlignment = Alignment.Center
@@ -1694,7 +1695,7 @@ fun ParticipantRowItem(
                             text = participant.displayName.take(1).uppercase(),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
-                            color = if (participant.isHost) WachyPrimary else MaterialTheme.colorScheme.onPrimaryContainer
+                            color = if (participant.isHost) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onPrimaryContainer
                         )
                     }
 
@@ -1725,13 +1726,13 @@ fun ParticipantRowItem(
                         if (participant.isHost) {
                             Surface(
                                 shape = RoundedCornerShape(4.dp),
-                                color = WachyPrimary.copy(alpha = 0.15f)
+                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)
                             ) {
                                 Text(
                                     text = "HOST",
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
-                                    color = WachyPrimary,
+                                    color = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
                                     fontSize = 10.sp
                                 )
@@ -1799,7 +1800,7 @@ fun EmptyPartyRoomsPlaceholder(
             Button(
                 onClick = onClearSearch,
                 shape = RoundedCornerShape(12.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = WachyPrimary)
+                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
             ) {
                 Text("Clear search")
             }
@@ -1807,7 +1808,7 @@ fun EmptyPartyRoomsPlaceholder(
             Button(
                 onClick = onCreateParty,
                 shape = RoundedCornerShape(12.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = WachyPrimary)
+                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
             ) {
                 Text("Start a Watch Party")
             }
@@ -1892,7 +1893,7 @@ fun DrawerMenuItem(
         Icon(
             imageVector = icon,
             contentDescription = title,
-            tint = WachyPrimary,
+            tint = MaterialTheme.colorScheme.primary,
             modifier = Modifier.size(22.dp)
         )
         Column(modifier = Modifier.weight(1f)) {
@@ -1943,13 +1944,13 @@ fun PremiumPreviewDialog(onDismiss: () -> Unit) {
                     modifier = Modifier
                         .size(60.dp)
                         .clip(CircleShape)
-                        .background(WachyPrimary.copy(alpha = 0.2f)),
+                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.2f)),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.Default.Star,
                         contentDescription = "Premium",
-                        tint = WachyPrimary,
+                        tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(28.dp)
                     )
                 }
@@ -1977,7 +1978,7 @@ fun PremiumPreviewDialog(onDismiss: () -> Unit) {
                     onClick = onDismiss,
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = WachyPrimary)
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
                 ) {
                     Text("Got It")
                 }
@@ -2182,7 +2183,7 @@ private fun PrivateRoomCodeMatchCard(
     Surface(
         shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-        border = BorderStroke(1.dp, WachyPrimary.copy(alpha = 0.35f)),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 6.dp)
@@ -2203,13 +2204,13 @@ private fun PrivateRoomCodeMatchCard(
                     modifier = Modifier
                         .size(40.dp)
                         .clip(CircleShape)
-                        .background(WachyPrimary.copy(alpha = 0.16f)),
+                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.Default.Lock,
                         contentDescription = "Private Room",
-                        tint = WachyPrimary,
+                        tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(20.dp)
                     )
                 }
@@ -2229,7 +2230,7 @@ private fun PrivateRoomCodeMatchCard(
             }
             Button(
                 onClick = onRequestJoinClick,
-                colors = ButtonDefaults.buttonColors(containerColor = WachyPrimary),
+                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                 shape = RoundedCornerShape(10.dp)
             ) {
                 Text("Unlock", fontWeight = FontWeight.Bold, fontSize = 12.sp)
@@ -2242,8 +2243,8 @@ private fun PrivateRoomCodeMatchCard(
 private fun PendingApprovalStatusCard(roomCode: String) {
     Surface(
         shape = RoundedCornerShape(14.dp),
-        color = WachyPrimary.copy(alpha = 0.10f),
-        border = BorderStroke(1.dp, WachyPrimary.copy(alpha = 0.30f)),
+        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.10f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.30f)),
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
@@ -2256,7 +2257,7 @@ private fun PendingApprovalStatusCard(roomCode: String) {
             Icon(
                 imageVector = Icons.Default.HourglassTop,
                 contentDescription = "Pending Approval",
-                tint = WachyPrimary,
+                tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(18.dp)
             )
             Column(modifier = Modifier.weight(1f)) {
@@ -2322,7 +2323,7 @@ private fun JoinRoomByCodeDialog(
                     if (err != null) errorMessage = err
                 },
                 enabled = codeInput.isNotBlank(),
-                colors = ButtonDefaults.buttonColors(containerColor = WachyPrimary)
+                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
             ) {
                 Text("Continue", fontWeight = FontWeight.Bold)
             }
@@ -2394,7 +2395,7 @@ private fun PrivateRoomPasswordDialog(
                     if (err != null) errorMessage = err
                 },
                 enabled = passwordInput.isNotBlank(),
-                colors = ButtonDefaults.buttonColors(containerColor = WachyPrimary)
+                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
             ) {
                 Text("Request to Join", fontWeight = FontWeight.Bold)
             }

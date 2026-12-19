@@ -29,13 +29,13 @@ export const WachyBottomNav: React.FC<WachyBottomNavProps> = ({
   onCreateParty
 }) => {
   const activeColorClass =
-    themeMode === 'light' ? 'text-[#6C5CE7]' : 'text-[#8C7FF8]';
+    themeMode === 'light' ? 'text-wachy-accent' : 'text-wachy-accent-dark';
   const inactiveColorClass =
     themeMode === 'light'
       ? 'text-slate-500 hover:text-slate-800'
       : 'text-slate-400 hover:text-slate-100';
   const activeBarClass =
-    themeMode === 'light' ? 'bg-[#6C5CE7]' : 'bg-[#8C7FF8]';
+    themeMode === 'light' ? 'bg-wachy-accent' : 'bg-wachy-accent-dark';
 
   const renderNavItem = (
     route: MainNavRoute,
@@ -55,7 +55,7 @@ export const WachyBottomNav: React.FC<WachyBottomNavProps> = ({
       >
         {icon}
         <span
-          className={`text-[9.5px] leading-tight mt-1 whitespace-nowrap truncate max-w-full tracking-tight ${
+          className={`text-[9.5px] leading-tight mt-0.5 whitespace-nowrap truncate max-w-full tracking-tight ${
             isSelected ? 'font-bold' : 'font-medium'
           }`}
         >
@@ -100,11 +100,11 @@ export const WachyBottomNav: React.FC<WachyBottomNavProps> = ({
           <button
             type="button"
             onClick={onCreateParty}
-            className="w-[46px] h-[46px] rounded-[16px] bg-gradient-to-br from-[#6C5CE7] to-[#8273F5] hover:from-[#5D4DDD] hover:to-[#7464ED] border border-white/25 text-white flex items-center justify-center shadow-md shadow-[#6C5CE7]/25 active:scale-95 transition-transform duration-150 cursor-pointer"
+            className="w-[46px] h-[46px] rounded-[16px] bg-gradient-to-br from-wachy-accent to-wachy-accent-end hover:brightness-95 border border-white/25 text-wachy-on-accent-light flex items-center justify-center shadow-md shadow-wachy-accent/25 active:scale-95 transition-transform duration-150 cursor-pointer"
             title="Create Room"
             aria-label="Create Room"
           >
-            <WachyCreateNavIcon className="w-[22px] h-[22px]" />
+            <WachyCreateNavIcon className="w-[24px] h-[24px]" />
           </button>
         </div>
 

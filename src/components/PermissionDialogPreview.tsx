@@ -73,7 +73,7 @@ export const PermissionDialogPreview: React.FC<PermissionDialogPreviewProps> = (
         <div className="flex flex-col space-y-2">
           <button
             onClick={onGrant}
-            className="w-full h-11 rounded-xl bg-[#6C5CE7] hover:bg-[#5849DF] text-white text-xs font-bold shadow-md shadow-[#6C5CE7]/30 transition active:scale-95 flex items-center justify-center space-x-1.5"
+            className="w-full h-11 rounded-xl bg-gradient-to-r from-wachy-accent-start via-wachy-accent-middle to-wachy-accent-end hover:brightness-95 text-wachy-on-accent text-xs font-bold shadow-md shadow-wachy-accent-active/30 transition active:scale-95 flex items-center justify-center space-x-1.5"
           >
             <Check className="w-4 h-4" />
             <span>Allow Permission</span>

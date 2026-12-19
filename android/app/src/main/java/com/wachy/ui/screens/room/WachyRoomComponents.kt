@@ -51,13 +51,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.wachy.data.model.*
 import com.wachy.ui.theme.WachyError
-import com.wachy.ui.theme.WachyPrimary
 import com.wachy.ui.theme.WachySecondary
 import com.wachy.ui.theme.WachySuccess
 import kotlin.math.abs
 
 private val AvatarPalette = listOf(
-    WachyPrimary,
+    MaterialTheme.colorScheme.primary,
     WachySecondary,
     Color(0xFF4F7CAC),
     Color(0xFFD97757),
@@ -135,7 +134,7 @@ fun WachyParticipantAvatar(
         0.dp
     }
 
-    val ringColor = if (isCurrentUser) WachySecondary else WachyPrimary
+    val ringColor = if (isCurrentUser) WachySecondary else MaterialTheme.colorScheme.primary
     val outerContainerSize = avatarSize + 12.dp
     val accentBg = avatarColorForUser(participant.userId)
 
@@ -212,7 +211,7 @@ fun WachyParticipantAvatar(
         if (participant.isOwner) {
             Surface(
                 shape = CircleShape,
-                color = WachyPrimary,
+                color = MaterialTheme.colorScheme.primary,
                 border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.surface),
                 modifier = Modifier
                     .align(Alignment.TopEnd)
@@ -322,7 +321,7 @@ fun WachyRoomTopHeader(
                             style = MaterialTheme.typography.labelSmall,
                             fontFamily = FontFamily.Monospace,
                             fontWeight = FontWeight.Bold,
-                            color = WachyPrimary,
+                            color = MaterialTheme.colorScheme.primary,
                             modifier = Modifier
                                 .clip(RoundedCornerShape(4.dp))
                                 .clickable(onClick = onCopyCode)
@@ -344,7 +343,7 @@ fun WachyRoomTopHeader(
                         Icon(
                             imageVector = Icons.Outlined.Settings,
                             contentDescription = "Room Settings",
-                            tint = if (canManageRoom) WachyPrimary else MaterialTheme.colorScheme.onSurfaceVariant
+                            tint = if (canManageRoom) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
@@ -359,7 +358,7 @@ fun WachyRoomTopHeader(
 
                 BadgedBox(
                     badge = {
-                        Badge(containerColor = WachyPrimary) {
+                        Badge(containerColor = MaterialTheme.colorScheme.primary) {
                             Text(
                                 text = "${room.participants.size}",
                                 fontSize = 10.sp,
@@ -459,13 +458,13 @@ fun HangoutRoomContent(
                     Surface(
                         onClick = onOpenParticipantsSheet,
                         shape = RoundedCornerShape(10.dp),
-                        color = WachyPrimary.copy(alpha = 0.12f)
+                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
                     ) {
                         Text(
                             text = "All (${room.participants.size})",
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
-                            color = WachyPrimary,
+                            color = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                         )
                     }
@@ -521,7 +520,7 @@ fun HangoutRoomContent(
                                 },
                                 style = MaterialTheme.typography.labelSmall,
                                 fontSize = 10.sp,
-                                color = if (isSpeakingNow) WachyPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = if (isSpeakingNow) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1
                             )
                         }
@@ -542,7 +541,7 @@ fun HangoutRoomContent(
                                         text = "+${room.participants.size - orderedParticipants.size}",
                                         style = MaterialTheme.typography.titleSmall,
                                         fontWeight = FontWeight.Bold,
-                                        color = WachyPrimary
+                                        color = MaterialTheme.colorScheme.primary
                                     )
                                     Text(
                                         text = "More",
@@ -737,7 +736,7 @@ fun WatchPartyRoomContent(
                                         text = "${room.participants.size}",
                                         style = MaterialTheme.typography.labelLarge,
                                         fontWeight = FontWeight.Bold,
-                                        color = WachyPrimary
+                                        color = MaterialTheme.colorScheme.primary
                                     )
                                     Text(
                                         text = "People",
@@ -774,7 +773,7 @@ fun WatchPartyRoomContent(
                         Icon(
                             imageVector = Icons.Outlined.ChatBubbleOutline,
                             contentDescription = null,
-                            tint = WachyPrimary,
+                            tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(16.dp)
                         )
                         Text(
@@ -888,8 +887,8 @@ fun CommunalRoomChatLine(
                     bottomStart = 16.dp,
                     bottomEnd = 4.dp
                 ),
-                color = WachyPrimary.copy(alpha = 0.16f),
-                border = BorderStroke(1.dp, WachyPrimary.copy(alpha = 0.28f)),
+                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)),
                 modifier = Modifier.widthIn(max = 280.dp)
             ) {
                 Column(
@@ -904,7 +903,7 @@ fun CommunalRoomChatLine(
                             text = "You",
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
-                            color = WachyPrimary
+                            color = MaterialTheme.colorScheme.primary
                         )
                         if (isHost) {
                             Text(
@@ -1069,7 +1068,7 @@ fun WachyRoomBottomBar(
                             .size(44.dp)
                             .clip(CircleShape)
                             .background(
-                                if (canSendChat && chatDraft.isNotBlank()) WachyPrimary
+                                if (canSendChat && chatDraft.isNotBlank()) MaterialTheme.colorScheme.primary
                                 else MaterialTheme.colorScheme.surfaceVariant
                             )
                     ) {
@@ -1117,7 +1116,7 @@ fun WachyRoomBottomBar(
                     icon = if (isChatVisible) Icons.Default.ChatBubble else Icons.Outlined.ChatBubbleOutline,
                     label = "Chat",
                     isActive = isChatVisible,
-                    activeTint = WachyPrimary,
+                    activeTint = MaterialTheme.colorScheme.primary,
                     inactiveTint = MaterialTheme.colorScheme.onSurfaceVariant,
                     onClick = onToggleChat
                 )
@@ -1125,7 +1124,7 @@ fun WachyRoomBottomBar(
                     icon = Icons.Outlined.Info,
                     label = "Info",
                     isActive = false,
-                    activeTint = WachyPrimary,
+                    activeTint = MaterialTheme.colorScheme.primary,
                     inactiveTint = MaterialTheme.colorScheme.onSurfaceVariant,
                     onClick = onOpenRoomInfo
                 )
@@ -1303,7 +1302,7 @@ fun RoomParticipantsBottomSheet(
                                         text = "Wave",
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.Bold,
-                                        color = WachyPrimary
+                                        color = MaterialTheme.colorScheme.primary
                                     )
                                 }
                             }
@@ -1678,7 +1677,7 @@ private fun WatchPartyCinemaStage(
                                 onClick = onToggleNoDisturbance,
                                 shape = RoundedCornerShape(10.dp),
                                 color = if (isNoDisturbance) {
-                                    WachyPrimary.copy(alpha = 0.85f)
+                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.85f)
                                 } else {
                                     Color.White.copy(alpha = 0.16f)
                                 },
@@ -1745,7 +1744,7 @@ private fun WatchPartyCinemaStage(
                         if (canControlPlayback) onToggleMockPlayPause() else onPlaybackRestricted()
                     },
                     shape = CircleShape,
-                    color = if (canControlPlayback) WachyPrimary.copy(alpha = 0.88f) else Color.White.copy(alpha = 0.24f),
+                    color = if (canControlPlayback) MaterialTheme.colorScheme.primary.copy(alpha = 0.88f) else Color.White.copy(alpha = 0.24f),
                     modifier = Modifier
                         .align(Alignment.Center)
                         .size(52.dp)
@@ -1822,8 +1821,8 @@ private fun WatchPartyCinemaStage(
                             if (canControlPlayback) onSeekMockProgress(it) else onPlaybackRestricted()
                         },
                         colors = SliderDefaults.colors(
-                            thumbColor = WachyPrimary,
-                            activeTrackColor = WachyPrimary,
+                            thumbColor = MaterialTheme.colorScheme.primary,
+                            activeTrackColor = MaterialTheme.colorScheme.primary,
                             inactiveTrackColor = Color.White.copy(alpha = 0.28f)
                         ),
                         modifier = Modifier
