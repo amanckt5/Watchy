@@ -251,41 +251,7 @@ fun SettingsScreen(
                 }
             }
 
-            // SECTION 4: APP PERMISSIONS
-            item {
-                SettingsSectionHeader("System Permissions")
-                Card(
-                    shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-                ) {
-                    Column {
-                        PermissionStatusRow(
-                            icon = Icons.Outlined.Notifications,
-                            title = "Notifications",
-                            isGranted = uiState.grantedPermissions.contains(WachyPermissionType.NOTIFICATIONS),
-                            onRequest = { viewModel.requestPermission(WachyPermissionType.NOTIFICATIONS) }
-                        )
 
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.2f))
-
-                        PermissionStatusRow(
-                            icon = Icons.Outlined.Mic,
-                            title = "Microphone",
-                            isGranted = uiState.grantedPermissions.contains(WachyPermissionType.MICROPHONE),
-                            onRequest = { viewModel.requestPermission(WachyPermissionType.MICROPHONE) }
-                        )
-
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.2f))
-
-                        PermissionStatusRow(
-                            icon = Icons.Outlined.PhotoLibrary,
-                            title = "Photos & Storage",
-                            isGranted = uiState.grantedPermissions.contains(WachyPermissionType.GALLERY_PHOTOS),
-                            onRequest = { viewModel.requestPermission(WachyPermissionType.GALLERY_PHOTOS) }
-                        )
-                    }
-                }
-            }
 
             // SECTION 5: DANGER ZONE & LOGOUT
             item {
