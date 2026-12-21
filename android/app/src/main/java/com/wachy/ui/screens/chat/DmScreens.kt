@@ -3,9 +3,11 @@ package com.wachy.ui.screens.chat
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -26,7 +28,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
@@ -625,10 +629,12 @@ fun DmThreadScreen(
     var attachmentMenuExpanded by remember { mutableStateOf(false) }
     var pendingDeleteTarget by remember { mutableStateOf<PendingDeleteTarget?>(null) }
     var pendingBlockTarget by remember { mutableStateOf<PendingBlockTarget?>(null) }
+    var selectedMessageForActions by remember(conversationId) { mutableStateOf<DmMessage?>(null) }
     var previewImageUri by remember(conversationId) { mutableStateOf<String?>(null) }
     val listState = rememberLazyListState()
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
+    val clipboardManager = LocalClipboardManager.current
     val coroutineScope = rememberCoroutineScope()
 
     val dmImagePickerLauncher = rememberLauncherForActivityResult(
@@ -991,7 +997,8 @@ fun DmThreadScreen(
                 items(messages, key = { it.id }) { msg ->
                     DmMessageBubble(
                         message = msg,
-                        onImageClick = { previewImageUri = it }
+                        onImageClick = { previewImageUri = it },
+                        onLongPress = { selectedMessageForActions = msg }
                     )
                 }
             }
@@ -1031,6 +1038,38 @@ fun DmThreadScreen(
         )
     }
 
+    selectedMessageForActions?.let { targetMsg ->
+        DmMessageActionsDialog(
+            message = targetMsg,
+            participantName = conversation.participantName,
+            onDismiss = { selectedMessageForActions = null },
+            onCopyText = {
+                clipboardManager.setText(AnnotatedString(targetMsg.content))
+                selectedMessageForActions = null
+                coroutineScope.launch {
+                    snackbarHostState.currentSnackbarData?.dismiss()
+                    snackbarHostState.showSnackbar("Copied")
+                }
+            },
+            onDeleteForMe = {
+                dmViewModel.deleteMessage(
+                    conversationId = conversation.id,
+                    messageId = targetMsg.id,
+                    mode = DmDeleteMode.CURRENT_USER_ONLY
+                )
+                selectedMessageForActions = null
+            },
+            onUnsendForBoth = {
+                dmViewModel.deleteMessage(
+                    conversationId = conversation.id,
+                    messageId = targetMsg.id,
+                    mode = DmDeleteMode.BOTH_SIDES
+                )
+                selectedMessageForActions = null
+            }
+        )
+    }
+
     previewImageUri?.let { uriStr ->
         ChatImagePreviewDialog(
             uriString = uriStr,
@@ -1053,10 +1092,12 @@ fun DmThreadScreen(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun DmMessageBubble(
     message: DmMessage,
-    onImageClick: (String) -> Unit = {}
+    onImageClick: (String) -> Unit = {},
+    onLongPress: () -> Unit = {}
 ) {
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -1073,13 +1114,24 @@ private fun DmMessageBubble(
         Surface(
             shape = bubbleShape,
             color = bubbleColor,
-            modifier = Modifier.widthIn(max = 285.dp)
+            modifier = Modifier
+                .widthIn(max = 285.dp)
+                .clip(bubbleShape)
+                .combinedClickable(
+                    onClick = {
+                        if (message.type == DmMessageType.IMAGE && !message.mediaUri.isNullOrBlank()) {
+                            onImageClick(message.mediaUri)
+                        }
+                    },
+                    onLongClick = onLongPress
+                )
         ) {
             Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
                 if (message.type == DmMessageType.IMAGE && !message.mediaUri.isNullOrBlank()) {
                     ChatLocalImageThumbnail(
                         uriString = message.mediaUri,
-                        onClick = { onImageClick(message.mediaUri) }
+                        onClick = { onImageClick(message.mediaUri) },
+                        onLongClick = onLongPress
                     )
                     if (!message.attachmentLabel.isNullOrBlank() && message.attachmentLabel != "Photo") {
                         Spacer(modifier = Modifier.height(6.dp))
@@ -1635,6 +1687,134 @@ private fun DeleteConversationDialog(
                 )
             }
         },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel")
+            }
+        }
+    )
+}
+
+@Composable
+private fun DmMessageActionsDialog(
+    message: DmMessage,
+    participantName: String,
+    onDismiss: () -> Unit,
+    onCopyText: () -> Unit,
+    onDeleteForMe: () -> Unit,
+    onUnsendForBoth: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surface,
+        title = {
+            Text(
+                text = if (message.isOutgoing) "Your message" else "Message from $participantName",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = formatDmPreview(message.type, message.content, message.attachmentLabel),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
+
+                if (message.type == DmMessageType.TEXT && message.content.isNotBlank()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable(onClick = onCopyText)
+                            .padding(horizontal = 10.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.ContentCopy,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Text(
+                            text = "Copy text",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                }
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable(onClick = onDeleteForMe)
+                        .padding(horizontal = 10.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Delete,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Column {
+                        Text(
+                            text = "Delete for me",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "Removes only from your chat",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable(onClick = onUnsendForBoth)
+                        .padding(horizontal = 10.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.DeleteSweep,
+                        contentDescription = null,
+                        tint = WachyError,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Column {
+                        Text(
+                            text = "Unsend for both sides",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = WachyError
+                        )
+                        Text(
+                            text = if (message.isOutgoing) {
+                                "Removes for you and $participantName"
+                            } else {
+                                "Removes their message for both phones"
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {},
         dismissButton = {
             TextButton(onClick = onDismiss) {
                 Text("Cancel")

@@ -1,6 +1,12 @@
 package com.wachy.navigation
 
 import android.content.Context
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -25,6 +31,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -70,12 +79,28 @@ fun WachyNavGraph(
     }
     val wachyRepository = remember { MockWachyRepositoryImpl() }
     val authRepository = remember { MockAuthRepositoryImpl(wachyRepository) }
-    val authViewModel = remember { AuthViewModel(authRepository, wachyRepository) }
+    val authFactory = remember(authRepository, wachyRepository) {
+        object : ViewModelProvider.Factory {
+            @Suppress("UNCHECKED_CAST")
+            override fun <T : ViewModel> create(modelClass: Class<T>): T {
+                return AuthViewModel(authRepository, wachyRepository) as T
+            }
+        }
+    }
+    val homeFactory = remember(appPrefs) {
+        object : ViewModelProvider.Factory {
+            @Suppress("UNCHECKED_CAST")
+            override fun <T : ViewModel> create(modelClass: Class<T>): T {
+                return HomeViewModel(appPrefs) as T
+            }
+        }
+    }
+    val authViewModel: AuthViewModel = viewModel(factory = authFactory)
     val authState by authViewModel.uiState.collectAsState()
-    val homeViewModel = remember(appPrefs) { HomeViewModel(appPrefs) }
+    val homeViewModel: HomeViewModel = viewModel(factory = homeFactory)
     val homeState by homeViewModel.uiState.collectAsState()
-    val dmViewModel = remember { DmViewModel() }
-    val globalChatViewModel = remember { GlobalChatViewModel() }
+    val dmViewModel: DmViewModel = viewModel()
+    val globalChatViewModel: GlobalChatViewModel = viewModel()
 
     LaunchedEffect(homeState.accentPreset) {
         onAccentChanged(homeState.accentPreset)
@@ -83,26 +108,71 @@ fun WachyNavGraph(
 
     val navigatePrimaryTab: (String) -> Unit = remember(navController) {
         { route ->
-            if (route == Screen.Home.route) {
-                navController.navigate(Screen.Home.route) {
-                    popUpTo(Screen.Home.route) { inclusive = true }
-                    launchSingleTop = true
+            navController.navigate(route) {
+                popUpTo(Screen.Home.route) {
+                    saveState = true
                 }
-            } else {
-                navController.navigate(route) {
-                    popUpTo(Screen.Home.route) {
-                        saveState = true
-                    }
-                    launchSingleTop = true
-                    restoreState = true
-                }
+                launchSingleTop = true
+                restoreState = true
             }
         }
     }
 
     NavHost(
         navController = navController,
-        startDestination = startDestination
+        startDestination = startDestination,
+        enterTransition = {
+            val fromIdx = PRIMARY_NAV_ROUTES.indexOf(initialState.destination.route)
+            val toIdx = PRIMARY_NAV_ROUTES.indexOf(targetState.destination.route)
+            if (fromIdx != -1 && toIdx != -1 && fromIdx != toIdx) {
+                val forward = toIdx > fromIdx
+                slideInHorizontally(
+                    animationSpec = tween(240, easing = FastOutSlowInEasing),
+                    initialOffsetX = { width -> if (forward) width else -width }
+                ) + fadeIn(tween(180))
+            } else {
+                fadeIn(tween(180))
+            }
+        },
+        exitTransition = {
+            val fromIdx = PRIMARY_NAV_ROUTES.indexOf(initialState.destination.route)
+            val toIdx = PRIMARY_NAV_ROUTES.indexOf(targetState.destination.route)
+            if (fromIdx != -1 && toIdx != -1 && fromIdx != toIdx) {
+                val forward = toIdx > fromIdx
+                slideOutHorizontally(
+                    animationSpec = tween(240, easing = FastOutSlowInEasing),
+                    targetOffsetX = { width -> if (forward) -width / 3 else width / 3 }
+                ) + fadeOut(tween(160))
+            } else {
+                fadeOut(tween(150))
+            }
+        },
+        popEnterTransition = {
+            val fromIdx = PRIMARY_NAV_ROUTES.indexOf(initialState.destination.route)
+            val toIdx = PRIMARY_NAV_ROUTES.indexOf(targetState.destination.route)
+            if (fromIdx != -1 && toIdx != -1 && fromIdx != toIdx) {
+                val forward = toIdx > fromIdx
+                slideInHorizontally(
+                    animationSpec = tween(240, easing = FastOutSlowInEasing),
+                    initialOffsetX = { width -> if (forward) width else -width }
+                ) + fadeIn(tween(180))
+            } else {
+                fadeIn(tween(180))
+            }
+        },
+        popExitTransition = {
+            val fromIdx = PRIMARY_NAV_ROUTES.indexOf(initialState.destination.route)
+            val toIdx = PRIMARY_NAV_ROUTES.indexOf(targetState.destination.route)
+            if (fromIdx != -1 && toIdx != -1 && fromIdx != toIdx) {
+                val forward = toIdx > fromIdx
+                slideOutHorizontally(
+                    animationSpec = tween(240, easing = FastOutSlowInEasing),
+                    targetOffsetX = { width -> if (forward) -width / 3 else width / 3 }
+                ) + fadeOut(tween(160))
+            } else {
+                fadeOut(tween(150))
+            }
+        }
     ) {
         // 1. Splash Screen
         composable(Screen.Splash.route) {

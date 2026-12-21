@@ -205,6 +205,60 @@ class DmViewModel : ViewModel() {
         }
     }
 
+    /**
+     * Deletes/unsends a SINGLE message inside a DM thread (works for BOTH outgoing and incoming
+     * messages — "My DM, My Control").
+     * - CURRENT_USER_ONLY: removes the message from your view only.
+     * - BOTH_SIDES: removes the message from both sides (locally simulated; requires an
+     *   authoritative backend delete + realtime sync event in production).
+     */
+    fun deleteMessage(
+        conversationId: String,
+        messageId: String,
+        mode: DmDeleteMode = DmDeleteMode.CURRENT_USER_ONLY
+    ) {
+        _uiState.update { state ->
+            val thread = state.messagesByConversation[conversationId] ?: return@update state
+            if (thread.none { it.id == messageId }) return@update state
+            val remaining = thread.filterNot { it.id == messageId }
+            val newest = remaining.lastOrNull()
+
+            val updatedConvs = state.conversations.map { conv ->
+                if (conv.id != conversationId) {
+                    conv
+                } else if (newest != null) {
+                    conv.copy(
+                        latestMessageText = newest.content,
+                        latestMessageType = newest.type,
+                        latestAttachmentLabel = newest.attachmentLabel,
+                        latestMessageTimeMillis = newest.timestampMillis,
+                        latestMessageTimeLabel = newest.timestampLabel,
+                        isLatestOutgoing = newest.isOutgoing,
+                        latestMessageStatus = newest.status
+                    )
+                } else {
+                    conv.copy(
+                        latestMessageText = "No messages",
+                        latestMessageType = DmMessageType.TEXT,
+                        latestAttachmentLabel = null,
+                        isLatestOutgoing = false,
+                        latestMessageStatus = null
+                    )
+                }
+            }
+
+            val toast = when (mode) {
+                DmDeleteMode.CURRENT_USER_ONLY -> "Deleted for you"
+                DmDeleteMode.BOTH_SIDES -> "Unsent for both sides"
+            }
+            state.copy(
+                conversations = updatedConvs,
+                messagesByConversation = state.messagesByConversation + (conversationId to remaining),
+                toastMessage = toast
+            )
+        }
+    }
+
     fun sendFriendRequest(userId: String, displayName: String) {
         _uiState.update { state ->
             if (userId.isBlank() ||

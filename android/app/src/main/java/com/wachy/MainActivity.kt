@@ -23,4 +23,10 @@ class MainActivity : ComponentActivity() {
             WachyApp()
         }
     }
+
+    override fun onResume() {
+        super.onResume()
+        // Prevent blank/white surface frame after resuming from background on OEM ROMs (MIUI/HyperOS)
+        window?.decorView?.postInvalidateOnAnimation()
+    }
 }
