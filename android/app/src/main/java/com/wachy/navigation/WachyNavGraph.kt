@@ -3,6 +3,8 @@ package com.wachy.navigation
 import android.content.Context
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -15,10 +17,14 @@ import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerDefaults
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalDensity
 import com.wachy.ui.components.WachyBottomNavigationBar
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -108,14 +114,18 @@ fun WachyNavGraph(
         }
     }
     val authViewModel: AuthViewModel = viewModel(factory = authFactory)
-    val authState by authViewModel.uiState.collectAsState()
     val homeViewModel: HomeViewModel = viewModel(factory = homeFactory)
-    val homeState by homeViewModel.uiState.collectAsState()
     val dmViewModel: DmViewModel = viewModel()
     val globalChatViewModel: GlobalChatViewModel = viewModel()
 
-    LaunchedEffect(homeState.accentPreset) {
-        onAccentChanged(homeState.accentPreset)
+    // Subscribe ONLY to accentPreset at root so search/chat/toast/room updates never recompose NavHost or HorizontalPager
+    val accentPresetFlow = remember(homeViewModel) {
+        homeViewModel.uiState.map { it.accentPreset }.distinctUntilChanged()
+    }
+    val currentAccentPreset by accentPresetFlow.collectAsState(initial = WachyAccentPreset.DEFAULT)
+
+    LaunchedEffect(currentAccentPreset) {
+        onAccentChanged(currentAccentPreset)
     }
 
     val pagerState = rememberPagerState(
@@ -132,11 +142,16 @@ fun WachyNavGraph(
                 if (currentRoute != Screen.Home.route) {
                     navController.popBackStack(Screen.Home.route, inclusive = false)
                 }
-                navScope.launch {
-                    pagerState.animateScrollToPage(
-                        page = targetIdx,
-                        animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing)
-                    )
+                if (targetIdx != pagerState.targetPage || pagerState.isScrollInProgress) {
+                    navScope.launch {
+                        pagerState.animateScrollToPage(
+                            page = targetIdx,
+                            animationSpec = spring(
+                                dampingRatio = Spring.DampingRatioNoBouncy,
+                                stiffness = Spring.StiffnessMedium
+                            )
+                        )
+                    }
                 }
             } else {
                 navController.navigate(route) {
@@ -243,6 +258,7 @@ fun WachyNavGraph(
 
         // 3. Phone Number Input Screen
         composable(Screen.PhoneInput.route) {
+            val authState by authViewModel.uiState.collectAsState()
             PhoneInputScreen(
                 selectedCountry = authState.selectedCountry,
                 phoneNumber = authState.phoneNumberInput,
@@ -266,6 +282,7 @@ fun WachyNavGraph(
 
         // 4. Email Input Screen
         composable(Screen.EmailInput.route) {
+            val authState by authViewModel.uiState.collectAsState()
             EmailInputScreen(
                 email = authState.emailInput,
                 isEmailValid = authState.isEmailValid,
@@ -287,6 +304,7 @@ fun WachyNavGraph(
 
         // 5. OTP Verification Screen
         composable(Screen.OtpVerification.route) {
+            val authState by authViewModel.uiState.collectAsState()
             OtpVerificationScreen(
                 challenge = authState.challenge,
                 otpCode = authState.otpCode,
@@ -317,6 +335,7 @@ fun WachyNavGraph(
 
         // 6. Profile Information Screen
         composable(Screen.ProfileSetup.route) {
+            val authState by authViewModel.uiState.collectAsState()
             ProfileInformationScreen(
                 name = authState.profileName,
                 birthDateFormatted = authState.profileBirthDateFormatted,
@@ -341,6 +360,7 @@ fun WachyNavGraph(
 
         // 7. Welcome / Terms & Privacy Consent Screen
         composable(Screen.WelcomeConsent.route) {
+            val authState by authViewModel.uiState.collectAsState()
             WelcomeConsentScreen(
                 isLoading = authState.isRecordingTerms,
                 onAcceptAndContinue = {
@@ -358,19 +378,26 @@ fun WachyNavGraph(
             )
         }
 
-        // 8. Primary 4-Tab HorizontalPager with ONE fixed floating WachyBottomNavigationBar above it
+        // 8. Primary 4-Tab HorizontalPager with isolated stationary floating WachyBottomNavigationBar
         composable(Screen.Home.route) {
-            BackHandler(enabled = pagerState.currentPage != 0) {
+            val isNotHome by remember(pagerState) {
+                derivedStateOf { pagerState.currentPage != 0 }
+            }
+            val isHomePageActive by remember(pagerState) {
+                derivedStateOf { pagerState.currentPage == 0 || pagerState.targetPage == 0 }
+            }
+
+            BackHandler(enabled = isNotHome) {
                 navScope.launch {
                     pagerState.animateScrollToPage(
                         page = 0,
-                        animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing)
+                        animationSpec = spring(
+                            dampingRatio = Spring.DampingRatioNoBouncy,
+                            stiffness = Spring.StiffnessMedium
+                        )
                     )
                 }
             }
-
-            val isImeOpen = WindowInsets.ime.getBottom(LocalDensity.current) > 0
-            val activeTabRoute = PRIMARY_NAV_ROUTES[pagerState.currentPage]
 
             Box(modifier = Modifier.fillMaxSize()) {
                 HorizontalPager(
@@ -378,7 +405,7 @@ fun WachyNavGraph(
                     beyondViewportPageCount = 1,
                     flingBehavior = PagerDefaults.flingBehavior(
                         state = pagerState,
-                        snapPositionalThreshold = 0.25f
+                        snapPositionalThreshold = 0.22f
                     ),
                     key = { page -> PRIMARY_NAV_ROUTES[page] },
                     modifier = Modifier.fillMaxSize()
@@ -414,7 +441,7 @@ fun WachyNavGraph(
                                         navController.navigate(Screen.WatchRoom.createRoute(joined.internalId))
                                     }
                                 },
-                                isActivePage = pagerState.currentPage == 0,
+                                isActivePage = isHomePageActive,
                                 showBottomNavBar = false
                             )
                         }
@@ -475,17 +502,15 @@ fun WachyNavGraph(
                     }
                 }
 
-                // Single stationary floating bottom navigation bar (never scrolls vertically or horizontally)
-                if (!isImeOpen) {
-                    WachyBottomNavigationBar(
-                        currentRoute = activeTabRoute,
-                        onNavigateToRoute = navigatePrimaryTab,
-                        onCreateParty = {
-                            navController.navigate(Screen.CreateParty.route)
-                        },
-                        modifier = Modifier.align(Alignment.BottomCenter)
-                    )
-                }
+                // Isolated bottom nav overlay: reading targetPage & IME insets here NEVER recomposes HorizontalPager
+                PrimaryTabsBottomNavOverlay(
+                    pagerState = pagerState,
+                    onNavigateToRoute = navigatePrimaryTab,
+                    onCreateParty = {
+                        navController.navigate(Screen.CreateParty.route)
+                    },
+                    modifier = Modifier.align(Alignment.BottomCenter)
+                )
             }
         }
 
@@ -791,4 +816,30 @@ private fun MinimalPlaceholderScreen(
             )
         }
     }
+}
+
+@Composable
+private fun PrimaryTabsBottomNavOverlay(
+    pagerState: PagerState,
+    onNavigateToRoute: (String) -> Unit,
+    onCreateParty: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val density = LocalDensity.current
+    val isImeOpen = WindowInsets.ime.getBottom(density) > 0
+    if (isImeOpen) return
+
+    // targetPage updates immediately when a swipe commits — zero lag waiting for settle
+    val activeTabRoute by remember(pagerState) {
+        derivedStateOf {
+            PRIMARY_NAV_ROUTES.getOrElse(pagerState.targetPage) { Screen.Home.route }
+        }
+    }
+
+    WachyBottomNavigationBar(
+        currentRoute = activeTabRoute,
+        onNavigateToRoute = onNavigateToRoute,
+        onCreateParty = onCreateParty,
+        modifier = modifier
+    )
 }

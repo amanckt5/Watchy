@@ -203,12 +203,11 @@ fun GlobalChatScreen(
             )
         },
         bottomBar = {
-            val isImeOpen = WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current) > 0
             GlobalChatInputBar(
                 inputText = uiState.inputText,
                 onInputTextChanged = { viewModel.onInputTextChanged(it) },
                 onSendMessage = { viewModel.sendMessage() },
-                bottomNavClearance = if (reserveBottomNavSpace && !isImeOpen) 86.dp else 0.dp
+                reserveBottomNavSpace = reserveBottomNavSpace
             )
         },
         containerColor = MaterialTheme.colorScheme.background
@@ -626,8 +625,11 @@ fun GlobalChatInputBar(
     inputText: String,
     onInputTextChanged: (String) -> Unit,
     onSendMessage: () -> Unit,
-    bottomNavClearance: androidx.compose.ui.unit.Dp = 0.dp
+    reserveBottomNavSpace: Boolean = false
 ) {
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val isImeOpen = WindowInsets.ime.getBottom(density) > 0
+    val bottomNavClearance = if (reserveBottomNavSpace && !isImeOpen) 86.dp else 0.dp
     Surface(
         color = MaterialTheme.colorScheme.surface,
         border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
