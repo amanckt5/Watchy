@@ -211,7 +211,7 @@ class HomeViewModel(
         val appLocales = try {
             androidx.appcompat.app.AppCompatDelegate.getApplicationLocales()
         } catch (e: Exception) {
-            androidx.core.os.LocaleListCompat.getEmptyInstance()
+            androidx.core.os.LocaleListCompat.getEmptyLocaleList()
         }
         val langTag = appLocales.get(0)?.language ?: "en"
         val initialLang = AppLanguage.values().firstOrNull { it.code == langTag } ?: AppLanguage.ENGLISH

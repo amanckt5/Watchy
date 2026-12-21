@@ -14,9 +14,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -110,7 +112,8 @@ fun GlobalChatScreen(
     onNavigateBack: () -> Unit = {},
     onOpenComments: (String) -> Unit = {},
     onNavigateToNotifications: () -> Unit = {},
-    viewModel: GlobalChatViewModel = viewModel()
+    viewModel: GlobalChatViewModel = viewModel(),
+    reserveBottomNavSpace: Boolean = false
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val listState = rememberLazyListState()
@@ -200,10 +203,12 @@ fun GlobalChatScreen(
             )
         },
         bottomBar = {
+            val isImeOpen = WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current) > 0
             GlobalChatInputBar(
                 inputText = uiState.inputText,
                 onInputTextChanged = { viewModel.onInputTextChanged(it) },
-                onSendMessage = { viewModel.sendMessage() }
+                onSendMessage = { viewModel.sendMessage() },
+                bottomNavClearance = if (reserveBottomNavSpace && !isImeOpen) 86.dp else 0.dp
             )
         },
         containerColor = MaterialTheme.colorScheme.background
@@ -236,7 +241,7 @@ fun GlobalChatScreen(
                     verticalArrangement = Arrangement.spacedBy(Dimens.spacingMd),
                     modifier = Modifier.fillMaxSize()
                 ) {
-                    items(uiState.visibleMessages, key = { it.id }) { message ->
+                    items(uiState.visibleMessages, key = { it.id }, contentType = { "global_msg" }) { message ->
                         GlobalChatMessageRow(
                             message = message,
                             onAddReaction = { emoji -> viewModel.addReaction(message.id, emoji) },
@@ -620,7 +625,8 @@ fun GlobalChatMessageRow(
 fun GlobalChatInputBar(
     inputText: String,
     onInputTextChanged: (String) -> Unit,
-    onSendMessage: () -> Unit
+    onSendMessage: () -> Unit,
+    bottomNavClearance: androidx.compose.ui.unit.Dp = 0.dp
 ) {
     Surface(
         color = MaterialTheme.colorScheme.surface,
@@ -629,6 +635,7 @@ fun GlobalChatInputBar(
             .fillMaxWidth()
             .navigationBarsPadding()
             .imePadding()
+            .padding(bottom = bottomNavClearance)
     ) {
         Row(
             modifier = Modifier

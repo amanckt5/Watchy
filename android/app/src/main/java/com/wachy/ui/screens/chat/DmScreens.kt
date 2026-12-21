@@ -147,7 +147,8 @@ fun DmListScreen(
     onOpenConversation: (String) -> Unit,
     onOpenRequests: () -> Unit,
     onNavigateToRoute: (String) -> Unit,
-    onCreateParty: () -> Unit
+    onCreateParty: () -> Unit,
+    showBottomNavBar: Boolean = true
 ) {
     val uiState by dmViewModel.uiState.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -321,11 +322,12 @@ fun DmListScreen(
                         }
                     }
                 } else {
+                    val navBarBottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(top = 4.dp, bottom = 104.dp)
+                        contentPadding = PaddingValues(top = 4.dp, bottom = navBarBottomInset + 104.dp)
                     ) {
-                        items(conversations, key = { it.id }) { conversation ->
+                        items(conversations, key = { it.id }, contentType = { "dm_row" }) { conversation ->
                             DmConversationRow(
                                 conversation = conversation,
                                 onRowClick = {
@@ -363,13 +365,15 @@ fun DmListScreen(
                 }
             }
 
-            // Unchanged Floating Translucent Bottom Navigation Bar
-            WachyBottomNavigationBar(
-                currentRoute = Screen.Chat.route,
-                onNavigateToRoute = onNavigateToRoute,
-                onCreateParty = onCreateParty,
-                modifier = Modifier.align(Alignment.BottomCenter)
-            )
+            if (showBottomNavBar) {
+                // Unchanged Floating Translucent Bottom Navigation Bar
+                WachyBottomNavigationBar(
+                    currentRoute = Screen.Chat.route,
+                    onNavigateToRoute = onNavigateToRoute,
+                    onCreateParty = onCreateParty,
+                    modifier = Modifier.align(Alignment.BottomCenter)
+                )
+            }
         }
     }
     WachySubtleToastHost(

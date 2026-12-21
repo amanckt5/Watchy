@@ -104,7 +104,8 @@ fun HomeScreen(
     onNavigateToRecentPeople: () -> Unit = {},
     onNavigateToCreateParty: () -> Unit = {},
     onJoinParty: (String) -> Unit = {},
-    isActivePage: Boolean = true
+    isActivePage: Boolean = true,
+    showBottomNavBar: Boolean = true
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val isDark = isSystemInDarkTheme()
@@ -337,8 +338,13 @@ fun HomeScreen(
         // 1. Subtle moving ambient atmospheric background
         HomeAmbientBackground(modifier = Modifier.fillMaxSize())
 
-        // 1b. Realistic subtle snowfall animation overlay (Home Screen only)
-        HomeSnowfallOverlay(modifier = Modifier.fillMaxSize())
+        // 1b. Realistic subtle snowfall animation overlay (pauses automatically when not active)
+        HomeSnowfallOverlay(
+            modifier = Modifier.fillMaxSize(),
+            isActive = isActivePage
+        )
+
+        val navBarBottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
         // 2. Main Scaffold container (transparent so ambient background & snow shine through)
         Scaffold(
@@ -353,7 +359,7 @@ fun HomeScreen(
                 LazyColumn(
                     state = listState,
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(top = 0.dp, bottom = 96.dp)
+                    contentPadding = PaddingValues(top = 0.dp, bottom = navBarBottomInset + 104.dp)
                 ) {
                     // 1. Top Action & Branding Bar (Scrolls away)
                     item(key = "top_bar") {
@@ -747,22 +753,24 @@ fun HomeScreen(
                     modifier = Modifier.align(Alignment.TopCenter)
                 )
 
-                // Floating Glass Bottom Navigation Bar hovering directly over content
-                WachyBottomNavigationBar(
-                    currentRoute = Screen.Home.route,
-                    onNavigateToRoute = { route ->
-                        when (route) {
-                            Screen.Home.route -> { /* Already on Home */ }
-                            Screen.Chat.route -> onNavigateToChat()
-                            Screen.GlobalChat.route -> onNavigateToGlobalChat()
-                            Screen.RecentPeople.route -> onNavigateToRecentPeople()
-                            Screen.Profile.route -> onNavigateToProfile()
-                            Screen.Recents.route -> onNavigateToRecents()
-                        }
-                    },
-                    onCreateParty = onNavigateToCreateParty,
-                    modifier = Modifier.align(Alignment.BottomCenter)
-                )
+                if (showBottomNavBar) {
+                    // Floating Glass Bottom Navigation Bar hovering directly over content
+                    WachyBottomNavigationBar(
+                        currentRoute = Screen.Home.route,
+                        onNavigateToRoute = { route ->
+                            when (route) {
+                                Screen.Home.route -> { /* Already on Home */ }
+                                Screen.Chat.route -> onNavigateToChat()
+                                Screen.GlobalChat.route -> onNavigateToGlobalChat()
+                                Screen.RecentPeople.route -> onNavigateToRecentPeople()
+                                Screen.Profile.route -> onNavigateToProfile()
+                                Screen.Recents.route -> onNavigateToRecents()
+                            }
+                        },
+                        onCreateParty = onNavigateToCreateParty,
+                        modifier = Modifier.align(Alignment.BottomCenter)
+                    )
+                }
             }
         }
 

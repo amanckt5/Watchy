@@ -75,7 +75,8 @@ fun RecentPeopleScreen(
     dmViewModel: DmViewModel,
     onOpenProfile: (String) -> Unit,
     onNavigateToRoute: (String) -> Unit,
-    onCreateParty: () -> Unit
+    onCreateParty: () -> Unit,
+    showBottomNavBar: Boolean = true
 ) {
     val context = LocalContext.current
     val uiState by viewModel.uiState.collectAsState()
@@ -189,6 +190,7 @@ fun RecentPeopleScreen(
                     }
                 }
             } else {
+                val navBarBottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxSize()
@@ -197,11 +199,11 @@ fun RecentPeopleScreen(
                         start = 16.dp,
                         end = 16.dp,
                         top = 12.dp,
-                        bottom = 104.dp
+                        bottom = navBarBottomInset + 104.dp
                     ),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    item(key = "recent_people_summary") {
+                    item(key = "recent_people_summary", contentType = "summary") {
                         Text(
                             text = "${recentPeople.size} recent ${if (recentPeople.size == 1) "profile" else "profiles"} · Up to 100 saved",
                             style = MaterialTheme.typography.labelMedium,
@@ -210,7 +212,7 @@ fun RecentPeopleScreen(
                         )
                     }
 
-                    items(recentPeople, key = { it.userId }) { person ->
+                    items(recentPeople, key = { it.userId }, contentType = { "recent_person" }) { person ->
                         val isBlocked = dmUiState.isUserBlocked(person.userId)
                         val isFriend = !isBlocked && (
                             person.userId in dmUiState.friendIds ||
@@ -245,16 +247,18 @@ fun RecentPeopleScreen(
             }
         }
 
-        WachyBottomNavigationBar(
-            currentRoute = Screen.RecentPeople.route,
-            onNavigateToRoute = { route ->
-                if (route != Screen.RecentPeople.route) {
-                    onNavigateToRoute(route)
-                }
-            },
-            onCreateParty = onCreateParty,
-            modifier = Modifier.align(Alignment.BottomCenter)
-        )
+        if (showBottomNavBar) {
+            WachyBottomNavigationBar(
+                currentRoute = Screen.RecentPeople.route,
+                onNavigateToRoute = { route ->
+                    if (route != Screen.RecentPeople.route) {
+                        onNavigateToRoute(route)
+                    }
+                },
+                onCreateParty = onCreateParty,
+                modifier = Modifier.align(Alignment.BottomCenter)
+            )
+        }
 
         WachySubtleToastHost(
             hostState = snackbarHostState,

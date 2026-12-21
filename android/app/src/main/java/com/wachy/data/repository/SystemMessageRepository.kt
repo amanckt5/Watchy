@@ -22,40 +22,40 @@ class MockSystemMessageRepository(private val context: Context? = null) : System
 
     private val initialMessages = listOf(
         SystemMessage(
-            id: "sys_msg_001",
-            title: "Welcome to Wachy System Center",
-            body: "Wachy official communications and maintenance announcements will be published here directly from the Wachy administration team.",
-            timestampMs: System.currentTimeMillis() - 3600_000 * 2,
-            category: SystemMessageCategory.INFO,
-            priority: SystemMessagePriority.NORMAL,
-            isRead: readState("sys_msg_001")
+            id = "sys_msg_001",
+            title = "Welcome to Wachy System Center",
+            body = "Wachy official communications and maintenance announcements will be published here directly from the Wachy administration team.",
+            timestampMs = System.currentTimeMillis() - 3600_000 * 2,
+            category = SystemMessageCategory.INFO,
+            priority = SystemMessagePriority.NORMAL,
+            isRead = readState("sys_msg_001")
         ),
         SystemMessage(
-            id: "sys_msg_002",
-            title: "Scheduled Server Maintenance Notice",
-            body: "Wachy watch party infrastructure will undergo routine performance optimization and database maintenance. Brief connection hiccups may occur.",
-            timestampMs: System.currentTimeMillis() - 3600_000 * 24,
-            category: SystemMessageCategory.MAINTENANCE,
-            priority: SystemMessagePriority.HIGH,
-            isRead: readState("sys_msg_002")
+            id = "sys_msg_002",
+            title = "Scheduled Server Maintenance Notice",
+            body = "Wachy watch party infrastructure will undergo routine performance optimization and database maintenance. Brief connection hiccups may occur.",
+            timestampMs = System.currentTimeMillis() - 3600_000 * 24,
+            category = SystemMessageCategory.MAINTENANCE,
+            priority = SystemMessagePriority.HIGH,
+            isRead = readState("sys_msg_002")
         ),
         SystemMessage(
-            id: "sys_msg_003",
-            title: "Wachy v1.0 Android Release & Performance Update",
-            body: "We have upgraded our synchronization engine, optimized memory footprint for long watch party sessions, and introduced native Per-App Language preferences.",
-            timestampMs: System.currentTimeMillis() - 3600_000 * 48,
-            category: SystemMessageCategory.UPDATE,
-            priority: SystemMessagePriority.NORMAL,
-            isRead: readState("sys_msg_003")
+            id = "sys_msg_003",
+            title = "Wachy v1.0 Android Release & Performance Update",
+            body = "We have upgraded our synchronization engine, optimized memory footprint for long watch party sessions, and introduced native Per-App Language preferences.",
+            timestampMs = System.currentTimeMillis() - 3600_000 * 48,
+            category = SystemMessageCategory.UPDATE,
+            priority = SystemMessagePriority.NORMAL,
+            isRead = readState("sys_msg_003")
         ),
         SystemMessage(
-            id: "sys_msg_004",
-            title: "Important Security & Connection Guidelines",
-            body: "Never share your recovery credentials or private room keys with unverified users. Report suspicious activity through the recent people or support channels.",
-            timestampMs: System.currentTimeMillis() - 3600_000 * 72,
-            category: SystemMessageCategory.IMPORTANT,
-            priority: SystemMessagePriority.HIGH,
-            isRead: readState("sys_msg_004")
+            id = "sys_msg_004",
+            title = "Important Security & Connection Guidelines",
+            body = "Never share your recovery credentials or private room keys with unverified users. Report suspicious activity through the recent people or support channels.",
+            timestampMs = System.currentTimeMillis() - 3600_000 * 72,
+            category = SystemMessageCategory.IMPORTANT,
+            priority = SystemMessagePriority.HIGH,
+            isRead = readState("sys_msg_004")
         )
     )
 

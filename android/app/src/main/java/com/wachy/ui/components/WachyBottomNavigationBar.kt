@@ -18,6 +18,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -79,6 +80,7 @@ fun WachyBottomNavigationBar(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(66.dp)
+                .graphicsLayer()
                 .shadow(
                     elevation = 12.dp,
                     shape = RoundedCornerShape(28.dp),
