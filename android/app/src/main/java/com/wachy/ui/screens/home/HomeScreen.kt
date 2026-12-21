@@ -38,6 +38,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -102,7 +103,8 @@ fun HomeScreen(
     onNavigateToRecents: () -> Unit = {},
     onNavigateToRecentPeople: () -> Unit = {},
     onNavigateToCreateParty: () -> Unit = {},
-    onJoinParty: (String) -> Unit = {}
+    onJoinParty: (String) -> Unit = {},
+    isActivePage: Boolean = true
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val isDark = isSystemInDarkTheme()
@@ -242,7 +244,7 @@ fun HomeScreen(
         }
     }
 
-    // Keep ViewModel selectedCategory synchronized during manual scrolls and initial load
+    // Keep ViewModel selectedCategory synchronized only when scroll settles (avoids mid-fling full recompositions)
     LaunchedEffect(listState) {
         snapshotFlow {
             Triple(listState.isScrollInProgress, programmaticTargetCategory, visibleSectionCategory)
@@ -252,6 +254,7 @@ fun HomeScreen(
 
             if (isScrolling) {
                 lastScrollWasManual = true
+                return@collect
             }
             if (lastScrollWasManual && currentSelectedCategory != visibleCat) {
                 viewModel.onCategorySelected(visibleCat)
@@ -292,7 +295,7 @@ fun HomeScreen(
             uiState.isPremiumSheetOpen ||
             uiState.activePermissionRequest != null
 
-    BackHandler(enabled = hasOpenOverlay) {
+    BackHandler(enabled = isActivePage && hasOpenOverlay) {
         when {
             confirmJoinRoom != null -> confirmJoinRoom = null
             selectedRoomForParticipants != null -> selectedRoomForParticipants = null
@@ -306,7 +309,7 @@ fun HomeScreen(
     }
 
     // Priority 2: When at root Home screen with no overlays open, require double back press to exit
-    BackHandler(enabled = !hasOpenOverlay) {
+    BackHandler(enabled = isActivePage && !hasOpenOverlay) {
         if (showExitToast) {
             backPressJob?.cancel()
             showExitToast = false
@@ -565,14 +568,14 @@ fun HomeScreen(
                             }
                         } else {
                             if (invitedRooms.isNotEmpty()) {
-                                item(key = "sec_invited_hdr") {
+                                item(key = "sec_invited_hdr", contentType = "section_header") {
                                     CategorySectionMarker(
                                         title = "Invited",
                                         count = invitedRooms.size,
                                         description = "Parties you've been invited to"
                                     )
                                 }
-                                items(invitedRooms, key = { "inv_${it.id}" }) { room ->
+                                items(invitedRooms, key = { "inv_${it.id}" }, contentType = { "party_card" }) { room ->
                                     WatchPartyFeedCard(
                                         room = room,
                                         onThumbnailClick = { confirmJoinRoom = room },
@@ -587,14 +590,14 @@ fun HomeScreen(
                             }
 
                             if (friendsRooms.isNotEmpty()) {
-                                item(key = "sec_friends_hdr") {
+                                item(key = "sec_friends_hdr", contentType = "section_header") {
                                     CategorySectionMarker(
                                         title = "Friends",
                                         count = friendsRooms.size,
                                         description = "Parties your friends are watching"
                                     )
                                 }
-                                items(friendsRooms, key = { "fr_${it.id}" }) { room ->
+                                items(friendsRooms, key = { "fr_${it.id}" }, contentType = { "party_card" }) { room ->
                                     WatchPartyFeedCard(
                                         room = room,
                                         onThumbnailClick = { confirmJoinRoom = room },
@@ -609,14 +612,14 @@ fun HomeScreen(
                             }
 
                             if (trendingRooms.isNotEmpty()) {
-                                item(key = "sec_trending_hdr") {
+                                item(key = "sec_trending_hdr", contentType = "section_header") {
                                     CategorySectionMarker(
                                         title = "Trending",
                                         count = trendingRooms.size,
                                         description = "Trending watch parties"
                                     )
                                 }
-                                items(trendingRooms, key = { "tr_${it.id}" }) { room ->
+                                items(trendingRooms, key = { "tr_${it.id}" }, contentType = { "party_card" }) { room ->
                                     WatchPartyFeedCard(
                                         room = room,
                                         onThumbnailClick = { confirmJoinRoom = room },
@@ -631,14 +634,14 @@ fun HomeScreen(
                             }
 
                             if (allRooms.isNotEmpty()) {
-                                item(key = "sec_all_hdr") {
+                                item(key = "sec_all_hdr", contentType = "section_header") {
                                     CategorySectionMarker(
                                         title = "All Watch Parties",
                                         count = allRooms.size,
                                         description = "All discoverable watch parties"
                                     )
                                 }
-                                items(allRooms, key = { "all_${it.id}" }) { room ->
+                                items(allRooms, key = { "all_${it.id}" }, contentType = { "party_card" }) { room ->
                                     WatchPartyFeedCard(
                                         room = room,
                                         onThumbnailClick = { confirmJoinRoom = room },
@@ -1104,6 +1107,17 @@ fun HomeTopBar(
  * - Lower-Right (on thumbnail): Room Code (Copies code to clipboard)
  * - Tap Card Thumbnail/Background: Triggers Join confirmation
  */
+private val CARD_FALLBACK_BRUSH = Brush.verticalGradient(
+    colors = listOf(Color(0xFF1E1E2E), Color(0xFF11111B))
+)
+private val CARD_SCRIM_BRUSH = Brush.verticalGradient(
+    colors = listOf(
+        Color.Black.copy(alpha = 0.40f),
+        Color.Transparent,
+        Color.Black.copy(alpha = 0.45f)
+    )
+)
+
 @Composable
 fun WatchPartyFeedCard(
     room: WatchPartyCardData,
@@ -1141,30 +1155,15 @@ fun WatchPartyFeedCard(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(
-                            Brush.verticalGradient(
-                                colors = listOf(
-                                    Color(0xFF1E1E2E),
-                                    Color(0xFF11111B)
-                                )
-                            )
-                        )
+                        .background(CARD_FALLBACK_BRUSH)
                 )
             }
 
-            // 2. ULTRA-SUBTLE GRADIENT SCRIM OVERLAY (Minimal text readability support without blocking thumbnail)
+            // 2. ULTRA-SUBTLE GRADIENT SCRIM OVERLAY (Cached brush for zero scroll allocation)
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(
-                        Brush.verticalGradient(
-                            colors = listOf(
-                                Color.Black.copy(alpha = 0.40f),
-                                Color.Transparent,
-                                Color.Black.copy(alpha = 0.45f)
-                            )
-                        )
-                    )
+                    .background(CARD_SCRIM_BRUSH)
             )
 
             // 3. OVERLAID CONTENT
@@ -1979,131 +1978,88 @@ fun HomeAmbientBackground(
     modifier: Modifier = Modifier,
     isDark: Boolean = isSystemInDarkTheme()
 ) {
-    val infiniteTransition = rememberInfiniteTransition(label = "home_ambient_drift")
-    val driftProgress by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 24000, easing = LinearEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "ambient_drift_val"
+    // Cached static ambient gradients — preserves soft atmospheric glow with zero per-frame GPU/shader cost
+    Spacer(
+        modifier = modifier
+            .fillMaxSize()
+            .drawWithCache {
+                val width = size.width
+                val height = size.height
+                val baseBg = if (isDark) Color(0xFF0E0E12) else Color(0xFFFBFBFE)
+
+                val g1 = if (isDark) {
+                    Brush.radialGradient(
+                        colors = listOf(
+                            Color(0xFF231A42).copy(alpha = 0.55f),
+                            Color(0xFF18132C).copy(alpha = 0.25f),
+                            Color.Transparent
+                        ),
+                        center = Offset(width * 0.24f, height * 0.17f),
+                        radius = width * 0.95f
+                    )
+                } else {
+                    Brush.radialGradient(
+                        colors = listOf(
+                            Color(0xFFEFEAFF).copy(alpha = 0.65f),
+                            Color(0xFFF5F2FF).copy(alpha = 0.35f),
+                            Color.Transparent
+                        ),
+                        center = Offset(width * 0.26f, height * 0.20f),
+                        radius = width * 0.90f
+                    )
+                }
+
+                val g2 = if (isDark) {
+                    Brush.radialGradient(
+                        colors = listOf(
+                            Color(0xFF151B33).copy(alpha = 0.45f),
+                            Color(0xFF0E1322).copy(alpha = 0.20f),
+                            Color.Transparent
+                        ),
+                        center = Offset(width * 0.78f, height * 0.62f),
+                        radius = width * 1.05f
+                    )
+                } else {
+                    Brush.radialGradient(
+                        colors = listOf(
+                            Color(0xFFE2EAFF).copy(alpha = 0.50f),
+                            Color(0xFFEFF4FF).copy(alpha = 0.25f),
+                            Color.Transparent
+                        ),
+                        center = Offset(width * 0.76f, height * 0.62f),
+                        radius = width * 1.05f
+                    )
+                }
+
+                val g3 = if (isDark) {
+                    Brush.radialGradient(
+                        colors = listOf(
+                            Color(0xFF22142E).copy(alpha = 0.35f),
+                            Color.Transparent
+                        ),
+                        center = Offset(width * 0.40f, height * 0.84f),
+                        radius = width * 0.85f
+                    )
+                } else {
+                    Brush.radialGradient(
+                        colors = listOf(
+                            Color(0xFFFFF0EA).copy(alpha = 0.40f),
+                            Color(0xFFFFF7F4).copy(alpha = 0.15f),
+                            Color.Transparent
+                        ),
+                        center = Offset(width * 0.42f, height * 0.80f),
+                        radius = width * 0.85f
+                    )
+                }
+
+                onDrawBehind {
+                    drawRect(color = baseBg)
+                    drawRect(brush = g1)
+                    drawRect(brush = g2)
+                    drawRect(brush = g3)
+                }
+            }
     )
-
-    val baseBg = if (isDark) Color(0xFF0E0E12) else Color(0xFFFBFBFE)
-
-    Canvas(modifier = modifier.fillMaxSize()) {
-        // 1. Solid base background
-        drawRect(color = baseBg)
-
-        val width = size.width
-        val height = size.height
-
-        if (isDark) {
-            // Dark Mode Ambient Shaders
-            // Subtle violet / indigo glow upper left
-            val center1 = Offset(
-                x = width * (0.20f + 0.12f * driftProgress),
-                y = height * (0.15f + 0.08f * (1f - driftProgress))
-            )
-            drawRect(
-                brush = Brush.radialGradient(
-                    colors = listOf(
-                        Color(0xFF231A42).copy(alpha = 0.55f),
-                        Color(0xFF18132C).copy(alpha = 0.25f),
-                        Color.Transparent
-                    ),
-                    center = center1,
-                    radius = width * 0.95f
-                )
-            )
-
-            // Subtle dark sapphire glow mid right
-            val center2 = Offset(
-                x = width * (0.82f - 0.10f * driftProgress),
-                y = height * (0.60f + 0.10f * driftProgress)
-            )
-            drawRect(
-                brush = Brush.radialGradient(
-                    colors = listOf(
-                        Color(0xFF151B33).copy(alpha = 0.45f),
-                        Color(0xFF0E1322).copy(alpha = 0.20f),
-                        Color.Transparent
-                    ),
-                    center = center2,
-                    radius = width * 1.05f
-                )
-            )
-
-            // Subtle warm dark plum glow lower left
-            val center3 = Offset(
-                x = width * (0.35f + 0.15f * driftProgress),
-                y = height * (0.85f - 0.08f * driftProgress)
-            )
-            drawRect(
-                brush = Brush.radialGradient(
-                    colors = listOf(
-                        Color(0xFF22142E).copy(alpha = 0.35f),
-                        Color.Transparent
-                    ),
-                    center = center3,
-                    radius = width * 0.85f
-                )
-            )
-        } else {
-            // Light Mode Ambient Shaders
-            // Very soft lavender / purple ambient upper left
-            val center1 = Offset(
-                x = width * (0.22f + 0.14f * driftProgress),
-                y = height * (0.18f + 0.10f * (1f - driftProgress))
-            )
-            drawRect(
-                brush = Brush.radialGradient(
-                    colors = listOf(
-                        Color(0xFFEFEAFF).copy(alpha = 0.65f),
-                        Color(0xFFF5F2FF).copy(alpha = 0.35f),
-                        Color.Transparent
-                    ),
-                    center = center1,
-                    radius = width * 0.90f
-                )
-            )
-
-            // Very subtle pastel blue ambient mid right
-            val center2 = Offset(
-                x = width * (0.80f - 0.12f * driftProgress),
-                y = height * (0.58f + 0.12f * driftProgress)
-            )
-            drawRect(
-                brush = Brush.radialGradient(
-                    colors = listOf(
-                        Color(0xFFE2EAFF).copy(alpha = 0.50f),
-                        Color(0xFFEFF4FF).copy(alpha = 0.25f),
-                        Color.Transparent
-                    ),
-                    center = center2,
-                    radius = width * 1.05f
-                )
-            )
-
-            // Extremely subtle soft warm peach / cream ambient lower center
-            val center3 = Offset(
-                x = width * (0.40f + 0.12f * driftProgress),
-                y = height * (0.82f - 0.10f * driftProgress)
-            )
-            drawRect(
-                brush = Brush.radialGradient(
-                    colors = listOf(
-                        Color(0xFFFFF0EA).copy(alpha = 0.40f),
-                        Color(0xFFFFF7F4).copy(alpha = 0.15f),
-                        Color.Transparent
-                    ),
-                    center = center3,
-                    radius = width * 0.85f
-                )
-            )
-        }
-    }
 }
 
 @Composable

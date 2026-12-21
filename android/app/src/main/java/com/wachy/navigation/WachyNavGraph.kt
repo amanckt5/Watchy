@@ -1,6 +1,7 @@
 package com.wachy.navigation
 
 import android.content.Context
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -10,6 +11,11 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerDefaults
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.CenterAlignedTopAppBar
@@ -106,14 +112,34 @@ fun WachyNavGraph(
         onAccentChanged(homeState.accentPreset)
     }
 
-    val navigatePrimaryTab: (String) -> Unit = remember(navController) {
+    val pagerState = rememberPagerState(
+        initialPage = 0,
+        pageCount = { PRIMARY_NAV_ROUTES.size }
+    )
+    val navScope = rememberCoroutineScope()
+
+    val navigatePrimaryTab: (String) -> Unit = remember(navController, pagerState, navScope) {
         { route ->
-            navController.navigate(route) {
-                popUpTo(Screen.Home.route) {
-                    saveState = true
+            val targetIdx = PRIMARY_NAV_ROUTES.indexOf(route)
+            if (targetIdx != -1) {
+                val currentRoute = navController.currentBackStackEntry?.destination?.route
+                if (currentRoute != Screen.Home.route) {
+                    navController.popBackStack(Screen.Home.route, inclusive = false)
                 }
-                launchSingleTop = true
-                restoreState = true
+                navScope.launch {
+                    pagerState.animateScrollToPage(
+                        page = targetIdx,
+                        animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing)
+                    )
+                }
+            } else {
+                navController.navigate(route) {
+                    popUpTo(Screen.Home.route) {
+                        saveState = true
+                    }
+                    launchSingleTop = true
+                    restoreState = true
+                }
             }
         }
     }
@@ -326,46 +352,113 @@ fun WachyNavGraph(
             )
         }
 
-        // 8. Official NEW Home Screen
+        // 8. Primary 4-Tab HorizontalPager (True 1:1 finger tracking, warm neighbors, silky 120Hz fling)
         composable(Screen.Home.route) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .wachyHorizontalTabSwipe(
-                        currentRoute = Screen.Home.route,
-                        onNavigateToRoute = navigatePrimaryTab
+            BackHandler(enabled = pagerState.currentPage != 0) {
+                navScope.launch {
+                    pagerState.animateScrollToPage(
+                        page = 0,
+                        animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing)
                     )
-            ) {
-                HomeScreen(
-                    viewModel = homeViewModel,
-                    onNavigateToGlobalChat = { navigatePrimaryTab(Screen.GlobalChat.route) },
-                    onNavigateToNotifications = {
-                        navController.navigate(Screen.Notifications.route)
-                    },
-                    onNavigateToSettings = {
-                        navController.navigate(Screen.Settings.route)
-                    },
-                    onNavigateToProfile = {
-                        navController.navigate(Screen.Profile.route)
-                    },
-                    onNavigateToHistory = {
-                        navController.navigate(Screen.History.route)
-                    },
-                    onNavigateToChat = { navigatePrimaryTab(Screen.Chat.route) },
-                    onNavigateToRecents = {
-                        navController.navigate(Screen.Recents.route)
-                    },
-                    onNavigateToRecentPeople = { navigatePrimaryTab(Screen.RecentPeople.route) },
-                    onNavigateToCreateParty = {
-                        navController.navigate(Screen.CreateParty.route)
-                    },
-                    onJoinParty = { roomId ->
-                        val joined = homeViewModel.enterRoomById(roomId)
-                        if (joined != null) {
-                            navController.navigate(Screen.WatchRoom.createRoute(joined.internalId))
-                        }
+                }
+            }
+
+            HorizontalPager(
+                state = pagerState,
+                beyondViewportPageCount = 1,
+                flingBehavior = PagerDefaults.flingBehavior(
+                    state = pagerState,
+                    snapPositionalThreshold = 0.25f
+                ),
+                key = { page -> PRIMARY_NAV_ROUTES[page] },
+                modifier = Modifier.fillMaxSize()
+            ) { page ->
+                when (PRIMARY_NAV_ROUTES[page]) {
+                    Screen.Home.route -> {
+                        HomeScreen(
+                            viewModel = homeViewModel,
+                            onNavigateToGlobalChat = { navigatePrimaryTab(Screen.GlobalChat.route) },
+                            onNavigateToNotifications = {
+                                navController.navigate(Screen.Notifications.route)
+                            },
+                            onNavigateToSettings = {
+                                navController.navigate(Screen.Settings.route)
+                            },
+                            onNavigateToProfile = {
+                                navController.navigate(Screen.Profile.route)
+                            },
+                            onNavigateToHistory = {
+                                navController.navigate(Screen.History.route)
+                            },
+                            onNavigateToChat = { navigatePrimaryTab(Screen.Chat.route) },
+                            onNavigateToRecents = {
+                                navController.navigate(Screen.Recents.route)
+                            },
+                            onNavigateToRecentPeople = { navigatePrimaryTab(Screen.RecentPeople.route) },
+                            onNavigateToCreateParty = {
+                                navController.navigate(Screen.CreateParty.route)
+                            },
+                            onJoinParty = { roomId ->
+                                val joined = homeViewModel.enterRoomById(roomId)
+                                if (joined != null) {
+                                    navController.navigate(Screen.WatchRoom.createRoute(joined.internalId))
+                                }
+                            },
+                            isActivePage = pagerState.currentPage == 0
+                        )
                     }
-                )
+
+                    Screen.Chat.route -> {
+                        DmListScreen(
+                            dmViewModel = dmViewModel,
+                            onOpenConversation = { conversationId ->
+                                navController.navigate(Screen.DmThread.createRoute(conversationId))
+                            },
+                            onOpenRequests = {
+                                navController.navigate(Screen.DmRequests.route)
+                            },
+                            onNavigateToRoute = { route ->
+                                if (route != Screen.Chat.route) {
+                                    navigatePrimaryTab(route)
+                                }
+                            },
+                            onCreateParty = {
+                                navController.navigate(Screen.CreateParty.route)
+                            }
+                        )
+                    }
+
+                    Screen.GlobalChat.route -> {
+                        GlobalChatScreen(
+                            viewModel = globalChatViewModel,
+                            onNavigateBack = { navigatePrimaryTab(Screen.Home.route) },
+                            onOpenComments = { messageId ->
+                                navController.navigate(Screen.GlobalChatComments.createRoute(messageId))
+                            },
+                            onNavigateToNotifications = {
+                                navController.navigate(Screen.Notifications.route)
+                            }
+                        )
+                    }
+
+                    Screen.RecentPeople.route -> {
+                        RecentPeopleScreen(
+                            viewModel = homeViewModel,
+                            dmViewModel = dmViewModel,
+                            onOpenProfile = { userId ->
+                                navController.navigate(Screen.UserProfile.createRoute(userId))
+                            },
+                            onNavigateToRoute = { route ->
+                                if (route != Screen.RecentPeople.route) {
+                                    navigatePrimaryTab(route)
+                                }
+                            },
+                            onCreateParty = {
+                                navController.navigate(Screen.CreateParty.route)
+                            }
+                        )
+                    }
+                }
             }
         }
 
