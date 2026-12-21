@@ -18,10 +18,12 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -40,23 +42,30 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.wachy.data.model.*
+import com.wachy.ui.components.WachySubtleToastHost
 import com.wachy.ui.theme.WachyError
 import com.wachy.ui.theme.WachySecondary
 import com.wachy.ui.theme.WachySuccess
+import com.wachy.util.LocalMediaUtils
 import com.wachy.util.rememberLocalImageBitmap
+import kotlinx.coroutines.launch
 import kotlin.math.abs
 
 private val StaticAvatarPalette = listOf(
@@ -127,16 +136,20 @@ fun WachyParticipantAvatar(
     }
 
     val ringAlpha by animateFloatAsState(
-        targetValue = if (isActivelySpeaking) (0.72f + 0.26f * intensity * breathProgress) else 0f,
-        animationSpec = tween(durationMillis = 65),
+        targetValue = if (isActivelySpeaking) (0.72f + 0.28f * intensity) else 0f,
+        animationSpec = tween(durationMillis = 80),
         label = "ring_alpha"
     )
 
-    val ringExpansionDp = if (isActivelySpeaking) {
-        (2.0f + (2.5f * intensity * breathProgress)).dp
-    } else {
-        0.dp
-    }
+    val ringExpansionDp by animateDpAsState(
+        targetValue = if (isActivelySpeaking) {
+            (1.5f + (4.2f * intensity) + (1.0f * intensity * breathProgress)).dp
+        } else {
+            0.dp
+        },
+        animationSpec = tween(durationMillis = 80),
+        label = "ring_expansion"
+    )
 
     val ringColor = if (isCurrentUser) WachySecondary else MaterialTheme.colorScheme.primary
     val outerContainerSize = avatarSize + 12.dp
@@ -387,7 +400,8 @@ fun WachyRoomTopHeader(
 
 /**
  * Room Type 1: HANGOUT ROOM — Conversation-only social lounge.
- * Participant list lives in the top-right header People button (no participant strip above chat).
+ * Shows compact "On Mic" speaker seats ONLY for participants who currently have their mic on
+ * (all listeners remain accessible via the top-right People button).
  * Zero video player, playback, or queue UI.
  */
 @Composable
@@ -398,13 +412,29 @@ fun HangoutRoomContent(
     isVoiceAudioMuted: Boolean,
     chatMessages: List<RoomChatMessage>,
     onImageClick: (String) -> Unit,
+    onMicSeatClick: (RoomParticipant) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    val speakingCount = remember(room.participants, voiceStatesByUserId, isVoiceAudioMuted, room.isVoiceEnabled) {
+    val seatedSpeakers = remember(room.participants, voiceStatesByUserId, currentUserId, room.isVoiceEnabled) {
+        if (!room.isVoiceEnabled) {
+            emptyList()
+        } else {
+            room.participants
+                .filter { member ->
+                    val st = voiceStatesByUserId[member.userId]
+                    st != null && !st.isMicMuted
+                }
+                .sortedWith(
+                    compareByDescending<RoomParticipant> { it.userId == currentUserId }
+                        .thenByDescending { voiceStatesByUserId[it.userId]?.isSpeaking == true }
+                        .thenByDescending { it.isOwner }
+                )
+        }
+    }
+    val speakingCount = remember(seatedSpeakers, voiceStatesByUserId, isVoiceAudioMuted, room.isVoiceEnabled) {
         if (!room.isVoiceEnabled || isVoiceAudioMuted) 0
-        else room.participants.count { member ->
-            val st = voiceStatesByUserId[member.userId]
-            st != null && st.isSpeaking && !st.isMicMuted
+        else seatedSpeakers.count { member ->
+            voiceStatesByUserId[member.userId]?.isSpeaking == true
         }
     }
 
@@ -413,38 +443,154 @@ fun HangoutRoomContent(
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
     ) {
-        // Minimal 1-line Voice status bar (participant avatars removed; use top-right People list)
+        // Cozy Speaker Seats Stage — shows ONLY people currently ON MIC
         Surface(
-            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.26f),
+            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.24f),
             modifier = Modifier.fillMaxWidth()
         ) {
-            Row(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    .padding(top = 10.dp, bottom = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Icon(
-                    imageVector = if (room.isVoiceEnabled && !isVoiceAudioMuted) Icons.Outlined.GraphicEq else Icons.Outlined.MicOff,
-                    contentDescription = null,
-                    tint = if (speakingCount > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(16.dp)
-                )
-                Text(
-                    text = when {
-                        !room.isVoiceEnabled -> "Voice audio paused by host · Text chat active"
-                        isVoiceAudioMuted -> "Voice audio muted · Text chat active"
-                        speakingCount > 0 -> "Voice & Lounge · $speakingCount speaking"
-                        room.participants.size <= 1 -> "Voice & Lounge · Waiting for friends to join"
-                        else -> "Voice & Lounge · ${room.participants.size} in room"
-                    },
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Medium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(
+                            imageVector = if (room.isVoiceEnabled && !isVoiceAudioMuted) Icons.Outlined.GraphicEq else Icons.Outlined.MicOff,
+                            contentDescription = null,
+                            tint = if (speakingCount > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = when {
+                                !room.isVoiceEnabled -> "Mic Stage · Paused by host"
+                                isVoiceAudioMuted -> "Mic Stage · Audio muted"
+                                speakingCount > 0 -> "On Mic · ${seatedSpeakers.size} seated ($speakingCount speaking)"
+                                seatedSpeakers.isNotEmpty() -> "On Mic · ${seatedSpeakers.size} seated"
+                                else -> "On Mic · No active speakers"
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+
+                if (room.isVoiceEnabled) {
+                    if (seatedSpeakers.isEmpty()) {
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.65f),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.MicNone,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    text = "Mic seats are open — tap Mic below to speak.",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    } else {
+                        LazyRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            contentPadding = PaddingValues(horizontal = 16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            items(seatedSpeakers, key = { "seat_${it.userId}" }) { member ->
+                                val isSelf = member.userId == currentUserId
+                                val vState = voiceStatesByUserId[member.userId] ?: RoomParticipantVoiceState(isMicMuted = false)
+                                val isSpeakingNow = vState.isSpeaking && !vState.isMicMuted && !isVoiceAudioMuted
+
+                                Surface(
+                                    shape = RoundedCornerShape(16.dp),
+                                    color = if (isSpeakingNow) {
+                                        (if (isSelf) WachySecondary else MaterialTheme.colorScheme.primary).copy(alpha = 0.12f)
+                                    } else {
+                                        MaterialTheme.colorScheme.surface.copy(alpha = 0.85f)
+                                    },
+                                    border = BorderStroke(
+                                        width = if (isSpeakingNow) 1.2.dp else 1.dp,
+                                        color = if (isSpeakingNow) {
+                                            (if (isSelf) WachySecondary else MaterialTheme.colorScheme.primary).copy(alpha = 0.55f)
+                                        } else {
+                                            MaterialTheme.colorScheme.outline.copy(alpha = 0.18f)
+                                        }
+                                    ),
+                                    modifier = Modifier
+                                        .width(82.dp)
+                                        .clip(RoundedCornerShape(16.dp))
+                                        .clickable { onMicSeatClick(member) }
+                                ) {
+                                    Column(
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 8.dp)
+                                    ) {
+                                        WachyParticipantAvatar(
+                                            participant = member,
+                                            voiceState = vState,
+                                            isCurrentUser = isSelf,
+                                            isRoomAudioMuted = isVoiceAudioMuted,
+                                            showVoiceIndicators = true,
+                                            avatarSize = 46.dp
+                                        )
+                                        Spacer(modifier = Modifier.height(4.dp))
+                                        Text(
+                                            text = if (isSelf) "You" else member.displayName.substringBefore(" "),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = when {
+                                                isSpeakingNow -> "Speaking"
+                                                member.isOwner -> "Host · Mic"
+                                                else -> "On Mic"
+                                            },
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontSize = 10.sp,
+                                            color = if (isSpeakingNow) {
+                                                if (isSelf) WachySecondary else MaterialTheme.colorScheme.primary
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurfaceVariant
+                                            },
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
@@ -881,16 +1027,58 @@ internal fun ChatImagePreviewDialog(
     uriString: String,
     onDismiss: () -> Unit
 ) {
-    val bitmap = rememberLocalImageBitmap(uriString = uriString, maxDimensionPx = 1440)
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
+    val bitmap = rememberLocalImageBitmap(uriString = uriString, maxDimensionPx = 2048)
+
+    var scale by remember(uriString) { mutableFloatStateOf(1f) }
+    var offset by remember(uriString) { mutableStateOf(Offset.Zero) }
+    var containerSize by remember { mutableStateOf(IntSize.Zero) }
+    var showChrome by remember { mutableStateOf(true) }
+    var isSaving by remember { mutableStateOf(false) }
+
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false
+        )
     ) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.92f))
-                .clickable(onClick = onDismiss),
+                .background(Color.Black)
+                .onSizeChanged { containerSize = it }
+                .pointerInput(uriString) {
+                    detectTapGestures(
+                        onTap = { showChrome = !showChrome },
+                        onDoubleTap = {
+                            if (scale > 1.05f) {
+                                scale = 1f
+                                offset = Offset.Zero
+                            } else {
+                                scale = 2.5f
+                            }
+                        }
+                    )
+                }
+                .pointerInput(uriString) {
+                    detectTransformGestures { _, pan, zoom, _ ->
+                        val nextScale = (scale * zoom).coerceIn(1f, 5f)
+                        scale = nextScale
+                        if (nextScale > 1.01f) {
+                            val maxX = (containerSize.width * (nextScale - 1f)) / 2f
+                            val maxY = (containerSize.height * (nextScale - 1f)) / 2f
+                            offset = Offset(
+                                x = (offset.x + pan.x).coerceIn(-maxX, maxX),
+                                y = (offset.y + pan.y).coerceIn(-maxY, maxY)
+                            )
+                        } else {
+                            offset = Offset.Zero
+                        }
+                    }
+                },
             contentAlignment = Alignment.Center
         ) {
             if (bitmap != null) {
@@ -899,28 +1087,115 @@ internal fun ChatImagePreviewDialog(
                     contentDescription = "Photo preview",
                     contentScale = ContentScale.Fit,
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp)
-                        .clip(RoundedCornerShape(12.dp))
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            scaleX = scale
+                            scaleY = scale
+                            translationX = offset.x
+                            translationY = offset.y
+                        }
                 )
             } else {
                 CircularProgressIndicator(color = Color.White)
             }
-            IconButton(
-                onClick = onDismiss,
+
+            AnimatedVisibility(
+                visible = showChrome,
+                enter = fadeIn(tween(140)),
+                exit = fadeOut(tween(140)),
                 modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .statusBarsPadding()
-                    .padding(16.dp)
-                    .clip(CircleShape)
-                    .background(Color.Black.copy(alpha = 0.5f))
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
             ) {
-                Icon(
-                    imageVector = Icons.Default.Close,
-                    contentDescription = "Close preview",
-                    tint = Color.White
-                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(Color.Black.copy(alpha = 0.65f), Color.Transparent)
+                            )
+                        )
+                        .statusBarsPadding()
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(
+                        onClick = onDismiss,
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background(Color.Black.copy(alpha = 0.45f))
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "Close preview",
+                            tint = Color.White
+                        )
+                    }
+
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (scale > 1.05f) {
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = Color.Black.copy(alpha = 0.5f),
+                                modifier = Modifier.clickable {
+                                    scale = 1f
+                                    offset = Offset.Zero
+                                }
+                            ) {
+                                Text(
+                                    text = "${"%.1f".format(scale)}x · Reset",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color.White,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                )
+                            }
+                        }
+
+                        IconButton(
+                            enabled = !isSaving,
+                            onClick = {
+                                isSaving = true
+                                scope.launch {
+                                    val saved = LocalMediaUtils.saveImageToGallery(context, uriString)
+                                    isSaving = false
+                                    snackbarHostState.showSnackbar(
+                                        if (saved) "Saved to Gallery (Pictures/Wachy)"
+                                        else "Couldn't save photo"
+                                    )
+                                }
+                            },
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(CircleShape)
+                                .background(Color.Black.copy(alpha = 0.45f))
+                        ) {
+                            if (isSaving) {
+                                CircularProgressIndicator(
+                                    color = Color.White,
+                                    strokeWidth = 2.dp,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Outlined.Download,
+                                    contentDescription = "Save to gallery",
+                                    tint = Color.White
+                                )
+                            }
+                        }
+                    }
+                }
             }
+
+            WachySubtleToastHost(
+                hostState = snackbarHostState,
+                modifier = Modifier.align(Alignment.TopCenter)
+            )
         }
     }
 }
@@ -960,6 +1235,7 @@ fun WachyRoomBottomBar(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
+                .imePadding()
         ) {
             HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
 

@@ -39,9 +39,11 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.wachy.data.model.*
 import com.wachy.permission.MediaPickerHelper
+import com.wachy.ui.components.WachySubtleToastHost
 import com.wachy.ui.theme.WachyError
 import com.wachy.ui.theme.WachySuccess
 import com.wachy.util.LocalMediaUtils
+import com.wachy.util.rememberSelfVoiceLevel
 import com.wachy.viewmodel.HomeViewModel
 import com.wachy.viewmodel.PreviewPeerOption
 import kotlinx.coroutines.delay
@@ -78,6 +80,13 @@ fun WatchRoomScreen(
     var pendingChatImageUri by remember(partyId) { mutableStateOf<String?>(null) }
     var previewImageUri by remember(partyId) { mutableStateOf<String?>(null) }
     val coroutineScope = rememberCoroutineScope()
+    val roomToastHostState = remember { SnackbarHostState() }
+    val showRoomToast: (String) -> Unit = { msg ->
+        coroutineScope.launch {
+            roomToastHostState.currentSnackbarData?.dismiss()
+            roomToastHostState.showSnackbar(msg)
+        }
+    }
     var isVideoSourceDialogOpen by remember { mutableStateOf(false) }
     var isRoomSettingsSheetOpen by remember { mutableStateOf(false) }
     var isParticipantsSheetOpen by remember { mutableStateOf(false) }
@@ -159,20 +168,20 @@ fun WatchRoomScreen(
         }
     }
 
+    // Real-time local microphone amplitude detector (ONLY active when unmuted in Hangout Room)
+    val shouldMonitorMic = isHangout && room?.isVoiceEnabled == true && !isMicMuted && canCurrentUserUseMic
+    val selfVoiceLevel by rememberSelfVoiceLevel(enabled = shouldMonitorMic)
+
     val micPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { isGranted ->
         if (isGranted && room?.canUseMicrophone(currentUserId) == true) {
             voiceTick = 0
             isMicMuted = false
-            Toast.makeText(context, "Microphone unmuted - Voice active", Toast.LENGTH_SHORT).show()
+            showRoomToast("Mic on")
         } else {
             isMicMuted = true
-            Toast.makeText(
-                context,
-                "Microphone permission is required to speak in Hangout rooms.",
-                Toast.LENGTH_LONG
-            ).show()
+            showRoomToast("Mic permission required to speak")
         }
     }
 
@@ -188,7 +197,7 @@ fun WatchRoomScreen(
                         isChatPanelOpen = true
                     }
                 } else {
-                    Toast.makeText(context, "Unable to load selected photo.", Toast.LENGTH_SHORT).show()
+                    showRoomToast("Unable to load selected photo")
                 }
             }
         }
@@ -199,10 +208,10 @@ fun WatchRoomScreen(
         if (currentRoom == null || currentRoom.roomType != RoomType.HANGOUT) {
             isMicMuted = true
         } else if (!currentRoom.isVoiceEnabled) {
-            Toast.makeText(context, "Voice lounge audio is currently paused by the host.", Toast.LENGTH_SHORT).show()
+            showRoomToast("Voice paused by host")
         } else if (!currentRoom.canUseMicrophone(currentUserId)) {
             isMicMuted = true
-            Toast.makeText(context, "Participant microphones are currently locked by the host.", Toast.LENGTH_SHORT).show()
+            showRoomToast("Mics locked by host")
         } else if (isMicMuted) {
             val hasPermission = ContextCompat.checkSelfPermission(
                 context, Manifest.permission.RECORD_AUDIO
@@ -211,13 +220,13 @@ fun WatchRoomScreen(
             if (hasPermission) {
                 voiceTick = 0
                 isMicMuted = false
-                Toast.makeText(context, "Microphone unmuted - Voice active", Toast.LENGTH_SHORT).show()
+                showRoomToast("Mic on")
             } else {
                 micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
             }
         } else {
             isMicMuted = true
-            Toast.makeText(context, "Microphone muted", Toast.LENGTH_SHORT).show()
+            showRoomToast("Mic muted")
         }
     }
 
@@ -304,7 +313,9 @@ fun WatchRoomScreen(
         it.roomId == room.internalId && it.status == JoinRequestStatus.PENDING
     }
 
-    // Voice activity map exists ONLY in Hangout Rooms with voice enabled (empty in Watch Party)
+    // Voice activity map exists ONLY in Hangout Rooms with voice enabled (empty in Watch Party).
+    // Current user ("You") is driven by REAL microphone amplitude via AudioRecord;
+    // remote peers remain simulated until WebRTC/backend voice server is connected.
     val voiceStatesByUserId = remember(
         isHangout,
         room.isVoiceEnabled,
@@ -312,6 +323,7 @@ fun WatchRoomScreen(
         room.participants,
         currentUserId,
         isMicMuted,
+        selfVoiceLevel,
         voiceTick
     ) {
         if (!isHangout || !room.isVoiceEnabled) {
@@ -323,13 +335,12 @@ fun WatchRoomScreen(
                 room.participants.forEach { member ->
                     if (member.userId == currentUserId) {
                         val effectiveMuted = isMicMuted || !room.canUseMicrophone(currentUserId)
-                        val selfSpeaking = !effectiveMuted && (voiceTick % 4 != 3)
                         put(
                             member.userId,
                             RoomParticipantVoiceState(
                                 isMicMuted = effectiveMuted,
-                                isSpeaking = selfSpeaking,
-                                audioLevel = if (selfSpeaking) 0.78f else 0f
+                                isSpeaking = !effectiveMuted && selfVoiceLevel.isSpeaking,
+                                audioLevel = if (effectiveMuted) 0f else selfVoiceLevel.audioLevel
                             )
                         )
                     } else {
@@ -367,17 +378,17 @@ fun WatchRoomScreen(
             participant = member,
             actionLabel = "Waved in ${room.title}"
         )
-        Toast.makeText(context, "Waved to ${member.displayName}", Toast.LENGTH_SHORT).show()
+        showRoomToast("Waved to ${member.displayName}")
     }
 
     val handleCopyRoomCode = {
         clipboardManager.setText(AnnotatedString(room.roomCode))
-        Toast.makeText(context, "Copied code ${room.roomCode}", Toast.LENGTH_SHORT).show()
+        showRoomToast("Copied code ${room.roomCode}")
     }
 
     val handleSendRoomChat = {
         if (!canSendChat) {
-            Toast.makeText(context, "Group chat is currently restricted to Host & Admins.", Toast.LENGTH_SHORT).show()
+            showRoomToast("Chat restricted to Host & Admins")
         } else if (!pendingChatImageUri.isNullOrBlank()) {
             homeViewModel.sendRoomChatImageMessage(
                 roomId = room.internalId,
@@ -400,12 +411,13 @@ fun WatchRoomScreen(
 
     val handlePickRoomImage = {
         if (!canSendChat) {
-            Toast.makeText(context, "Group chat is currently restricted to Host & Admins.", Toast.LENGTH_SHORT).show()
+            showRoomToast("Chat restricted to Host & Admins")
         } else {
             roomImagePickerLauncher.launch(MediaPickerHelper.createImageOnlyRequest())
         }
     }
 
+    Box(modifier = Modifier.fillMaxSize()) {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -437,7 +449,14 @@ fun WatchRoomScreen(
                     voiceStatesByUserId = voiceStatesByUserId,
                     isVoiceAudioMuted = isVoiceAudioMuted,
                     chatMessages = roomMessages,
-                    onImageClick = { previewImageUri = it }
+                    onImageClick = { previewImageUri = it },
+                    onMicSeatClick = { member ->
+                        if (member.userId == currentUserId) {
+                            handleToggleMic()
+                        } else {
+                            handleWaveParticipant(member)
+                        }
+                    }
                 )
             } else {
                 WatchPartyRoomContent(
@@ -457,21 +476,13 @@ fun WatchRoomScreen(
                     canControlPlayback = canControlPlayback,
                     canSendChat = canSendChat,
                     onPlaybackRestricted = {
-                        Toast.makeText(
-                            context,
-                            "Only Host & authorized video admins can control playback.",
-                            Toast.LENGTH_SHORT
-                        ).show()
+                        showRoomToast("Only Host & video admins can control playback")
                     },
                     onToggleMockPlayPause = { isMockPlaying = !isMockPlaying },
                     onSeekMockProgress = { mockProgressFraction = it.coerceIn(0f, 1f) },
                     onToggleVideoSound = {
                         isVideoSoundMuted = !isVideoSoundMuted
-                        Toast.makeText(
-                            context,
-                            if (isVideoSoundMuted) "Video muted" else "Video sound active",
-                            Toast.LENGTH_SHORT
-                        ).show()
+                        showRoomToast(if (isVideoSoundMuted) "Video muted" else "Video sound on")
                     },
                     onSetVideoFullscreen = { isVideoFullscreen = it },
                     onToggleNoDisturbance = { isNoDisturbance = !isNoDisturbance },
@@ -500,23 +511,25 @@ fun WatchRoomScreen(
                 onToggleMic = handleToggleMic,
                 onToggleVoiceAudio = {
                     isVoiceAudioMuted = !isVoiceAudioMuted
-                    Toast.makeText(
-                        context,
-                        if (isVoiceAudioMuted) "Voice audio muted" else "Voice audio active",
-                        Toast.LENGTH_SHORT
-                    ).show()
+                    showRoomToast(if (isVoiceAudioMuted) "Voice audio muted" else "Voice audio on")
                 },
                 onToggleChat = {
                     if (!isHangout) {
                         isChatPanelOpen = !isChatPanelOpen
                     } else {
-                        Toast.makeText(context, "Group chat is active above", Toast.LENGTH_SHORT).show()
+                        showRoomToast("Chat is open above")
                     }
                 },
                 onOpenRoomInfo = { isRoomInfoSheetOpen = true },
                 onRequestLeave = { isLeaveConfirmOpen = true }
             )
         }
+    }
+
+    WachySubtleToastHost(
+        hostState = roomToastHostState,
+        modifier = Modifier.align(Alignment.TopCenter)
+    )
     }
 
     previewImageUri?.let { uriStr ->
@@ -574,7 +587,7 @@ fun WatchRoomScreen(
                 res.onSuccess {
                     isVideoSourceDialogOpen = false
                 }.onFailure { err ->
-                    Toast.makeText(context, err.message ?: "Invalid link", Toast.LENGTH_SHORT).show()
+                    showRoomToast(err.message ?: "Invalid link")
                 }
             }
         )
@@ -663,11 +676,7 @@ fun WatchRoomScreen(
                 res.onSuccess {
                     isChangeRoomTypeDialogOpen = false
                 }.onFailure { err ->
-                    Toast.makeText(
-                        context,
-                        err.message ?: "Unable to convert room type.",
-                        Toast.LENGTH_SHORT
-                    ).show()
+                    showRoomToast(err.message ?: "Unable to convert room type")
                 }
             }
         )
@@ -686,7 +695,7 @@ fun WatchRoomScreen(
                 res.onSuccess {
                     isPrivacyPinDialogOpen = false
                 }.onFailure { err ->
-                    Toast.makeText(context, err.message ?: "Invalid PIN", Toast.LENGTH_SHORT).show()
+                    showRoomToast(err.message ?: "Invalid PIN")
                 }
             }
         )

@@ -87,6 +87,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.wachy.ui.components.WachyAvatar
 import com.wachy.ui.components.WachyButton
 import com.wachy.ui.components.WachyButtonVariant
+import com.wachy.ui.components.WachySubtleToastHost
 import com.wachy.ui.theme.Dimens
 import com.wachy.ui.theme.PillShape
 import com.wachy.ui.theme.WachyError
@@ -126,13 +127,14 @@ fun GlobalChatScreen(
     // Report success notification
     LaunchedEffect(uiState.reportSuccess) {
         if (uiState.reportSuccess) {
+            snackbarHostState.currentSnackbarData?.dismiss()
             snackbarHostState.showSnackbar("Report submitted. Thank you for keeping Wachy safe.")
             viewModel.dismissReport()
         }
     }
 
+    Box(modifier = Modifier.fillMaxSize()) {
     Scaffold(
-        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             CenterAlignedTopAppBar(
                 title = {
@@ -322,6 +324,11 @@ fun GlobalChatScreen(
                 onSubmit = { viewModel.submitReport() }
             )
         }
+    }
+    WachySubtleToastHost(
+        hostState = snackbarHostState,
+        modifier = Modifier.align(Alignment.TopCenter)
+    )
     }
 }
 

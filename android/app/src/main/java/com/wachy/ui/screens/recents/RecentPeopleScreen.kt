@@ -45,6 +45,7 @@ import com.wachy.data.model.RecentPersonInteraction
 import com.wachy.navigation.Screen
 import com.wachy.ui.components.WachyBottomNavigationBar
 import com.wachy.ui.components.WachyRecentPeopleNavIcon
+import com.wachy.ui.components.WachySubtleToastHost
 import com.wachy.ui.theme.WachyError
 import com.wachy.ui.theme.WachySuccess
 import com.wachy.viewmodel.DmViewModel
@@ -81,19 +82,22 @@ fun RecentPeopleScreen(
     val dmUiState by dmViewModel.uiState.collectAsState()
     val recentPeople = uiState.recentPeople
 
+    val snackbarHostState = remember { SnackbarHostState() }
     var pendingRemoveTarget by remember { mutableStateOf<RecentPersonInteraction?>(null) }
     var pendingBlockTarget by remember { mutableStateOf<RecentPersonInteraction?>(null) }
 
     LaunchedEffect(uiState.toastMessage) {
         uiState.toastMessage?.let { msg ->
-            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+            snackbarHostState.currentSnackbarData?.dismiss()
+            snackbarHostState.showSnackbar(msg)
             viewModel.clearToast()
         }
     }
 
     LaunchedEffect(dmUiState.toastMessage) {
         dmUiState.toastMessage?.let { msg ->
-            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+            snackbarHostState.currentSnackbarData?.dismiss()
+            snackbarHostState.showSnackbar(msg)
             dmViewModel.clearToast()
         }
     }
@@ -250,6 +254,11 @@ fun RecentPeopleScreen(
             },
             onCreateParty = onCreateParty,
             modifier = Modifier.align(Alignment.BottomCenter)
+        )
+
+        WachySubtleToastHost(
+            hostState = snackbarHostState,
+            modifier = Modifier.align(Alignment.TopCenter)
         )
     }
 

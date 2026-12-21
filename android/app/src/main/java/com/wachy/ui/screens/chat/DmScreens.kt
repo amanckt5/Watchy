@@ -38,6 +38,7 @@ import com.wachy.data.model.*
 import com.wachy.navigation.Screen
 import com.wachy.permission.MediaPickerHelper
 import com.wachy.ui.components.WachyBottomNavigationBar
+import com.wachy.ui.components.WachySubtleToastHost
 import com.wachy.ui.screens.room.ChatImagePreviewDialog
 import com.wachy.ui.screens.room.ChatLocalImageThumbnail
 import com.wachy.ui.theme.*
@@ -151,13 +152,14 @@ fun DmListScreen(
 
     LaunchedEffect(uiState.toastMessage) {
         uiState.toastMessage?.let { message ->
+            snackbarHostState.currentSnackbarData?.dismiss()
             snackbarHostState.showSnackbar(message)
             dmViewModel.clearToast()
         }
     }
 
+    Box(modifier = Modifier.fillMaxSize()) {
     Scaffold(
-        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
                 title = {
@@ -365,6 +367,11 @@ fun DmListScreen(
                 modifier = Modifier.align(Alignment.BottomCenter)
             )
         }
+    }
+    WachySubtleToastHost(
+        hostState = snackbarHostState,
+        modifier = Modifier.align(Alignment.TopCenter)
+    )
     }
 
     uiState.selectedProfile?.let { profile ->
@@ -719,8 +726,8 @@ fun DmThreadScreen(
         )
     }
 
+    Box(modifier = Modifier.fillMaxSize()) {
     Scaffold(
-        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
                 navigationIcon = {
@@ -990,6 +997,11 @@ fun DmThreadScreen(
             }
         }
     }
+    WachySubtleToastHost(
+        hostState = snackbarHostState,
+        modifier = Modifier.align(Alignment.TopCenter)
+    )
+    }
 
     uiState.selectedProfile?.let { profile ->
         DmContactProfileDialog(
@@ -1146,13 +1158,14 @@ fun DmRequestsScreen(
 
     LaunchedEffect(uiState.toastMessage) {
         uiState.toastMessage?.let { message ->
+            snackbarHostState.currentSnackbarData?.dismiss()
             snackbarHostState.showSnackbar(message)
             dmViewModel.clearToast()
         }
     }
 
+    Box(modifier = Modifier.fillMaxSize()) {
     Scaffold(
-        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
                 navigationIcon = {
@@ -1239,6 +1252,11 @@ fun DmRequestsScreen(
                 }
             }
         }
+    }
+    WachySubtleToastHost(
+        hostState = snackbarHostState,
+        modifier = Modifier.align(Alignment.TopCenter)
+    )
     }
 
     uiState.selectedProfile?.let { profile ->

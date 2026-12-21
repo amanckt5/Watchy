@@ -68,6 +68,8 @@ import com.wachy.data.model.*
 import com.wachy.navigation.Screen
 import com.wachy.ui.components.WachyBottomNavigationBar
 import com.wachy.ui.components.WachyPermissionDialog
+import com.wachy.ui.components.WachySubtleToastBanner
+import com.wachy.ui.components.WachySubtleToastHost
 import com.wachy.ui.components.WachyWordmark
 import com.wachy.ui.components.WordmarkSize
 import com.wachy.ui.theme.*
@@ -322,6 +324,7 @@ fun HomeScreen(
 
     LaunchedEffect(uiState.toastMessage) {
         uiState.toastMessage?.let { message ->
+            snackbarHostState.currentSnackbarData?.dismiss()
             snackbarHostState.showSnackbar(message)
             viewModel.clearToast()
         }
@@ -333,7 +336,6 @@ fun HomeScreen(
 
         // 2. Main Scaffold container (transparent so ambient background shines through)
         Scaffold(
-            snackbarHost = { SnackbarHost(snackbarHostState) },
             containerColor = Color.Transparent,
             contentWindowInsets = WindowInsets(0, 0, 0, 0)
         ) { paddingValues ->
@@ -727,46 +729,17 @@ fun HomeScreen(
                     }
                 }
 
-                // Double-Tap Back to Exit High-Contrast Floating Pill Badge
-                AnimatedVisibility(
+                // Subtle, non-blocking top floating toast banners
+                WachySubtleToastBanner(
                     visible = showExitToast,
-                    enter = fadeIn() + slideInVertically(initialOffsetY = { it / 2 }),
-                    exit = fadeOut() + slideOutVertically(targetOffsetY = { it / 2 }),
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(bottom = 88.dp)
-                        .zIndex(100f)
-                ) {
-                    Surface(
-                        shape = RoundedCornerShape(20.dp),
-                        color = if (isDark) Color(0xFF1E1C28) else Color(0xFF181820),
-                        contentColor = Color.White,
-                        shadowElevation = 8.dp,
-                        tonalElevation = 6.dp,
-                        border = BorderStroke(1.dp, if (isDark) Color(0xFF333045) else Color(0xFF2C2C3A))
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Info,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Text(
-                                text = "Press back again to exit",
-                                style = MaterialTheme.typography.labelMedium.copy(
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontSize = 13.sp,
-                                    color = Color.White
-                                )
-                            )
-                        }
-                    }
-                }
+                    message = "Press back again to exit",
+                    onDismiss = { showExitToast = false }
+                )
+
+                WachySubtleToastHost(
+                    hostState = snackbarHostState,
+                    modifier = Modifier.align(Alignment.TopCenter)
+                )
 
                 // Floating Glass Bottom Navigation Bar hovering directly over content
                 WachyBottomNavigationBar(

@@ -1,11 +1,15 @@
 package com.wachy.util
 
+import android.content.ContentValues
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
 import android.media.ExifInterface
 import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
 import android.provider.OpenableColumns
 import android.util.LruCache
 import androidx.compose.runtime.Composable
@@ -18,45 +22,153 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.util.UUID
 
 /**
- * Lightweight, memory-bounded local media helper for UI preview / local-only attachments.
- * Uses Android's built-in BitmapFactory + ExifInterface with a strictly bounded LruCache
- * so no extra image-loading dependencies are required and memory cannot grow unbounded.
+ * Lightweight, memory-bounded local media helper for Wachy.
+ * - Performs WhatsApp-style client-side image compression (max 1600px edge + JPEG 80%/68% pass)
+ *   before storing in bounded cacheDir/wachy_media/.
+ * - Provides safe Gallery export via MediaStore (Pictures/Wachy) with zero broad storage permissions
+ *   on Android 10+.
+ * - Uses a strictly bounded LruCache so scrolling chat lists never leaks memory.
  */
 object LocalMediaUtils {
     private const val MEDIA_CACHE_DIR = "wachy_media"
     private const val MAX_CACHED_FILES = 30
     private const val MAX_BITMAP_CACHE_ENTRIES = 20
 
+    // WhatsApp Standard quality-inspired client-side compression limits
+    private const val WHATSAPP_MAX_EDGE_PX = 1600
+    private const val WHATSAPP_JPEG_QUALITY = 80
+    private const val WHATSAPP_FALLBACK_QUALITY = 68
+    private const val WHATSAPP_SOFT_MAX_BYTES = 1_100_000 // ~1.1 MB
+
     private val bitmapCache = object : LruCache<String, ImageBitmap>(MAX_BITMAP_CACHE_ENTRIES) {}
 
-    suspend fun copyPickedImageToCache(context: Context, uri: Uri): String? =
+    data class CompressedImageResult(
+        val uriString: String,
+        val compressedBytes: Long,
+        val width: Int,
+        val height: Int
+    )
+
+    suspend fun copyPickedImageToCache(context: Context, uri: Uri): String? {
+        return compressAndCacheImage(context, uri)?.uriString
+    }
+
+    suspend fun compressAndCacheImage(context: Context, uri: Uri): CompressedImageResult? =
         withContext(Dispatchers.IO) {
             try {
                 val appContext = context.applicationContext
                 val mediaDir = File(appContext.cacheDir, MEDIA_CACHE_DIR).apply { mkdirs() }
                 pruneOldFiles(mediaDir, MAX_CACHED_FILES - 1)
 
-                val outFile = File(mediaDir, "img_${UUID.randomUUID()}.jpg")
-                val copied = appContext.contentResolver.openInputStream(uri)?.use { input ->
-                    FileOutputStream(outFile).use { output ->
-                        input.copyTo(output)
-                    }
-                    true
-                } ?: false
+                val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                appContext.contentResolver.openInputStream(uri)?.use { stream ->
+                    BitmapFactory.decodeStream(stream, null, boundsOpts)
+                }
+                if (boundsOpts.outWidth <= 0 || boundsOpts.outHeight <= 0) {
+                    return@withContext null
+                }
 
-                if (copied && outFile.exists() && outFile.length() > 0L) {
-                    Uri.fromFile(outFile).toString()
+                val sampleSize = computeInSampleSize(
+                    boundsOpts.outWidth,
+                    boundsOpts.outHeight,
+                    WHATSAPP_MAX_EDGE_PX
+                )
+                val decodeOpts = BitmapFactory.Options().apply {
+                    inSampleSize = sampleSize
+                    inPreferredConfig = Bitmap.Config.ARGB_8888
+                }
+                val rawBitmap = appContext.contentResolver.openInputStream(uri)?.use { stream ->
+                    BitmapFactory.decodeStream(stream, null, decodeOpts)
+                } ?: return@withContext null
+
+                val oriented = applyExifOrientation(appContext, uri, rawBitmap)
+                val resized = scaleDownIfNeeded(oriented, WHATSAPP_MAX_EDGE_PX)
+
+                val jpegBytes = ByteArrayOutputStream().use { out ->
+                    resized.compress(Bitmap.CompressFormat.JPEG, WHATSAPP_JPEG_QUALITY, out)
+                    if (out.size() > WHATSAPP_SOFT_MAX_BYTES) {
+                        out.reset()
+                        resized.compress(Bitmap.CompressFormat.JPEG, WHATSAPP_FALLBACK_QUALITY, out)
+                    }
+                    out.toByteArray()
+                }
+
+                val finalWidth = resized.width
+                val finalHeight = resized.height
+                resized.recycle()
+
+                val outFile = File(mediaDir, "img_${UUID.randomUUID()}.jpg")
+                FileOutputStream(outFile).use { fos ->
+                    fos.write(jpegBytes)
+                }
+
+                if (outFile.exists() && outFile.length() > 0L) {
+                    CompressedImageResult(
+                        uriString = Uri.fromFile(outFile).toString(),
+                        compressedBytes = outFile.length(),
+                        width = finalWidth,
+                        height = finalHeight
+                    )
                 } else {
                     outFile.delete()
                     null
                 }
             } catch (_: Exception) {
                 null
+            }
+        }
+
+    suspend fun saveImageToGallery(context: Context, uriString: String): Boolean =
+        withContext(Dispatchers.IO) {
+            try {
+                val appContext = context.applicationContext
+                val sourceUri = Uri.parse(uriString)
+                val displayName = "Wachy_${System.currentTimeMillis()}.jpg"
+                val resolver = appContext.contentResolver
+
+                val values = ContentValues().apply {
+                    put(MediaStore.Images.Media.DISPLAY_NAME, displayName)
+                    put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        put(
+                            MediaStore.Images.Media.RELATIVE_PATH,
+                            "${Environment.DIRECTORY_PICTURES}/Wachy"
+                        )
+                        put(MediaStore.Images.Media.IS_PENDING, 1)
+                    }
+                }
+
+                val targetUri = resolver.insert(
+                    MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                    values
+                ) ?: return@withContext false
+
+                val copied = resolver.openInputStream(sourceUri)?.use { input ->
+                    resolver.openOutputStream(targetUri)?.use { output ->
+                        input.copyTo(output)
+                        true
+                    } ?: false
+                } ?: false
+
+                if (!copied) {
+                    resolver.delete(targetUri, null, null)
+                    return@withContext false
+                }
+
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    values.clear()
+                    values.put(MediaStore.Images.Media.IS_PENDING, 0)
+                    resolver.update(targetUri, values, null, null)
+                }
+                true
+            } catch (_: Exception) {
+                false
             }
         }
 
@@ -122,6 +234,17 @@ object LocalMediaUtils {
                 null
             }
         }
+    }
+
+    private fun scaleDownIfNeeded(bitmap: Bitmap, maxEdgePx: Int): Bitmap {
+        val maxCurrent = maxOf(bitmap.width, bitmap.height)
+        if (maxCurrent <= maxEdgePx) return bitmap
+        val ratio = maxEdgePx.toFloat() / maxCurrent.toFloat()
+        val targetW = (bitmap.width * ratio).toInt().coerceAtLeast(1)
+        val targetH = (bitmap.height * ratio).toInt().coerceAtLeast(1)
+        val scaled = Bitmap.createScaledBitmap(bitmap, targetW, targetH, true)
+        if (scaled !== bitmap) bitmap.recycle()
+        return scaled
     }
 
     private fun computeInSampleSize(width: Int, height: Int, maxDim: Int): Int {
