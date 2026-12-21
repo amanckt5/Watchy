@@ -36,6 +36,7 @@ data class DmMessage(
     val content: String,
     val type: DmMessageType = DmMessageType.TEXT,
     val attachmentLabel: String? = null,
+    val mediaUri: String? = null,
     val timestampMillis: Long,
     val timestampLabel: String,
     val isOutgoing: Boolean,

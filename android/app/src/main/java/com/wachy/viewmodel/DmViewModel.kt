@@ -90,7 +90,8 @@ class DmViewModel : ViewModel() {
         conversationId: String,
         text: String,
         type: DmMessageType = DmMessageType.TEXT,
-        attachmentLabel: String? = null
+        attachmentLabel: String? = null,
+        mediaUri: String? = null
     ) {
         val trimmed = text.trim()
         if (type == DmMessageType.TEXT && trimmed.isEmpty()) return
@@ -99,9 +100,9 @@ class DmViewModel : ViewModel() {
         val timeLabel = SimpleDateFormat("h:mm a", Locale.getDefault()).format(Date(now))
         val previewText = when (type) {
             DmMessageType.TEXT -> trimmed
-            DmMessageType.IMAGE -> "Photo"
-            DmMessageType.VIDEO -> "Video"
-            DmMessageType.ATTACHMENT -> attachmentLabel ?: "Attachment"
+            DmMessageType.IMAGE -> trimmed.ifEmpty { "Photo" }
+            DmMessageType.VIDEO -> attachmentLabel?.takeIf { it.isNotBlank() } ?: trimmed.ifEmpty { "Video" }
+            DmMessageType.ATTACHMENT -> attachmentLabel?.takeIf { it.isNotBlank() } ?: trimmed.ifEmpty { "Attachment" }
         }
 
         val newMessage = DmMessage(
@@ -111,6 +112,7 @@ class DmViewModel : ViewModel() {
             content = previewText,
             type = type,
             attachmentLabel = attachmentLabel,
+            mediaUri = mediaUri,
             timestampMillis = now,
             timestampLabel = timeLabel,
             isOutgoing = true,

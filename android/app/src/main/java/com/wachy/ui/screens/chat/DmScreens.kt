@@ -1,5 +1,7 @@
 package com.wachy.ui.screens.chat
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -24,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
@@ -33,10 +36,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.wachy.data.model.*
 import com.wachy.navigation.Screen
+import com.wachy.permission.MediaPickerHelper
 import com.wachy.ui.components.WachyBottomNavigationBar
+import com.wachy.ui.screens.room.ChatImagePreviewDialog
+import com.wachy.ui.screens.room.ChatLocalImageThumbnail
 import com.wachy.ui.theme.*
+import com.wachy.util.LocalMediaUtils
 import com.wachy.viewmodel.DmViewModel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 private data class PendingDeleteTarget(
     val conversationId: String,
@@ -610,8 +618,69 @@ fun DmThreadScreen(
     var attachmentMenuExpanded by remember { mutableStateOf(false) }
     var pendingDeleteTarget by remember { mutableStateOf<PendingDeleteTarget?>(null) }
     var pendingBlockTarget by remember { mutableStateOf<PendingBlockTarget?>(null) }
+    var previewImageUri by remember(conversationId) { mutableStateOf<String?>(null) }
     val listState = rememberLazyListState()
     val snackbarHostState = remember { SnackbarHostState() }
+    val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
+
+    val dmImagePickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { pickedUri ->
+        if (pickedUri != null) {
+            coroutineScope.launch {
+                val cachedUri = LocalMediaUtils.copyPickedImageToCache(context, pickedUri)
+                if (cachedUri != null) {
+                    val label = LocalMediaUtils.resolveDisplayName(context, pickedUri, "Photo")
+                    dmViewModel.sendMessage(
+                        conversationId = conversationId,
+                        text = "",
+                        type = DmMessageType.IMAGE,
+                        attachmentLabel = label,
+                        mediaUri = cachedUri
+                    )
+                } else {
+                    snackbarHostState.showSnackbar("Unable to load selected photo.")
+                }
+            }
+        }
+    }
+
+    val dmVideoPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { pickedUri ->
+        if (pickedUri != null) {
+            val fileName = LocalMediaUtils.resolveDisplayName(context, pickedUri, "Video")
+            dmViewModel.sendMessage(
+                conversationId = conversationId,
+                text = fileName,
+                type = DmMessageType.VIDEO,
+                attachmentLabel = fileName,
+                mediaUri = pickedUri.toString()
+            )
+            coroutineScope.launch {
+                snackbarHostState.showSnackbar("Video attached locally (upload needs backend)")
+            }
+        }
+    }
+
+    val dmFilePickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { pickedUri ->
+        if (pickedUri != null) {
+            val fileName = LocalMediaUtils.resolveDisplayName(context, pickedUri, "Attachment")
+            dmViewModel.sendMessage(
+                conversationId = conversationId,
+                text = fileName,
+                type = DmMessageType.ATTACHMENT,
+                attachmentLabel = fileName,
+                mediaUri = pickedUri.toString()
+            )
+            coroutineScope.launch {
+                snackbarHostState.showSnackbar("File attached locally (upload needs backend)")
+            }
+        }
+    }
 
     LaunchedEffect(conversationId) {
         dmViewModel.openConversation(conversationId)
@@ -686,12 +755,25 @@ fun DmThreadScreen(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
-                            Text(
-                                text = "@${conversation.participantUsername}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text(
+                                    text = "@${conversation.participantUsername}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1
+                                )
+                                if (conversation.isMuted) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.NotificationsOff,
+                                        contentDescription = "Muted",
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
+                                        modifier = Modifier.size(12.dp)
+                                    )
+                                }
+                            }
                         }
                     }
                 },
@@ -790,27 +872,27 @@ fun DmThreadScreen(
                             onDismissRequest = { attachmentMenuExpanded = false }
                         ) {
                             DropdownMenuItem(
-                                text = { Text("Photo") },
-                                leadingIcon = { Icon(Icons.Outlined.PhotoCamera, contentDescription = null) },
+                                text = { Text("Photo from gallery") },
+                                leadingIcon = { Icon(Icons.Outlined.PhotoLibrary, contentDescription = null) },
                                 onClick = {
                                     attachmentMenuExpanded = false
-                                    dmViewModel.sendMessage(conversation.id, "Photo", DmMessageType.IMAGE, "Photo")
+                                    dmImagePickerLauncher.launch(MediaPickerHelper.createImageOnlyRequest())
                                 }
                             )
                             DropdownMenuItem(
-                                text = { Text("Video") },
+                                text = { Text("Video from gallery") },
                                 leadingIcon = { Icon(Icons.Outlined.Videocam, contentDescription = null) },
                                 onClick = {
                                     attachmentMenuExpanded = false
-                                    dmViewModel.sendMessage(conversation.id, "Video", DmMessageType.VIDEO, "Video")
+                                    dmVideoPickerLauncher.launch(MediaPickerHelper.createVideoOnlyRequest())
                                 }
                             )
                             DropdownMenuItem(
-                                text = { Text("Voice note") },
+                                text = { Text("File / Audio") },
                                 leadingIcon = { Icon(Icons.Outlined.AttachFile, contentDescription = null) },
                                 onClick = {
                                     attachmentMenuExpanded = false
-                                    dmViewModel.sendMessage(conversation.id, "Voice note", DmMessageType.ATTACHMENT, "Voice note")
+                                    dmFilePickerLauncher.launch(arrayOf("*/*"))
                                 }
                             )
                         }
@@ -900,7 +982,10 @@ fun DmThreadScreen(
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 items(messages, key = { it.id }) { msg ->
-                    DmMessageBubble(message = msg)
+                    DmMessageBubble(
+                        message = msg,
+                        onImageClick = { previewImageUri = it }
+                    )
                 }
             }
         }
@@ -934,6 +1019,13 @@ fun DmThreadScreen(
         )
     }
 
+    previewImageUri?.let { uriStr ->
+        ChatImagePreviewDialog(
+            uriString = uriStr,
+            onDismiss = { previewImageUri = null }
+        )
+    }
+
     pendingBlockTarget?.let { target ->
         BlockUserConfirmDialog(
             target = target,
@@ -950,7 +1042,10 @@ fun DmThreadScreen(
 }
 
 @Composable
-private fun DmMessageBubble(message: DmMessage) {
+private fun DmMessageBubble(
+    message: DmMessage,
+    onImageClick: (String) -> Unit = {}
+) {
     Column(
         modifier = Modifier.fillMaxWidth(),
         horizontalAlignment = if (message.isOutgoing) Alignment.End else Alignment.Start
@@ -969,7 +1064,22 @@ private fun DmMessageBubble(message: DmMessage) {
             modifier = Modifier.widthIn(max = 285.dp)
         ) {
             Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
-                if (message.type != DmMessageType.TEXT) {
+                if (message.type == DmMessageType.IMAGE && !message.mediaUri.isNullOrBlank()) {
+                    ChatLocalImageThumbnail(
+                        uriString = message.mediaUri,
+                        onClick = { onImageClick(message.mediaUri) }
+                    )
+                    if (!message.attachmentLabel.isNullOrBlank() && message.attachmentLabel != "Photo") {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = message.attachmentLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = textColor.copy(alpha = 0.85f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                } else if (message.type != DmMessageType.TEXT) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -989,7 +1099,9 @@ private fun DmMessageBubble(message: DmMessage) {
                             text = formatDmPreview(message.type, message.content, message.attachmentLabel),
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.Medium,
-                            color = textColor
+                            color = textColor,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 } else {

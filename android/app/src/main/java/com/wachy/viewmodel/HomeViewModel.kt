@@ -1156,6 +1156,31 @@ class HomeViewModel(
             timestampLabel = currentTimeLabel(),
             isSelf = true
         )
+        appendRoomChatMessage(roomId, room, newMsg)
+    }
+
+    fun sendRoomChatImageMessage(roomId: String, imageUri: String, caption: String = "") {
+        val trimmedCaption = caption.trim()
+        if (imageUri.isBlank()) return
+        val state = _uiState.value
+        val room = state.getRoomById(roomId)
+        if (room != null && !room.canSendGroupChat(state.currentUserId)) {
+            triggerToast("Group chat is currently restricted to Host & Admins.")
+            return
+        }
+        val newMsg = RoomChatMessage(
+            id = "rc_img_${System.currentTimeMillis()}_${imageUri.hashCode()}",
+            senderId = state.currentUserId,
+            senderName = state.currentUserDisplayName,
+            content = trimmedCaption,
+            timestampLabel = currentTimeLabel(),
+            isSelf = true,
+            imageUri = imageUri
+        )
+        appendRoomChatMessage(roomId, room, newMsg)
+    }
+
+    private fun appendRoomChatMessage(roomId: String, room: WachyRoom?, newMsg: RoomChatMessage) {
         _uiState.update { current ->
             val existing = current.roomChatMessagesByRoomId[roomId].orEmpty()
             val activePeer = room?.participants?.firstOrNull {

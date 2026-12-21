@@ -134,7 +134,8 @@ data class RoomChatMessage(
     val senderName: String,
     val content: String,
     val timestampLabel: String,
-    val isSelf: Boolean = false
+    val isSelf: Boolean = false,
+    val imageUri: String? = null
 )
 
 data class WachyRoom(

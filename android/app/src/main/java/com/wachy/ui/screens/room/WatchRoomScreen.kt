@@ -38,11 +38,14 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.wachy.data.model.*
+import com.wachy.permission.MediaPickerHelper
 import com.wachy.ui.theme.WachyError
 import com.wachy.ui.theme.WachySuccess
+import com.wachy.util.LocalMediaUtils
 import com.wachy.viewmodel.HomeViewModel
 import com.wachy.viewmodel.PreviewPeerOption
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -72,6 +75,9 @@ fun WatchRoomScreen(
     var isChatPanelOpen by remember(partyId) { mutableStateOf(true) }
 
     var chatDraft by remember { mutableStateOf("") }
+    var pendingChatImageUri by remember(partyId) { mutableStateOf<String?>(null) }
+    var previewImageUri by remember(partyId) { mutableStateOf<String?>(null) }
+    val coroutineScope = rememberCoroutineScope()
     var isVideoSourceDialogOpen by remember { mutableStateOf(false) }
     var isRoomSettingsSheetOpen by remember { mutableStateOf(false) }
     var isParticipantsSheetOpen by remember { mutableStateOf(false) }
@@ -167,6 +173,24 @@ fun WatchRoomScreen(
                 "Microphone permission is required to speak in Hangout rooms.",
                 Toast.LENGTH_LONG
             ).show()
+        }
+    }
+
+    val roomImagePickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { pickedUri ->
+        if (pickedUri != null) {
+            coroutineScope.launch {
+                val cachedUri = LocalMediaUtils.copyPickedImageToCache(context, pickedUri)
+                if (cachedUri != null) {
+                    pendingChatImageUri = cachedUri
+                    if (!isHangout && !isChatPanelOpen && !effectiveFullscreen) {
+                        isChatPanelOpen = true
+                    }
+                } else {
+                    Toast.makeText(context, "Unable to load selected photo.", Toast.LENGTH_SHORT).show()
+                }
+            }
         }
     }
 
@@ -354,12 +378,31 @@ fun WatchRoomScreen(
     val handleSendRoomChat = {
         if (!canSendChat) {
             Toast.makeText(context, "Group chat is currently restricted to Host & Admins.", Toast.LENGTH_SHORT).show()
+        } else if (!pendingChatImageUri.isNullOrBlank()) {
+            homeViewModel.sendRoomChatImageMessage(
+                roomId = room.internalId,
+                imageUri = pendingChatImageUri!!,
+                caption = chatDraft
+            )
+            pendingChatImageUri = null
+            chatDraft = ""
+            if (!isHangout && !isChatPanelOpen && !effectiveFullscreen) {
+                isChatPanelOpen = true
+            }
         } else if (chatDraft.isNotBlank()) {
             homeViewModel.sendRoomChatMessage(room.internalId, chatDraft)
             chatDraft = ""
             if (!isHangout && !isChatPanelOpen && !effectiveFullscreen) {
                 isChatPanelOpen = true
             }
+        }
+    }
+
+    val handlePickRoomImage = {
+        if (!canSendChat) {
+            Toast.makeText(context, "Group chat is currently restricted to Host & Admins.", Toast.LENGTH_SHORT).show()
+        } else {
+            roomImagePickerLauncher.launch(MediaPickerHelper.createImageOnlyRequest())
         }
     }
 
@@ -394,8 +437,7 @@ fun WatchRoomScreen(
                     voiceStatesByUserId = voiceStatesByUserId,
                     isVoiceAudioMuted = isVoiceAudioMuted,
                     chatMessages = roomMessages,
-                    onWaveParticipant = handleWaveParticipant,
-                    onOpenParticipantsSheet = { isParticipantsSheetOpen = true }
+                    onImageClick = { previewImageUri = it }
                 )
             } else {
                 WatchPartyRoomContent(
@@ -435,8 +477,7 @@ fun WatchRoomScreen(
                     onToggleNoDisturbance = { isNoDisturbance = !isNoDisturbance },
                     onToggleChatPanel = { isChatPanelOpen = !isChatPanelOpen },
                     onChangeVideoSource = { isVideoSourceDialogOpen = true },
-                    onWaveParticipant = handleWaveParticipant,
-                    onOpenParticipantsSheet = { isParticipantsSheetOpen = true }
+                    onImageClick = { previewImageUri = it }
                 )
             }
         }
@@ -447,6 +488,9 @@ fun WatchRoomScreen(
                 chatDraft = chatDraft,
                 onChatDraftChange = { chatDraft = it },
                 onSendChat = handleSendRoomChat,
+                pendingImageUri = pendingChatImageUri,
+                onPickImage = handlePickRoomImage,
+                onClearPendingImage = { pendingChatImageUri = null },
                 showComposer = isHangout || isChatPanelOpen,
                 canSendChat = canSendChat,
                 canUseMic = canCurrentUserUseMic,
@@ -473,6 +517,13 @@ fun WatchRoomScreen(
                 onRequestLeave = { isLeaveConfirmOpen = true }
             )
         }
+    }
+
+    previewImageUri?.let { uriStr ->
+        ChatImagePreviewDialog(
+            uriString = uriStr,
+            onDismiss = { previewImageUri = null }
+        )
     }
 
     // Participants Drawer / Sheet
