@@ -59,6 +59,9 @@ data class HomeUiState(
 
     // Application Settings (Home & Main Wachy Settings)
     val stopInvitations: Boolean = false,
+    val invitationsAllowed: Boolean = true,
+    val lastSeenVisible: Boolean = true,
+    val friendRequestAlertMode: FriendRequestAlertMode = FriendRequestAlertMode.POPUP,
     val nsfwContentEnabled: Boolean = false,
     val isNsfwNoticeOpen: Boolean = false,
     val pipEnabled: Boolean = true,
@@ -167,6 +170,11 @@ class HomeViewModel(
 
     companion object {
         private const val KEY_SHOW_ONLINE_STATUS = "show_online_status"
+        private const val KEY_LAST_SEEN_VISIBLE = "last_seen_visible"
+        private const val KEY_INVITATIONS_ALLOWED = "invitations_allowed"
+        private const val KEY_FRIEND_REQUEST_ALERT_MODE = "friend_request_alert_mode"
+        private const val KEY_NSFW_ENABLED = "nsfw_enabled"
+        private const val KEY_PIP_ENABLED = "pip_enabled"
         private const val KEY_APP_ACCENT_COLOR = WachyAccentPreset.PREFS_KEY
         private const val MAX_ROOM_CHAT_MESSAGES = 100
         private const val MAX_ROOM_PARTICIPANTS = 50
@@ -200,6 +208,16 @@ class HomeViewModel(
             joinRequests = emptyList(),
             currentUserId = currentUserId
         )
+        val appLocales = try {
+            androidx.appcompat.app.AppCompatDelegate.getApplicationLocales()
+        } catch (e: Exception) {
+            androidx.core.os.LocaleListCompat.getEmptyInstance()
+        }
+        val langTag = appLocales.get(0)?.language ?: "en"
+        val initialLang = AppLanguage.values().firstOrNull { it.code == langTag } ?: AppLanguage.ENGLISH
+
+        val isInvitationsAllowed = prefs?.getBoolean(KEY_INVITATIONS_ALLOWED, true) ?: true
+
         return HomeUiState(
             currentUserId = currentUserId,
             rooms = initialRooms,
@@ -212,7 +230,18 @@ class HomeViewModel(
             accentPreset = WachyAccentPreset.fromId(
                 prefs?.getString(KEY_APP_ACCENT_COLOR, WachyAccentPreset.DEFAULT.id)
             ),
-            showOnlineStatus = prefs?.getBoolean(KEY_SHOW_ONLINE_STATUS, true) ?: true
+            showOnlineStatus = prefs?.getBoolean(KEY_SHOW_ONLINE_STATUS, true) ?: true,
+            lastSeenVisible = prefs?.getBoolean(KEY_LAST_SEEN_VISIBLE, true) ?: true,
+            invitationsAllowed = isInvitationsAllowed,
+            stopInvitations = !isInvitationsAllowed,
+            friendRequestAlertMode = try {
+                FriendRequestAlertMode.valueOf(prefs?.getString(KEY_FRIEND_REQUEST_ALERT_MODE, "POPUP") ?: "POPUP")
+            } catch (e: Exception) {
+                FriendRequestAlertMode.POPUP
+            },
+            nsfwContentEnabled = prefs?.getBoolean(KEY_NSFW_ENABLED, false) ?: false,
+            pipEnabled = prefs?.getBoolean(KEY_PIP_ENABLED, true) ?: true,
+            selectedLanguage = initialLang
         )
     }
 
@@ -271,28 +300,12 @@ class HomeViewModel(
     fun toggleStopInvitations() {
         _uiState.update { state ->
             val next = !state.stopInvitations
+            val allowed = !next
+            prefs?.edit()?.putBoolean(KEY_INVITATIONS_ALLOWED, allowed)?.apply()
             state.copy(
                 stopInvitations = next,
+                invitationsAllowed = allowed,
                 toastMessage = if (next) "Party invitations stopped" else "Party invitations allowed"
-            )
-        }
-    }
-
-    fun toggleNsfwContent() {
-        val current = _uiState.value.nsfwContentEnabled
-        if (!current) {
-            _uiState.update { it.copy(isNsfwNoticeOpen = true) }
-        } else {
-            _uiState.update { it.copy(nsfwContentEnabled = false, toastMessage = "Mature / NSFW content hidden") }
-        }
-    }
-
-    fun confirmNsfwContent() {
-        _uiState.update {
-            it.copy(
-                nsfwContentEnabled = true,
-                isNsfwNoticeOpen = false,
-                toastMessage = "Mature content filter disabled"
             )
         }
     }
@@ -304,6 +317,7 @@ class HomeViewModel(
     fun togglePip() {
         _uiState.update { state ->
             val next = !state.pipEnabled
+            prefs?.edit()?.putBoolean(KEY_PIP_ENABLED, next)?.apply()
             state.copy(
                 pipEnabled = next,
                 toastMessage = if (next) "Picture-in-Picture enabled" else "Picture-in-Picture disabled"
@@ -322,11 +336,76 @@ class HomeViewModel(
         }
     }
 
+    fun toggleLastSeen() {
+        _uiState.update { state ->
+            val next = !state.lastSeenVisible
+            prefs?.edit()?.putBoolean(KEY_LAST_SEEN_VISIBLE, next)?.apply()
+            state.copy(
+                lastSeenVisible = next,
+                toastMessage = if (next) "Last seen visible to others" else "Last seen hidden from others"
+            )
+        }
+    }
+
+    fun setInvitationsAllowed(allowed: Boolean) {
+        prefs?.edit()?.putBoolean(KEY_INVITATIONS_ALLOWED, allowed)?.apply()
+        _uiState.update { state ->
+            state.copy(
+                invitationsAllowed = allowed,
+                stopInvitations = !allowed,
+                toastMessage = if (allowed) "Watch party invitations allowed" else "Watch party invitations restricted"
+            )
+        }
+    }
+
+    fun setFriendRequestAlertMode(mode: FriendRequestAlertMode) {
+        prefs?.edit()?.putString(KEY_FRIEND_REQUEST_ALERT_MODE, mode.name)?.apply()
+        _uiState.update { state ->
+            state.copy(
+                friendRequestAlertMode = mode,
+                toastMessage = "Friend request alerts set to ${mode.name.lowercase().replaceFirstChar { it.uppercase() }}"
+            )
+        }
+    }
+
+    fun toggleNsfwContent() {
+        _uiState.update { state ->
+            val next = !state.nsfwContentEnabled
+            if (next && !state.isNsfwNoticeOpen) {
+                state.copy(isNsfwNoticeOpen = true)
+            } else {
+                prefs?.edit()?.putBoolean(KEY_NSFW_ENABLED, next)?.apply()
+                state.copy(
+                    nsfwContentEnabled = next,
+                    toastMessage = if (next) "Mature / NSFW content allowed (18+)" else "Mature / NSFW content filtered"
+                )
+            }
+        }
+    }
+
+    fun confirmNsfwContent() {
+        prefs?.edit()?.putBoolean(KEY_NSFW_ENABLED, true)?.apply()
+        _uiState.update {
+            it.copy(
+                nsfwContentEnabled = true,
+                isNsfwNoticeOpen = false,
+                toastMessage = "Mature / NSFW content allowed (18+)"
+            )
+        }
+    }
+
     fun setLanguagePickerOpen(isOpen: Boolean) {
         _uiState.update { it.copy(isLanguagePickerOpen = isOpen) }
     }
 
     fun selectLanguage(language: AppLanguage) {
+        try {
+            androidx.appcompat.app.AppCompatDelegate.setApplicationLocales(
+                androidx.core.os.LocaleListCompat.forLanguageTags(language.code)
+            )
+        } catch (e: Exception) {
+            // Ignored if delegate not active
+        }
         _uiState.update {
             it.copy(
                 selectedLanguage = language,

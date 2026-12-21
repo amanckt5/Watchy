@@ -60,6 +60,7 @@ import com.wachy.ui.screens.chat.DmThreadScreen
 import com.wachy.ui.screens.chat.GlobalChatCommentScreen
 import com.wachy.ui.screens.chat.GlobalChatScreen
 import com.wachy.ui.screens.home.HomeScreen
+import com.wachy.ui.screens.messages.SystemMessagesScreen
 import com.wachy.ui.screens.notifications.NotificationsScreen
 import com.wachy.ui.screens.party.CreatePartyScreen
 import com.wachy.ui.screens.profile.ProfileScreen
@@ -72,6 +73,7 @@ import com.wachy.viewmodel.AuthViewModel
 import com.wachy.viewmodel.DmViewModel
 import com.wachy.viewmodel.GlobalChatViewModel
 import com.wachy.viewmodel.HomeViewModel
+import com.wachy.viewmodel.SystemMessageViewModel
 
 @Composable
 fun WachyNavGraph(
@@ -511,11 +513,21 @@ fun WachyNavGraph(
                 viewModel = homeViewModel,
                 onNavigateBack = { navController.popBackStack() },
                 onNavigateProfile = { navController.navigate(Screen.Profile.route) },
+                onNavigateSystemMessages = { navController.navigate(Screen.SystemMessages.route) },
                 onLogout = {
                     navController.navigate(Screen.Login.route) {
                         popUpTo(0) { inclusive = true }
                     }
                 }
+            )
+        }
+
+        // 12b. System Messages Screen
+        composable(Screen.SystemMessages.route) {
+            val systemMessageViewModel: SystemMessageViewModel = viewModel()
+            SystemMessagesScreen(
+                viewModel = systemMessageViewModel,
+                onNavigateBack = { navController.popBackStack() }
             )
         }
 

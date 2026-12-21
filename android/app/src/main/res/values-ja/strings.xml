@@ -1,0 +1,29 @@
+<resources>
+    <string name="app_name">Wachy</string>
+    <string name="settings_title">設定</string>
+    <string name="account_identity">アカウントとID</string>
+    <string name="user_profile">ユーザープロフィール</string>
+    <string name="privacy">プライバシー</string>
+    <string name="show_online_status">オンライン状態を表示する</string>
+    <string name="watch_party_preferences">ウォッチパーティ設定</string>
+    <string name="stop_invitations">招待を停止</string>
+    <string name="nsfw_content">成人向け / NSFW コンテンツ</string>
+    <string name="pip_mode">ピクチャー・イン・ピクチャー (PiP)</string>
+    <string name="appearance">外観</string>
+    <string name="app_accent_colour">アクセントカラー</string>
+    <string name="language_display">言語と表示</string>
+    <string name="app_language">アプリの言語</string>
+    <string name="session">セッション</string>
+    <string name="log_out">ログアウト</string>
+    <string name="home">ホーム</string>
+    <string name="chats">チャット</string>
+    <string name="global_chat">グローバルチャット</string>
+    <string name="recent">最近</string>
+    <string name="create_room">ルームを作成</string>
+    <string name="hangout_room">ハングウインルーム</string>
+    <string name="watch_party">ウォッチパーティ</string>
+    <string name="cancel">キャンセル</string>
+    <string name="confirm">確認</string>
+    <string name="done">完了</string>
+    <string name="close">閉じる</string>
+</resources>

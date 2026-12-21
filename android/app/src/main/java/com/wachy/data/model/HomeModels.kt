@@ -79,3 +79,9 @@ enum class WachyPermissionType {
     CAMERA,
     LOCATION
 }
+
+enum class FriendRequestAlertMode {
+    POPUP,
+    SILENT
+}
+

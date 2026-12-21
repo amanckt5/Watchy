@@ -337,7 +337,10 @@ fun HomeScreen(
         // 1. Subtle moving ambient atmospheric background
         HomeAmbientBackground(modifier = Modifier.fillMaxSize())
 
-        // 2. Main Scaffold container (transparent so ambient background shines through)
+        // 1b. Realistic subtle snowfall animation overlay (Home Screen only)
+        HomeSnowfallOverlay(modifier = Modifier.fillMaxSize())
+
+        // 2. Main Scaffold container (transparent so ambient background & snow shine through)
         Scaffold(
             containerColor = Color.Transparent,
             contentWindowInsets = WindowInsets(0, 0, 0, 0)

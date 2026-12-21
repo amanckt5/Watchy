@@ -63,7 +63,9 @@ import {
   RoomCodeLookupResult
 } from './components/HomeScreenPreview';
 import { CreateRoomScreen, RoomScreen } from './components/CreateAndRoomViews';
-import { SettingsScreenPreview } from './components/SettingsScreenPreview';
+import { SettingsScreenPreview, APP_LANGUAGES } from './components/SettingsScreenPreview';
+import { SystemMessagesScreen } from './components/SystemMessagesScreen';
+import { WachyErrorBoundary } from './components/WachyErrorBoundary';
 import { ProfileScreenPreview } from './components/ProfileScreenPreview';
 import { RecentPeopleScreen } from './components/RecentPeopleViews';
 import { PermissionDialogPreview, PermissionType } from './components/PermissionDialogPreview';
@@ -316,6 +318,17 @@ const SCREENS: ScreenDef[] = [
     title: 'Notifications',
     subtitle: 'Wachy Notification Center',
     description: 'Shared application-wide notification center for watch party invitations, mentions, and system updates.',
+    icon: Bell,
+    category: 'App'
+  },
+  {
+    id: 'system_messages',
+    name: 'Wachy Messages',
+    order: 12,
+    route: 'system_messages',
+    title: 'Wachy Messages',
+    subtitle: 'System Message Center',
+    description: 'Backend-controlled official announcements, maintenance notices, and emergency broadcasts.',
     icon: Bell,
     category: 'App'
   },
@@ -1735,6 +1748,85 @@ export default function App() {
       }
       return next;
     });
+  };
+
+  const [lastSeenVisible, setLastSeenVisible] = useState<boolean>(() => {
+    try {
+      const saved = localStorage.getItem('wachy_last_seen_visible');
+      return saved === null ? true : saved === 'true';
+    } catch { return true; }
+  });
+  const handleToggleLastSeen = () => {
+    setLastSeenVisible((prev) => {
+      const next = !prev;
+      try { localStorage.setItem('wachy_last_seen_visible', String(next)); } catch {}
+      return next;
+    });
+  };
+
+  const [invitationsAllowed, setInvitationsAllowed] = useState<boolean>(() => {
+    try {
+      const saved = localStorage.getItem('wachy_invitations_allowed');
+      return saved === null ? true : saved === 'true';
+    } catch { return true; }
+  });
+  const handleToggleInvitations = () => {
+    setInvitationsAllowed((prev) => {
+      const next = !prev;
+      try { localStorage.setItem('wachy_invitations_allowed', String(next)); } catch {}
+      return next;
+    });
+  };
+
+  const [friendRequestAlertMode, setFriendRequestAlertMode] = useState<'popup' | 'silent'>(() => {
+    try {
+      const saved = localStorage.getItem('wachy_friend_request_alert_mode');
+      return saved === 'silent' ? 'silent' : 'popup';
+    } catch { return 'popup'; }
+  });
+  const handleChangeFriendRequestAlertMode = (mode: 'popup' | 'silent') => {
+    setFriendRequestAlertMode(mode);
+    try { localStorage.setItem('wachy_friend_request_alert_mode', mode); } catch {}
+  };
+
+  const [nsfwContentEnabled, setNsfwContentEnabled] = useState<boolean>(() => {
+    try {
+      const saved = localStorage.getItem('wachy_nsfw_enabled');
+      return saved === 'true';
+    } catch { return false; }
+  });
+  const handleToggleNsfw = () => {
+    setNsfwContentEnabled((prev) => {
+      const next = !prev;
+      try { localStorage.setItem('wachy_nsfw_enabled', String(next)); } catch {}
+      return next;
+    });
+  };
+
+  const [pipEnabled, setPipEnabled] = useState<boolean>(() => {
+    try {
+      const saved = localStorage.getItem('wachy_pip_enabled');
+      return saved === null ? true : saved === 'true';
+    } catch { return true; }
+  });
+  const handleTogglePip = () => {
+    setPipEnabled((prev) => {
+      const next = !prev;
+      try { localStorage.setItem('wachy_pip_enabled', String(next)); } catch {}
+      return next;
+    });
+  };
+
+  const [selectedLanguage, setSelectedLanguage] = useState(() => {
+    try {
+      const savedCode = localStorage.getItem('wachy_selected_language_code');
+      const found = APP_LANGUAGES.find((l) => l.code === savedCode);
+      return found || APP_LANGUAGES[0];
+    } catch { return APP_LANGUAGES[0]; }
+  });
+  const handleSelectLanguage = (lang: typeof APP_LANGUAGES[0]) => {
+    setSelectedLanguage(lang);
+    try { localStorage.setItem('wachy_selected_language_code', lang.code); } catch {}
   };
 
   // Theme Accent Colour Setting (persisted in localStorage, synced to CSS vars)
@@ -5344,6 +5436,7 @@ export default function App() {
                         setProfileReturnScreenId('settings');
                         setCurrentScreenId('profile');
                       }}
+                      onNavigateSystemMessages={() => setCurrentScreenId('system_messages')}
                       onLogout={() => {
                         setCurrentScreenId('login');
                         showNotification('Logged out successfully');
@@ -5352,10 +5445,35 @@ export default function App() {
                       grantedPermissions={grantedPermissions}
                       showOnlineStatus={showOnlineStatus}
                       onToggleShowOnlineStatus={handleToggleShowOnlineStatus}
+                      lastSeenVisible={lastSeenVisible}
+                      onToggleLastSeen={handleToggleLastSeen}
+                      invitationsAllowed={invitationsAllowed}
+                      onToggleInvitations={handleToggleInvitations}
+                      friendRequestAlertMode={friendRequestAlertMode}
+                      onChangeFriendRequestAlertMode={handleChangeFriendRequestAlertMode}
+                      nsfwContentEnabled={nsfwContentEnabled}
+                      onToggleNsfw={handleToggleNsfw}
+                      pipEnabled={pipEnabled}
+                      onTogglePip={handleTogglePip}
+                      selectedLanguage={selectedLanguage}
+                      onSelectLanguage={handleSelectLanguage}
                       selectedAccentId={selectedAccentId}
                       onSelectAccent={handleSelectAccent}
                       onShowToast={showNotification}
                     />
+                  )}
+
+                  {/* ======================================================== */}
+                  {/* SCREEN 12B: WACHY SYSTEM MESSAGES SCREEN */}
+                  {/* ======================================================== */}
+                  {currentScreenId === 'system_messages' && (
+                    <WachyErrorBoundary themeMode={themeMode}>
+                      <SystemMessagesScreen
+                        themeMode={themeMode}
+                        onNavigateBack={() => setCurrentScreenId('settings')}
+                        onShowToast={showNotification}
+                      />
+                    </WachyErrorBoundary>
                   )}
 
                   {/* ======================================================== */}
@@ -5375,6 +5493,12 @@ export default function App() {
                       }}
                       onRequestPermission={(type) => setActivePermissionType(type)}
                       showOnlineStatus={showOnlineStatus}
+                      lastSeenVisible={lastSeenVisible}
+                      invitationsAllowed={invitationsAllowed}
+                      friendRequestAlertMode={friendRequestAlertMode}
+                      nsfwContentEnabled={nsfwContentEnabled}
+                      pipEnabled={pipEnabled}
+                      selectedLanguage={selectedLanguage}
                       onShowToast={showNotification}
                     />
                   )}

@@ -41,9 +41,12 @@ fun SettingsScreen(
     viewModel: HomeViewModel,
     onNavigateBack: () -> Unit,
     onNavigateProfile: () -> Unit,
+    onNavigateSystemMessages: () -> Unit = {},
     onLogout: () -> Unit = {}
 ) {
     val uiState by viewModel.uiState.collectAsState()
+
+    var isFriendAlertPickerOpen by remember { mutableStateOf(false) }
 
     Scaffold(
         topBar = {
@@ -92,6 +95,13 @@ fun SettingsScreen(
                             subtitle = "Manage name, avatar, watch statistics & friends",
                             onClick = onNavigateProfile
                         )
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.2f))
+                        SettingsNavigationRow(
+                            icon = Icons.Outlined.Campaign,
+                            title = "Wachy Messages",
+                            subtitle = "Official announcements & system updates",
+                            onClick = onNavigateSystemMessages
+                        )
                     }
                 }
             }
@@ -115,6 +125,20 @@ fun SettingsScreen(
                             isChecked = uiState.showOnlineStatus,
                             onCheckedChange = { viewModel.toggleShowOnlineStatus() }
                         )
+
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.2f))
+
+                        SettingsToggleRow(
+                            icon = Icons.Outlined.AccessTime,
+                            title = "Show my last seen",
+                            subtitle = if (uiState.lastSeenVisible) {
+                                "Other users can see your last active time"
+                            } else {
+                                "Your last active time is hidden from other users"
+                            },
+                            isChecked = uiState.lastSeenVisible,
+                            onCheckedChange = { viewModel.toggleLastSeen() }
+                        )
                     }
                 }
             }
@@ -127,29 +151,39 @@ fun SettingsScreen(
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
                 ) {
                     Column {
-                        // A. Stop Invitations Toggle
+                        // A. Invitations Toggle
                         SettingsToggleRow(
                             icon = Icons.Outlined.MailOutline,
-                            title = "Stop Invitations",
-                            subtitle = "Pause incoming watch party invites from non-friends",
-                            isChecked = uiState.stopInvitations,
-                            onCheckedChange = { viewModel.toggleStopInvitations() }
+                            title = "Invitations",
+                            subtitle = if (uiState.invitationsAllowed) "Accept party invitations from everyone" else "Watch party invitations restricted",
+                            isChecked = uiState.invitationsAllowed,
+                            onCheckedChange = { viewModel.setInvitationsAllowed(it) }
                         )
 
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.2f))
 
-                        // B. NSFW Content Filter Toggle
+                        // B. Friend Request Alerts Value Row
+                        SettingsValueRow(
+                            icon = Icons.Outlined.NotificationsActive,
+                            title = "Friend Request Alerts",
+                            value = uiState.friendRequestAlertMode.name.lowercase().replaceFirstChar { it.uppercase() },
+                            onClick = { isFriendAlertPickerOpen = true }
+                        )
+
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.2f))
+
+                        // C. NSFW Content Filter Toggle
                         SettingsToggleRow(
                             icon = Icons.Outlined.Shield,
                             title = "NSFW / Mature Content",
-                            subtitle = if (uiState.nsfwContentEnabled) "Mature content visible (Age verification pending)" else "Hide mature and 18+ rooms",
+                            subtitle = if (uiState.nsfwContentEnabled) "Mature content allowed (18+)" else "Filtered (Hide 18+ rooms)",
                             isChecked = uiState.nsfwContentEnabled,
                             onCheckedChange = { viewModel.toggleNsfwContent() }
                         )
 
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.2f))
 
-                        // C. Picture-in-Picture (PiP)
+                        // D. Picture-in-Picture (PiP)
                         SettingsToggleRow(
                             icon = Icons.Outlined.PictureInPicture,
                             title = "Picture-in-Picture (PiP)",
@@ -331,6 +365,68 @@ fun SettingsScreen(
             dismissButton = {
                 TextButton(onClick = { viewModel.dismissNsfwNotice() }) {
                     Text("Cancel")
+                }
+            }
+        )
+    }
+
+    // Friend Request Alert Picker Dialog
+    if (isFriendAlertPickerOpen) {
+        AlertDialog(
+            onDismissRequest = { isFriendAlertPickerOpen = false },
+            title = {
+                Text(
+                    text = "Friend Request Alerts",
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    com.wachy.data.model.FriendRequestAlertMode.entries.forEach { mode ->
+                        val isSelected = uiState.friendRequestAlertMode == mode
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.15f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    viewModel.setFriendRequestAlertMode(mode)
+                                    isFriendAlertPickerOpen = false
+                                }
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = mode.name.lowercase().replaceFirstChar { it.uppercase() },
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = if (mode == com.wachy.data.model.FriendRequestAlertMode.POPUP) "Show immediate in-app popup on arrival" else "Add to notifications without interruption",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                if (isSelected) {
+                                    Icon(
+                                        imageVector = Icons.Default.Check,
+                                        contentDescription = "Selected",
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { isFriendAlertPickerOpen = false }) {
+                    Text("Close")
                 }
             }
         )

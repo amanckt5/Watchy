@@ -20,7 +20,13 @@ interface ProfileScreenPreviewProps {
   onNavigateBack: () => void;
   onNavigateSettings: () => void;
   onRequestPermission: (type: PermissionType) => void;
-  showOnlineStatus?: boolean;
+  showOnlineStatus: boolean;
+  lastSeenVisible: boolean;
+  invitationsAllowed: boolean;
+  friendRequestAlertMode: 'popup' | 'silent';
+  nsfwContentEnabled: boolean;
+  pipEnabled: boolean;
+  selectedLanguage: { flag: string; nativeName: string };
   onShowToast: (msg: string) => void;
   inspectedUser?: RecentPersonInteraction | null;
 }
@@ -30,7 +36,13 @@ export const ProfileScreenPreview: React.FC<ProfileScreenPreviewProps> = ({
   onNavigateBack,
   onNavigateSettings,
   onRequestPermission,
-  showOnlineStatus = true,
+  showOnlineStatus,
+  lastSeenVisible,
+  invitationsAllowed,
+  friendRequestAlertMode,
+  nsfwContentEnabled,
+  pipEnabled,
+  selectedLanguage,
   onShowToast,
   inspectedUser = null
 }) => {
@@ -231,48 +243,65 @@ export const ProfileScreenPreview: React.FC<ProfileScreenPreviewProps> = ({
 
             {/* Summary Card */}
             <div
-              className={`rounded-2xl p-4 border space-y-2.5 ${
+              onClick={onNavigateSettings}
+              className={`rounded-2xl p-4 border space-y-2.5 cursor-pointer hover:border-wachy-accent-active/50 transition ${
                 themeMode === 'light' ? 'bg-white border-slate-200 shadow-xs' : 'bg-[#151526] border-[#25253C]'
               }`}
+              title="Edit in Settings"
             >
-              <div className="text-xs font-bold text-wachy-accent-active uppercase tracking-wider">
-                Preferences Summary
+              <div className="flex items-center justify-between">
+                <div className="text-xs font-bold text-wachy-accent-active uppercase tracking-wider">
+                  Preferences Summary
+                </div>
+                <span className="text-[10px] text-wachy-accent-active font-semibold">Edit in Settings</span>
+              </div>
+
+              <div className="flex items-center justify-between text-xs py-1">
+                <span className="text-slate-400">Online Status</span>
+                <span className={`font-semibold ${showOnlineStatus ? 'text-[#72B58A]' : 'text-slate-400'}`}>
+                  {showOnlineStatus ? 'Visible' : 'Hidden'}
+                </span>
+              </div>
+
+              <div className="flex items-center justify-between text-xs py-1">
+                <span className="text-slate-400">Last Seen</span>
+                <span className={`font-semibold ${lastSeenVisible ? 'text-[#72B58A]' : 'text-slate-400'}`}>
+                  {lastSeenVisible ? 'Visible' : 'Hidden'}
+                </span>
               </div>
 
               <div className="flex items-center justify-between text-xs py-1">
                 <span className="text-slate-400">Invitations</span>
-                <span className="font-semibold text-emerald-400">Allowed</span>
+                <span className={`font-semibold ${invitationsAllowed ? 'text-emerald-400' : 'text-rose-400'}`}>
+                  {invitationsAllowed ? 'Allowed' : 'Restricted'}
+                </span>
+              </div>
+
+              <div className="flex items-center justify-between text-xs py-1">
+                <span className="text-slate-400">Friend Request Alerts</span>
+                <span className="font-semibold capitalize text-slate-300">
+                  {friendRequestAlertMode}
+                </span>
               </div>
 
               <div className="flex items-center justify-between text-xs py-1">
                 <span className="text-slate-400">Mature Content (18+)</span>
-                <span className="font-semibold text-slate-300">Filtered</span>
+                <span className={`font-semibold ${nsfwContentEnabled ? 'text-amber-400' : 'text-slate-300'}`}>
+                  {nsfwContentEnabled ? 'Allowed (18+)' : 'Filtered'}
+                </span>
               </div>
 
               <div className="flex items-center justify-between text-xs py-1">
                 <span className="text-slate-400">Picture-in-Picture</span>
-                <span className="font-semibold text-emerald-400">Enabled</span>
+                <span className={`font-semibold ${pipEnabled ? 'text-emerald-400' : 'text-slate-400'}`}>
+                  {pipEnabled ? 'Enabled' : 'Disabled'}
+                </span>
               </div>
 
               <div className="flex items-center justify-between text-xs py-1">
                 <span className="text-slate-400">App Language</span>
                 <span className={`font-semibold ${themeMode === 'light' ? 'text-slate-700' : 'text-slate-300'}`}>
-                  🇺🇸 English
-                </span>
-              </div>
-
-              <div className="flex items-center justify-between text-xs py-1">
-                <span className="text-slate-400">Online Status</span>
-                <span
-                  className={`font-semibold ${
-                    showOnlineStatus
-                      ? 'text-[#72B58A]'
-                      : themeMode === 'light'
-                      ? 'text-slate-600'
-                      : 'text-slate-400'
-                  }`}
-                >
-                  {showOnlineStatus ? 'Visible' : 'Hidden'}
+                  {selectedLanguage.flag} {selectedLanguage.nativeName}
                 </span>
               </div>
             </div>

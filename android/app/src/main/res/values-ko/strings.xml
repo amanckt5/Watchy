@@ -1,0 +1,29 @@
+<resources>
+    <string name="app_name">Wachy</string>
+    <string name="settings_title">설정</string>
+    <string name="account_identity">계정 및 프로필</string>
+    <string name="user_profile">사용자 프로필</string>
+    <string name="privacy">개인정보 보호</string>
+    <string name="show_online_status">온라인 상태 표시</string>
+    <string name="watch_party_preferences">와치 파티 환경설정</string>
+    <string name="stop_invitations">초대 중지</string>
+    <string name="nsfw_content">성인용 / NSFW 콘텐츠</string>
+    <string name="pip_mode">화면 속 화면 (PiP)</string>
+    <string name="appearance">화면 테마</string>
+    <string name="app_accent_colour">강조 색상</string>
+    <string name="language_display">언어 및 디스플레이</string>
+    <string name="app_language">앱 언어</string>
+    <string name="session">세션</string>
+    <string name="log_out">로그아웃</string>
+    <string name="home">홈</string>
+    <string name="chats">채팅</string>
+    <string name="global_chat">글로벌 채팅</string>
+    <string name="recent">최근</string>
+    <string name="create_room">방 만들기</string>
+    <string name="hangout_room">행아웃 방</string>
+    <string name="watch_party">와치 파티</string>
+    <string name="cancel">취소</string>
+    <string name="confirm">확인</string>
+    <string name="done">완료</string>
+    <string name="close">닫기</string>
+</resources>

@@ -14,6 +14,7 @@ sealed class Screen(val route: String) {
         fun createRoute(messageId: String) = "global_chat_comments/$messageId"
     }
     object Notifications : Screen("notifications")
+    object SystemMessages : Screen("system_messages")
     object Settings : Screen("settings")
     object Profile : Screen("profile")
     

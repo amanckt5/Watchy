@@ -16,7 +16,8 @@ import {
   Bell,
   Eye,
   Palette,
-  X
+  X,
+  Clock
 } from 'lucide-react';
 import { PermissionType } from './PermissionDialogPreview';
 import {
@@ -47,11 +48,24 @@ interface SettingsScreenPreviewProps {
   themeMode: 'dark' | 'light';
   onNavigateBack: () => void;
   onNavigateProfile: () => void;
+  onNavigateSystemMessages: () => void;
   onLogout: () => void;
   onRequestPermission: (type: PermissionType) => void;
   grantedPermissions: Set<PermissionType>;
   showOnlineStatus: boolean;
   onToggleShowOnlineStatus: () => void;
+  lastSeenVisible: boolean;
+  onToggleLastSeen: () => void;
+  invitationsAllowed: boolean;
+  onToggleInvitations: () => void;
+  friendRequestAlertMode: 'popup' | 'silent';
+  onChangeFriendRequestAlertMode: (mode: 'popup' | 'silent') => void;
+  nsfwContentEnabled: boolean;
+  onToggleNsfw: () => void;
+  pipEnabled: boolean;
+  onTogglePip: () => void;
+  selectedLanguage: AppLanguageItem;
+  onSelectLanguage: (lang: AppLanguageItem) => void;
   selectedAccentId: string;
   onSelectAccent: (accentId: string) => void;
   onShowToast: (msg: string) => void;
@@ -61,22 +75,32 @@ export const SettingsScreenPreview: React.FC<SettingsScreenPreviewProps> = ({
   themeMode,
   onNavigateBack,
   onNavigateProfile,
+  onNavigateSystemMessages,
   onLogout,
   onRequestPermission,
   grantedPermissions,
   showOnlineStatus,
   onToggleShowOnlineStatus,
+  lastSeenVisible,
+  onToggleLastSeen,
+  invitationsAllowed,
+  onToggleInvitations,
+  friendRequestAlertMode,
+  onChangeFriendRequestAlertMode,
+  nsfwContentEnabled,
+  onToggleNsfw,
+  pipEnabled,
+  onTogglePip,
+  selectedLanguage,
+  onSelectLanguage,
   selectedAccentId,
   onSelectAccent,
   onShowToast
 }) => {
-  const [stopInvitations, setStopInvitations] = useState(false);
-  const [nsfwContentEnabled, setNsfwContentEnabled] = useState(false);
-  const [pipEnabled, setPipEnabled] = useState(true);
-  const [selectedLanguage, setSelectedLanguage] = useState<AppLanguageItem>(APP_LANGUAGES[0]);
   const [isLanguageModalOpen, setIsLanguageModalOpen] = useState(false);
   const [isAccentModalOpen, setIsAccentModalOpen] = useState(false);
   const [isNsfwNoticeOpen, setIsNsfwNoticeOpen] = useState(false);
+  const [isFriendAlertModalOpen, setIsFriendAlertModalOpen] = useState(false);
   const currentAccent = getAccentPresetById(selectedAccentId);
   const currentAccentColor =
     themeMode === 'dark' ? currentAccent.darkPrimary : currentAccent.lightPrimary;
@@ -85,15 +109,15 @@ export const SettingsScreenPreview: React.FC<SettingsScreenPreviewProps> = ({
     if (!nsfwContentEnabled) {
       setIsNsfwNoticeOpen(true);
     } else {
-      setNsfwContentEnabled(false);
+      onToggleNsfw();
       onShowToast('Mature / NSFW content filtered');
     }
   };
 
   const handleConfirmNsfw = () => {
-    setNsfwContentEnabled(true);
+    onToggleNsfw();
     setIsNsfwNoticeOpen(false);
-    onShowToast('Mature / NSFW content enabled (18+)');
+    onShowToast('Mature / NSFW content allowed (18+)');
   };
 
   return (
@@ -131,8 +155,8 @@ export const SettingsScreenPreview: React.FC<SettingsScreenPreviewProps> = ({
             Account & Identity
           </div>
           <div
-            className={`rounded-2xl border overflow-hidden ${
-              themeMode === 'light' ? 'bg-white border-slate-200 shadow-xs' : 'bg-[#151526] border-[#25253C]'
+            className={`rounded-2xl border divide-y overflow-hidden ${
+              themeMode === 'light' ? 'bg-white border-slate-200 divide-slate-100 shadow-xs' : 'bg-[#151526] border-[#25253C] divide-[#202034]'
             }`}
           >
             <button
@@ -146,6 +170,22 @@ export const SettingsScreenPreview: React.FC<SettingsScreenPreviewProps> = ({
                 <div>
                   <div className="text-xs font-bold">User Profile</div>
                   <div className="text-[10px] text-slate-400">Manage handle, avatar & statistics</div>
+                </div>
+              </div>
+              <ChevronRight className="w-4 h-4 text-slate-400" />
+            </button>
+
+            <button
+              onClick={onNavigateSystemMessages}
+              className="w-full p-3.5 text-left flex items-center justify-between hover:bg-wachy-accent/5 transition"
+            >
+              <div className="flex items-center space-x-3">
+                <div className="w-9 h-9 rounded-xl bg-wachy-accent/12 flex items-center justify-center text-wachy-accent-active">
+                  <Bell className="w-5 h-5" />
+                </div>
+                <div>
+                  <div className="text-xs font-bold">Wachy Messages</div>
+                  <div className="text-[10px] text-slate-400">Official announcements & system updates</div>
                 </div>
               </div>
               <ChevronRight className="w-4 h-4 text-slate-400" />
@@ -165,38 +205,59 @@ export const SettingsScreenPreview: React.FC<SettingsScreenPreviewProps> = ({
                 : 'bg-[#151526] border-[#25253C] divide-[#202034]'
             }`}
           >
-            {/* A. Stop Invitations */}
+            {/* A. Invitations Toggle */}
             <div className="p-3.5 flex items-center justify-between">
               <div className="flex items-center space-x-3 pr-2">
                 <div className="w-9 h-9 rounded-xl bg-wachy-accent/12 flex items-center justify-center text-wachy-accent-active">
                   <Mail className="w-5 h-5" />
                 </div>
                 <div>
-                  <div className="text-xs font-bold">Stop Invitations</div>
+                  <div className="text-xs font-bold">Invitations</div>
                   <div className="text-[10px] text-slate-400">
-                    {stopInvitations ? 'Incoming party invites paused' : 'Accept party invites from everyone'}
+                    {invitationsAllowed ? 'Accept party invitations from everyone' : 'Watch party invitations restricted'}
                   </div>
                 </div>
               </div>
               <button
                 onClick={() => {
-                  const next = !stopInvitations;
-                  setStopInvitations(next);
-                  onShowToast(next ? 'Party invitations stopped' : 'Party invitations allowed');
+                  onToggleInvitations();
+                  onShowToast(!invitationsAllowed ? 'Party invitations allowed' : 'Party invitations restricted');
                 }}
                 className={`w-11 h-6 rounded-full transition-colors relative shrink-0 ${
-                  stopInvitations ? 'bg-gradient-to-r from-wachy-accent-start via-wachy-accent-middle to-wachy-accent-end' : 'bg-slate-600'
+                  invitationsAllowed ? 'bg-gradient-to-r from-wachy-accent-start via-wachy-accent-middle to-wachy-accent-end' : 'bg-slate-600'
                 }`}
               >
                 <span
                   className={`w-4 h-4 rounded-full bg-white absolute top-1 transition-transform ${
-                    stopInvitations ? 'right-1' : 'left-1'
+                    invitationsAllowed ? 'right-1' : 'left-1'
                   }`}
                 />
               </button>
             </div>
 
-            {/* B. NSFW / Mature Content Filter */}
+            {/* B. Friend Request Alerts Value Row */}
+            <button
+              onClick={() => setIsFriendAlertModalOpen(true)}
+              className="w-full p-3.5 text-left flex items-center justify-between hover:bg-wachy-accent/5 transition cursor-pointer"
+            >
+              <div className="flex items-center space-x-3">
+                <div className="w-9 h-9 rounded-xl bg-wachy-accent/12 flex items-center justify-center text-wachy-accent-active">
+                  <Bell className="w-5 h-5" />
+                </div>
+                <div>
+                  <div className="text-xs font-bold">Friend Request Alerts</div>
+                  <div className="text-[10px] text-slate-400">
+                    {friendRequestAlertMode === 'popup' ? 'Show immediate in-app popup on arrival' : 'Add to notifications without interruption'}
+                  </div>
+                </div>
+              </div>
+              <div className="flex items-center space-x-1.5 text-slate-400">
+                <span className="text-xs font-semibold capitalize">{friendRequestAlertMode}</span>
+                <ChevronRight className="w-4 h-4" />
+              </div>
+            </button>
+
+            {/* C. NSFW / Mature Content Filter Toggle */}
             <div className="p-3.5 flex items-center justify-between">
               <div className="flex items-center space-x-3 pr-2">
                 <div className="w-9 h-9 rounded-xl bg-[#FD79A8]/10 flex items-center justify-center text-[#FD79A8]">
@@ -223,7 +284,7 @@ export const SettingsScreenPreview: React.FC<SettingsScreenPreviewProps> = ({
               </button>
             </div>
 
-            {/* C. Picture-in-Picture (PiP) */}
+            {/* D. Picture-in-Picture (PiP) */}
             <div className="p-3.5 flex items-center justify-between">
               <div className="flex items-center space-x-3 pr-2">
                 <div className="w-9 h-9 rounded-xl bg-[#00CEC9]/10 flex items-center justify-center text-[#00CEC9]">
@@ -238,9 +299,8 @@ export const SettingsScreenPreview: React.FC<SettingsScreenPreviewProps> = ({
               </div>
               <button
                 onClick={() => {
-                  const next = !pipEnabled;
-                  setPipEnabled(next);
-                  onShowToast(next ? 'PiP mode enabled' : 'PiP mode disabled');
+                  onTogglePip();
+                  onShowToast(!pipEnabled ? 'PiP mode enabled' : 'PiP mode disabled');
                 }}
                 className={`w-11 h-6 rounded-full transition-colors relative shrink-0 ${
                   pipEnabled ? 'bg-[#00CEC9]' : 'bg-slate-600'
@@ -262,10 +322,10 @@ export const SettingsScreenPreview: React.FC<SettingsScreenPreviewProps> = ({
             Privacy
           </div>
           <div
-            className={`rounded-2xl border overflow-hidden ${
+            className={`rounded-2xl border divide-y overflow-hidden ${
               themeMode === 'light'
-                ? 'bg-white border-slate-200 shadow-xs'
-                : 'bg-[#151526] border-[#25253C]'
+                ? 'bg-white border-slate-200 divide-slate-100 shadow-xs'
+                : 'bg-[#151526] border-[#25253C] divide-[#202034]'
             }`}
           >
             <div className="p-3.5 flex items-center justify-between">
@@ -302,6 +362,45 @@ export const SettingsScreenPreview: React.FC<SettingsScreenPreviewProps> = ({
                 <span
                   className={`w-4 h-4 rounded-full bg-white absolute top-1 transition-transform ${
                     showOnlineStatus ? 'right-1' : 'left-1'
+                  }`}
+                />
+              </button>
+            </div>
+
+            <div className="p-3.5 flex items-center justify-between">
+              <div className="flex items-center space-x-3 pr-2">
+                <div className="w-9 h-9 rounded-xl bg-[#72B58A]/15 flex items-center justify-center text-[#72B58A]">
+                  <Clock className="w-5 h-5" />
+                </div>
+                <div>
+                  <div className="text-xs font-bold">Show my last seen</div>
+                  <div className="text-[10px] text-slate-400">
+                    {lastSeenVisible
+                      ? 'Last active time visible to other users'
+                      : 'Last active time hidden from other users'}
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={lastSeenVisible}
+                aria-label="Show my last seen"
+                onClick={() => {
+                  onToggleLastSeen();
+                  onShowToast(
+                    !lastSeenVisible
+                      ? 'Last seen visible to others'
+                      : 'Last seen hidden from others'
+                  );
+                }}
+                className={`w-11 h-6 rounded-full transition-colors relative shrink-0 ${
+                  lastSeenVisible ? 'bg-[#72B58A]' : 'bg-slate-600'
+                }`}
+              >
+                <span
+                  className={`w-4 h-4 rounded-full bg-white absolute top-1 transition-transform ${
+                    lastSeenVisible ? 'right-1' : 'left-1'
                   }`}
                 />
               </button>
@@ -470,7 +569,7 @@ export const SettingsScreenPreview: React.FC<SettingsScreenPreviewProps> = ({
                   <button
                     key={lang.code}
                     onClick={() => {
-                      setSelectedLanguage(lang);
+                      onSelectLanguage(lang);
                       setIsLanguageModalOpen(false);
                       onShowToast(`Language set to ${lang.englishName}`);
                     }}
@@ -642,6 +741,54 @@ export const SettingsScreenPreview: React.FC<SettingsScreenPreviewProps> = ({
                 Done
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Friend Request Alert Modal */}
+      {isFriendAlertModalOpen && (
+        <div className="absolute inset-0 bg-black/75 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+          <div
+            className={`w-full max-w-xs rounded-3xl p-5 border shadow-2xl flex flex-col ${
+              themeMode === 'light' ? 'bg-white border-slate-200 text-slate-900' : 'bg-[#151528] border-[#2A2A44] text-white'
+            }`}
+          >
+            <h4 className="text-base font-bold mb-3">Friend Request Alerts</h4>
+            <div className="space-y-2 mb-4">
+              {[
+                { mode: 'popup', label: 'Popup', desc: 'Show immediate in-app popup on arrival' },
+                { mode: 'silent', label: 'Silent', desc: 'Add to notifications without interruption' }
+              ].map((item) => {
+                const isSelected = friendRequestAlertMode === item.mode;
+                return (
+                  <button
+                    key={item.mode}
+                    onClick={() => {
+                      onChangeFriendRequestAlertMode(item.mode as 'popup' | 'silent');
+                      setIsFriendAlertModalOpen(false);
+                      onShowToast(`Friend request alerts set to ${item.label}`);
+                    }}
+                    className={`w-full p-3 rounded-2xl text-left flex items-center justify-between text-xs transition border ${
+                      isSelected
+                        ? 'bg-wachy-accent/20 border-wachy-accent-active text-wachy-accent-active font-bold'
+                        : themeMode === 'light' ? 'bg-slate-50 border-slate-200 text-slate-700' : 'bg-white/5 border-white/10 text-slate-300'
+                    }`}
+                  >
+                    <div>
+                      <div className="font-bold">{item.label}</div>
+                      <div className="text-[10px] text-slate-400 mt-0.5">{item.desc}</div>
+                    </div>
+                    {isSelected && <Check className="w-4 h-4 text-wachy-accent-active shrink-0" />}
+                  </button>
+                );
+              })}
+            </div>
+            <button
+              onClick={() => setIsFriendAlertModalOpen(false)}
+              className="w-full h-10 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-semibold"
+            >
+              Cancel
+            </button>
           </div>
         </div>
       )}

@@ -339,21 +339,37 @@ fun ProfileScreen(
                 // Watch Party Preferences Card
                 item {
                     Card(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onNavigateSettings() },
                         shape = RoundedCornerShape(16.dp),
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
                     ) {
                         Column(modifier = Modifier.padding(16.dp)) {
-                            Text(
-                                text = "Preferences Summary",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "Preferences Summary",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = "Edit in Settings",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
                             Spacer(modifier = Modifier.height(10.dp))
                             ProfileSummaryRow("Online Status", if (uiState.showOnlineStatus) "Visible" else "Hidden")
-                            ProfileSummaryRow("Invitations", if (uiState.stopInvitations) "Paused" else "Allowed")
-                            ProfileSummaryRow("Mature (NSFW)", if (uiState.nsfwContentEnabled) "Visible (18+)" else "Filtered")
+                            ProfileSummaryRow("Last Seen", if (uiState.lastSeenVisible) "Visible" else "Hidden")
+                            ProfileSummaryRow("Invitations", if (uiState.invitationsAllowed) "Allowed" else "Restricted")
+                            ProfileSummaryRow("Friend Requests", uiState.friendRequestAlertMode.name.lowercase().replaceFirstChar { it.uppercase() })
+                            ProfileSummaryRow("Mature (NSFW)", if (uiState.nsfwContentEnabled) "Allowed (18+)" else "Filtered")
                             ProfileSummaryRow("Picture-in-Picture", if (uiState.pipEnabled) "Enabled" else "Disabled")
                             ProfileSummaryRow("Language", "${uiState.selectedLanguage.flag} ${uiState.selectedLanguage.englishName}")
                         }

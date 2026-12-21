@@ -1,0 +1,29 @@
+<resources>
+    <string name="app_name">Wachy</string>
+    <string name="settings_title">सेटिंग्स</string>
+    <string name="account_identity">खाता और पहचान</string>
+    <string name="user_profile">उपयोगकर्ता प्रोफ़ाइल</string>
+    <string name="privacy">गोपनीयता</string>
+    <string name="show_online_status">मेरी ऑनलाइन स्थिति दिखाएं</string>
+    <string name="watch_party_preferences">वॉच पार्टी प्राथमिकताएं</string>
+    <string name="stop_invitations">आमंत्रण रोकें</string>
+    <string name="nsfw_content">परिपक्व / NSFW सामग्री</string>
+    <string name="pip_mode">पिक्चर-इन-पिक्चर (PiP)</string>
+    <string name="appearance">दिखावट</string>
+    <string name="app_accent_colour">एंट रंग</string>
+    <string name="language_display">भाषा और प्रदर्शन</string>
+    <string name="app_language">ऐप की भाषा</string>
+    <string name="session">सत्र</string>
+    <string name="log_out">लॉग आउट</string>
+    <string name="home">होम</string>
+    <string name="chats">चैट</string>
+    <string name="global_chat">ग्लोबल चैट</string>
+    <string name="recent">हाल के</string>
+    <string name="create_room">रूम बनाएं</string>
+    <string name="hangout_room">हैंगआउट रूम</string>
+    <string name="watch_party">वॉच पार्टी</string>
+    <string name="cancel">रद्द करें</string>
+    <string name="confirm">पुष्टि करें</string>
+    <string name="done">हो गया</string>
+    <string name="close">बंद करें</string>
+</resources>

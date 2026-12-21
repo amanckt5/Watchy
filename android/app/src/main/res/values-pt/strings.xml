@@ -1,0 +1,29 @@
+<resources>
+    <string name="app_name">Wachy</string>
+    <string name="settings_title">Configurações</string>
+    <string name="account_identity">Conta e Identidade</string>
+    <string name="user_profile">Perfil de Usuário</string>
+    <string name="privacy">Privacidade</string>
+    <string name="show_online_status">Mostrar meu status online</string>
+    <string name="watch_party_preferences">Preferências de Watch Party</string>
+    <string name="stop_invitations">Parar Convites</string>
+    <string name="nsfw_content">Conteúdo Adulto / NSFW</string>
+    <string name="pip_mode">Picture-in-Picture (PiP)</string>
+    <string name="appearance">Aparência</string>
+    <string name="app_accent_colour">Cor de Destaque</string>
+    <string name="language_display">Idioma e Tela</string>
+    <string name="app_language">Idioma do App</string>
+    <string name="session">Sessão</string>
+    <string name="log_out">Sair</string>
+    <string name="home">Início</string>
+    <string name="chats">Conversas</string>
+    <string name="global_chat">Chat Global</string>
+    <string name="recent">Recentes</string>
+    <string name="create_room">Criar Sala</string>
+    <string name="hangout_room">Sala de Encontro</string>
+    <string name="watch_party">Watch Party</string>
+    <string name="cancel">Cancelar</string>
+    <string name="confirm">Confirmar</string>
+    <string name="done">Concluído</string>
+    <string name="close">Fechar</string>
+</resources>
