@@ -55,8 +55,7 @@ import com.wachy.ui.theme.WachySecondary
 import com.wachy.ui.theme.WachySuccess
 import kotlin.math.abs
 
-private val AvatarPalette = listOf(
-    MaterialTheme.colorScheme.primary,
+private val StaticAvatarPalette = listOf(
     WachySecondary,
     Color(0xFF4F7CAC),
     Color(0xFFD97757),
@@ -64,9 +63,10 @@ private val AvatarPalette = listOf(
     Color(0xFF8C6BB1)
 )
 
+@Composable
 internal fun avatarColorForUser(userId: String): Color {
-    val idx = abs(userId.hashCode()) % AvatarPalette.size
-    return AvatarPalette[idx]
+    val idx = abs(userId.hashCode()) % (StaticAvatarPalette.size + 1)
+    return if (idx == 0) MaterialTheme.colorScheme.primary else StaticAvatarPalette[idx - 1]
 }
 
 internal fun initialsForName(name: String): String {
