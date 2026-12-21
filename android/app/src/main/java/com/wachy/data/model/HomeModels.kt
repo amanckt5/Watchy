@@ -1,6 +1,7 @@
 package com.wachy.data.model
 
 import androidx.annotation.DrawableRes
+import androidx.compose.runtime.Immutable
 
 enum class CategoryFilter(val displayName: String, val headingDescription: String) {
     INVITED("Invited", "Parties you've been invited to"),
@@ -16,6 +17,7 @@ enum class RoomPrivacy(val displayName: String) {
     INVITE_ONLY("Private")
 }
 
+@Immutable
 data class WatchPartyCardData(
     val id: String,
     val roomCode: String,

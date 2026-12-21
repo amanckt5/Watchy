@@ -48,7 +48,11 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
@@ -1399,128 +1403,146 @@ fun PlatformLogoBadge(
         ) {
             when {
                 srcLower.contains("youtube") -> {
-                    Canvas(modifier = Modifier.size(22.dp)) {
-                        drawRoundRect(
-                            color = Color(0xFFFF0000),
-                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(6.dp.toPx(), 6.dp.toPx())
-                        )
-                        val path = Path().apply {
-                            moveTo(size.width * 0.38f, size.height * 0.28f)
-                            lineTo(size.width * 0.72f, size.height * 0.50f)
-                            lineTo(size.width * 0.38f, size.height * 0.72f)
-                            close()
-                        }
-                        drawPath(path, Color.White)
-                    }
+                    Spacer(
+                        modifier = Modifier
+                            .size(22.dp)
+                            .drawWithCache {
+                                val cr = androidx.compose.ui.geometry.CornerRadius(6.dp.toPx(), 6.dp.toPx())
+                                val path = Path().apply {
+                                    moveTo(size.width * 0.38f, size.height * 0.28f)
+                                    lineTo(size.width * 0.72f, size.height * 0.50f)
+                                    lineTo(size.width * 0.38f, size.height * 0.72f)
+                                    close()
+                                }
+                                onDrawBehind {
+                                    drawRoundRect(color = Color(0xFFFF0000), cornerRadius = cr)
+                                    drawPath(path, Color.White)
+                                }
+                            }
+                    )
                 }
                 srcLower.contains("netflix") -> {
-                    Canvas(modifier = Modifier.size(22.dp)) {
-                        drawRoundRect(
-                            color = Color(0xFF141414),
-                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(6.dp.toPx(), 6.dp.toPx())
-                        )
-                        val redColor = Color(0xFFE50914)
-                        val darkRed = Color(0xFFB81D24)
-
-                        drawRect(
-                            color = redColor,
-                            topLeft = androidx.compose.ui.geometry.Offset(size.width * 0.22f, size.height * 0.18f),
-                            size = androidx.compose.ui.geometry.Size(size.width * 0.16f, size.height * 0.64f)
-                        )
-                        drawRect(
-                            color = darkRed,
-                            topLeft = androidx.compose.ui.geometry.Offset(size.width * 0.62f, size.height * 0.18f),
-                            size = androidx.compose.ui.geometry.Size(size.width * 0.16f, size.height * 0.64f)
-                        )
-                        val diagPath = Path().apply {
-                            moveTo(size.width * 0.22f, size.height * 0.18f)
-                            lineTo(size.width * 0.38f, size.height * 0.18f)
-                            lineTo(size.width * 0.78f, size.height * 0.82f)
-                            lineTo(size.width * 0.62f, size.height * 0.82f)
-                            close()
-                        }
-                        drawPath(diagPath, redColor)
-                    }
+                    Spacer(
+                        modifier = Modifier
+                            .size(22.dp)
+                            .drawWithCache {
+                                val cr = androidx.compose.ui.geometry.CornerRadius(6.dp.toPx(), 6.dp.toPx())
+                                val redColor = Color(0xFFE50914)
+                                val darkRed = Color(0xFFB81D24)
+                                val barSize = androidx.compose.ui.geometry.Size(size.width * 0.16f, size.height * 0.64f)
+                                val leftTop = androidx.compose.ui.geometry.Offset(size.width * 0.22f, size.height * 0.18f)
+                                val rightTop = androidx.compose.ui.geometry.Offset(size.width * 0.62f, size.height * 0.18f)
+                                val diagPath = Path().apply {
+                                    moveTo(size.width * 0.22f, size.height * 0.18f)
+                                    lineTo(size.width * 0.38f, size.height * 0.18f)
+                                    lineTo(size.width * 0.78f, size.height * 0.82f)
+                                    lineTo(size.width * 0.62f, size.height * 0.82f)
+                                    close()
+                                }
+                                onDrawBehind {
+                                    drawRoundRect(color = Color(0xFF141414), cornerRadius = cr)
+                                    drawRect(color = redColor, topLeft = leftTop, size = barSize)
+                                    drawRect(color = darkRed, topLeft = rightTop, size = barSize)
+                                    drawPath(diagPath, redColor)
+                                }
+                            }
+                    )
                 }
                 srcLower.contains("prime") || srcLower.contains("amazon") -> {
-                    Canvas(modifier = Modifier.size(22.dp)) {
-                        drawRoundRect(
-                            color = Color(0xFF00A8E1),
-                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(6.dp.toPx(), 6.dp.toPx())
-                        )
-                        val path = Path().apply {
-                            moveTo(size.width * 0.38f, size.height * 0.28f)
-                            lineTo(size.width * 0.72f, size.height * 0.50f)
-                            lineTo(size.width * 0.38f, size.height * 0.72f)
-                            close()
-                        }
-                        drawPath(path, Color.White)
-                    }
+                    Spacer(
+                        modifier = Modifier
+                            .size(22.dp)
+                            .drawWithCache {
+                                val cr = androidx.compose.ui.geometry.CornerRadius(6.dp.toPx(), 6.dp.toPx())
+                                val path = Path().apply {
+                                    moveTo(size.width * 0.38f, size.height * 0.28f)
+                                    lineTo(size.width * 0.72f, size.height * 0.50f)
+                                    lineTo(size.width * 0.38f, size.height * 0.72f)
+                                    close()
+                                }
+                                onDrawBehind {
+                                    drawRoundRect(color = Color(0xFF00A8E1), cornerRadius = cr)
+                                    drawPath(path, Color.White)
+                                }
+                            }
+                    )
                 }
                 srcLower.contains("disney") -> {
-                    Canvas(modifier = Modifier.size(22.dp)) {
-                        drawRoundRect(
-                            color = Color(0xFF113CCF),
-                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(6.dp.toPx(), 6.dp.toPx())
-                        )
-                        val dPath = Path().apply {
-                            moveTo(size.width * 0.22f, size.height * 0.22f)
-                            lineTo(size.width * 0.50f, size.height * 0.22f)
-                            quadraticTo(
-                                size.width * 0.78f, size.height * 0.50f,
-                                size.width * 0.50f, size.height * 0.78f
-                            )
-                            lineTo(size.width * 0.22f, size.height * 0.78f)
-                            close()
-                        }
-                        drawPath(dPath, Color.White)
-                        val innerPath = Path().apply {
-                            moveTo(size.width * 0.36f, size.height * 0.36f)
-                            lineTo(size.width * 0.48f, size.height * 0.36f)
-                            quadraticTo(
-                                size.width * 0.64f, size.height * 0.50f,
-                                size.width * 0.48f, size.height * 0.64f
-                            )
-                            lineTo(size.width * 0.36f, size.height * 0.64f)
-                            close()
-                        }
-                        drawPath(innerPath, Color(0xFF113CCF))
-                    }
+                    Spacer(
+                        modifier = Modifier
+                            .size(22.dp)
+                            .drawWithCache {
+                                val cr = androidx.compose.ui.geometry.CornerRadius(6.dp.toPx(), 6.dp.toPx())
+                                val dPath = Path().apply {
+                                    moveTo(size.width * 0.22f, size.height * 0.22f)
+                                    lineTo(size.width * 0.50f, size.height * 0.22f)
+                                    quadraticTo(
+                                        size.width * 0.78f, size.height * 0.50f,
+                                        size.width * 0.50f, size.height * 0.78f
+                                    )
+                                    lineTo(size.width * 0.22f, size.height * 0.78f)
+                                    close()
+                                }
+                                val innerPath = Path().apply {
+                                    moveTo(size.width * 0.36f, size.height * 0.36f)
+                                    lineTo(size.width * 0.48f, size.height * 0.36f)
+                                    quadraticTo(
+                                        size.width * 0.64f, size.height * 0.50f,
+                                        size.width * 0.48f, size.height * 0.64f
+                                    )
+                                    lineTo(size.width * 0.36f, size.height * 0.64f)
+                                    close()
+                                }
+                                onDrawBehind {
+                                    drawRoundRect(color = Color(0xFF113CCF), cornerRadius = cr)
+                                    drawPath(dPath, Color.White)
+                                    drawPath(innerPath, Color(0xFF113CCF))
+                                }
+                            }
+                    )
                 }
                 srcLower.contains("twitch") -> {
-                    Canvas(modifier = Modifier.size(22.dp)) {
-                        drawRoundRect(
-                            color = Color(0xFF9146FF),
-                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(6.dp.toPx(), 6.dp.toPx())
-                        )
-                        val path = Path().apply {
-                            moveTo(size.width * 0.20f, size.height * 0.18f)
-                            lineTo(size.width * 0.80f, size.height * 0.18f)
-                            lineTo(size.width * 0.80f, size.height * 0.62f)
-                            lineTo(size.width * 0.58f, size.height * 0.62f)
-                            lineTo(size.width * 0.42f, size.height * 0.78f)
-                            lineTo(size.width * 0.42f, size.height * 0.62f)
-                            lineTo(size.width * 0.20f, size.height * 0.62f)
-                            close()
-                        }
-                        drawPath(path, Color.White)
-                    }
+                    Spacer(
+                        modifier = Modifier
+                            .size(22.dp)
+                            .drawWithCache {
+                                val cr = androidx.compose.ui.geometry.CornerRadius(6.dp.toPx(), 6.dp.toPx())
+                                val path = Path().apply {
+                                    moveTo(size.width * 0.20f, size.height * 0.18f)
+                                    lineTo(size.width * 0.80f, size.height * 0.18f)
+                                    lineTo(size.width * 0.80f, size.height * 0.62f)
+                                    lineTo(size.width * 0.58f, size.height * 0.62f)
+                                    lineTo(size.width * 0.42f, size.height * 0.78f)
+                                    lineTo(size.width * 0.42f, size.height * 0.62f)
+                                    lineTo(size.width * 0.20f, size.height * 0.62f)
+                                    close()
+                                }
+                                onDrawBehind {
+                                    drawRoundRect(color = Color(0xFF9146FF), cornerRadius = cr)
+                                    drawPath(path, Color.White)
+                                }
+                            }
+                    )
                 }
                 else -> {
                     val accentColor = MaterialTheme.colorScheme.primary
-                    Canvas(modifier = Modifier.size(22.dp)) {
-                        drawRoundRect(
-                            color = accentColor,
-                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(6.dp.toPx(), 6.dp.toPx())
-                        )
-                        val path = Path().apply {
-                            moveTo(size.width * 0.38f, size.height * 0.28f)
-                            lineTo(size.width * 0.72f, size.height * 0.50f)
-                            lineTo(size.width * 0.38f, size.height * 0.72f)
-                            close()
-                        }
-                        drawPath(path, Color.White)
-                    }
+                    Spacer(
+                        modifier = Modifier
+                            .size(22.dp)
+                            .drawWithCache {
+                                val cr = androidx.compose.ui.geometry.CornerRadius(6.dp.toPx(), 6.dp.toPx())
+                                val path = Path().apply {
+                                    moveTo(size.width * 0.38f, size.height * 0.28f)
+                                    lineTo(size.width * 0.72f, size.height * 0.50f)
+                                    lineTo(size.width * 0.38f, size.height * 0.72f)
+                                    close()
+                                }
+                                onDrawBehind {
+                                    drawRoundRect(color = accentColor, cornerRadius = cr)
+                                    drawPath(path, Color.White)
+                                }
+                            }
+                    )
                 }
             }
         }
@@ -2029,85 +2051,111 @@ fun HomeAmbientBackground(
     modifier: Modifier = Modifier,
     isDark: Boolean = isSystemInDarkTheme()
 ) {
-    // Cached static ambient gradients — preserves soft atmospheric glow with zero per-frame GPU/shader cost
+    // Rasterize soft ambient gradients once into a quarter-res GPU texture (1 blit instead of 4 full-screen shader passes/frame)
     Spacer(
         modifier = modifier
             .fillMaxSize()
+            .graphicsLayer()
             .drawWithCache {
-                val width = size.width
-                val height = size.height
+                val width = size.width.toInt().coerceAtLeast(1)
+                val height = size.height.toInt().coerceAtLeast(1)
+                val bw = (width / 4).coerceAtLeast(64)
+                val bh = (height / 4).coerceAtLeast(64)
+                val fw = bw.toFloat()
+                val fh = bh.toFloat()
+
+                val bitmap = android.graphics.Bitmap.createBitmap(bw, bh, android.graphics.Bitmap.Config.ARGB_8888)
+                val canvas = android.graphics.Canvas(bitmap)
                 val baseBg = if (isDark) Color(0xFF0E0E12) else Color(0xFFFBFBFE)
+                canvas.drawColor(baseBg.toArgb())
 
-                val g1 = if (isDark) {
-                    Brush.radialGradient(
-                        colors = listOf(
-                            Color(0xFF231A42).copy(alpha = 0.55f),
-                            Color(0xFF18132C).copy(alpha = 0.25f),
-                            Color.Transparent
+                val paint = android.graphics.Paint(android.graphics.Paint.DITHER_FLAG)
+
+                fun drawOrb(cx: Float, cy: Float, radius: Float, colors: IntArray, stops: FloatArray) {
+                    paint.shader = android.graphics.RadialGradient(
+                        cx, cy, radius, colors, stops, android.graphics.Shader.TileMode.CLAMP
+                    )
+                    canvas.drawRect(0f, 0f, fw, fh, paint)
+                }
+
+                if (isDark) {
+                    drawOrb(
+                        cx = fw * 0.24f,
+                        cy = fh * 0.17f,
+                        radius = fw * 0.95f,
+                        colors = intArrayOf(
+                            Color(0xFF231A42).copy(alpha = 0.55f).toArgb(),
+                            Color(0xFF18132C).copy(alpha = 0.25f).toArgb(),
+                            android.graphics.Color.TRANSPARENT
                         ),
-                        center = Offset(width * 0.24f, height * 0.17f),
-                        radius = width * 0.95f
+                        stops = floatArrayOf(0f, 0.5f, 1f)
+                    )
+                    drawOrb(
+                        cx = fw * 0.78f,
+                        cy = fh * 0.62f,
+                        radius = fw * 1.05f,
+                        colors = intArrayOf(
+                            Color(0xFF151B33).copy(alpha = 0.45f).toArgb(),
+                            Color(0xFF0E1322).copy(alpha = 0.20f).toArgb(),
+                            android.graphics.Color.TRANSPARENT
+                        ),
+                        stops = floatArrayOf(0f, 0.5f, 1f)
+                    )
+                    drawOrb(
+                        cx = fw * 0.40f,
+                        cy = fh * 0.84f,
+                        radius = fw * 0.85f,
+                        colors = intArrayOf(
+                            Color(0xFF22142E).copy(alpha = 0.35f).toArgb(),
+                            android.graphics.Color.TRANSPARENT
+                        ),
+                        stops = floatArrayOf(0f, 1f)
                     )
                 } else {
-                    Brush.radialGradient(
-                        colors = listOf(
-                            Color(0xFFEFEAFF).copy(alpha = 0.65f),
-                            Color(0xFFF5F2FF).copy(alpha = 0.35f),
-                            Color.Transparent
+                    drawOrb(
+                        cx = fw * 0.26f,
+                        cy = fh * 0.20f,
+                        radius = fw * 0.90f,
+                        colors = intArrayOf(
+                            Color(0xFFEFEAFF).copy(alpha = 0.65f).toArgb(),
+                            Color(0xFFF5F2FF).copy(alpha = 0.35f).toArgb(),
+                            android.graphics.Color.TRANSPARENT
                         ),
-                        center = Offset(width * 0.26f, height * 0.20f),
-                        radius = width * 0.90f
+                        stops = floatArrayOf(0f, 0.5f, 1f)
+                    )
+                    drawOrb(
+                        cx = fw * 0.76f,
+                        cy = fh * 0.62f,
+                        radius = fw * 1.05f,
+                        colors = intArrayOf(
+                            Color(0xFFE2EAFF).copy(alpha = 0.50f).toArgb(),
+                            Color(0xFFEFF4FF).copy(alpha = 0.25f).toArgb(),
+                            android.graphics.Color.TRANSPARENT
+                        ),
+                        stops = floatArrayOf(0f, 0.5f, 1f)
+                    )
+                    drawOrb(
+                        cx = fw * 0.42f,
+                        cy = fh * 0.80f,
+                        radius = fw * 0.85f,
+                        colors = intArrayOf(
+                            Color(0xFFFFF0EA).copy(alpha = 0.40f).toArgb(),
+                            Color(0xFFFFF7F4).copy(alpha = 0.15f).toArgb(),
+                            android.graphics.Color.TRANSPARENT
+                        ),
+                        stops = floatArrayOf(0f, 0.5f, 1f)
                     )
                 }
 
-                val g2 = if (isDark) {
-                    Brush.radialGradient(
-                        colors = listOf(
-                            Color(0xFF151B33).copy(alpha = 0.45f),
-                            Color(0xFF0E1322).copy(alpha = 0.20f),
-                            Color.Transparent
-                        ),
-                        center = Offset(width * 0.78f, height * 0.62f),
-                        radius = width * 1.05f
-                    )
-                } else {
-                    Brush.radialGradient(
-                        colors = listOf(
-                            Color(0xFFE2EAFF).copy(alpha = 0.50f),
-                            Color(0xFFEFF4FF).copy(alpha = 0.25f),
-                            Color.Transparent
-                        ),
-                        center = Offset(width * 0.76f, height * 0.62f),
-                        radius = width * 1.05f
-                    )
-                }
-
-                val g3 = if (isDark) {
-                    Brush.radialGradient(
-                        colors = listOf(
-                            Color(0xFF22142E).copy(alpha = 0.35f),
-                            Color.Transparent
-                        ),
-                        center = Offset(width * 0.40f, height * 0.84f),
-                        radius = width * 0.85f
-                    )
-                } else {
-                    Brush.radialGradient(
-                        colors = listOf(
-                            Color(0xFFFFF0EA).copy(alpha = 0.40f),
-                            Color(0xFFFFF7F4).copy(alpha = 0.15f),
-                            Color.Transparent
-                        ),
-                        center = Offset(width * 0.42f, height * 0.80f),
-                        radius = width * 0.85f
-                    )
-                }
+                val cachedImage = bitmap.asImageBitmap()
+                val dstSize = IntSize(width, height)
 
                 onDrawBehind {
-                    drawRect(color = baseBg)
-                    drawRect(brush = g1)
-                    drawRect(brush = g2)
-                    drawRect(brush = g3)
+                    drawImage(
+                        image = cachedImage,
+                        dstSize = dstSize,
+                        filterQuality = FilterQuality.Low
+                    )
                 }
             }
     )

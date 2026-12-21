@@ -1,5 +1,7 @@
 package com.wachy.ui.screens.home
 
+import android.graphics.Bitmap
+import android.graphics.Paint
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.fillMaxSize
@@ -13,27 +15,31 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import kotlin.math.PI
 import kotlin.math.cos
+import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.random.Random
 
 /**
- * Lightweight classic 6-branch snowflake overlay for the Wachy Home Screen ONLY.
+ * Ultra-lightweight classic 6-branch snowflake overlay for the Wachy Home Screen ONLY.
  *
- * - Single adorable crystal design: exactly 6 branches spaced 60° apart, with
- *   exactly 2 delicate angled side lines on each branch forming a crisp V-chevron.
- * - Gentle slowed parallax falling speeds, organic horizontal sine drifting,
- *   clockwise/counter-clockwise rotation, and soft winter colour grading for both
- *   Light and Dark modes.
- * - Pre-allocated primitive arrays & precomputed unit vectors (zero per-frame allocations).
+ * - Pre-renders the exact 6-branch crystal design (6 main branches spaced 60° apart,
+ *   each with exactly 2 angled side lines, soft center halo, and crisp core) ONCE per
+ *   palette color into cached GPU-friendly ImageBitmap sprites.
+ * - Per-frame rendering draws only 32 textured quads instead of 640+ anti-aliased vector
+ *   strokes & circles (~20× less GPU work), keeping scrolling silky smooth at 90/120Hz.
  * - Automatically pauses when off-tab ([isActive] == false) or app lifecycle < STARTED.
  */
 @Composable
@@ -70,8 +76,8 @@ fun HomeSnowfallOverlay(
         }
     }
 
-    val palette = remember(isDark) {
-        if (isDark) {
+    val sprites = remember(isDark) {
+        val palette = if (isDark) {
             // Soft winter frost grading on dark obsidian canvas
             listOf(
                 Color(0xFFFFFFFF), // Pearl white
@@ -88,6 +94,7 @@ fun HomeSnowfallOverlay(
                 Color(0xFF4D7EA8)  // Arctic blue
             )
         }
+        palette.map { createSixBranchSnowflakeSprite(it, sizePx = 96) }
     }
 
     Canvas(
@@ -104,88 +111,114 @@ fun HomeSnowfallOverlay(
             val cx = field.x[i] * w
             val cy = field.y[i] * h
             val r = field.radiusDp[i] * density
+            val drawDiameter = (r * 2.25f).roundToInt().coerceAtLeast(8)
+            val half = drawDiameter / 2
             val angleDeg = field.angleDeg[i]
             val alpha = if (isDark) field.alphaDark[i] else field.alphaLight[i]
-            val color = palette[field.colorIdx[i] % palette.size].copy(alpha = alpha)
-            val center = Offset(cx, cy)
+            val sprite = sprites[field.colorIdx[i] % sprites.size]
 
-            rotate(degrees = angleDeg, pivot = center) {
-                drawSixBranchSnowflake(center, r, color)
+            rotate(degrees = angleDeg, pivot = Offset(cx, cy)) {
+                drawImage(
+                    image = sprite,
+                    dstOffset = IntOffset(cx.roundToInt() - half, cy.roundToInt() - half),
+                    dstSize = IntSize(drawDiameter, drawDiameter),
+                    alpha = alpha,
+                    filterQuality = FilterQuality.Low
+                )
             }
         }
     }
 }
 
-// Precomputed unit vectors for 6-fold (60°) symmetry and ±46° barb rotation (zero trig in onDraw)
+// Precomputed unit vectors for 6-fold (60°) symmetry and ±46° barb rotation
 private val HEX_COS = FloatArray(6) { k -> cos(k * PI / 3.0).toFloat() }
 private val HEX_SIN = FloatArray(6) { k -> sin(k * PI / 3.0).toFloat() }
 private const val BARB_COS = 0.6946584f // cos(46°)
 private const val BARB_SIN = 0.7193398f // sin(46°)
 
 /**
- * Single signature snowflake: exactly 6 main branches, each with exactly 2 delicate angled lines.
+ * Pre-renders the single signature snowflake ONCE: exactly 6 main branches, each with
+ * exactly 2 delicate angled lines, soft center halo, and crisp rounded core.
  */
-private fun DrawScope.drawSixBranchSnowflake(center: Offset, radius: Float, color: Color) {
-    val stroke = (radius * 0.14f).coerceAtLeast(1.1f)
+private fun createSixBranchSnowflakeSprite(color: Color, sizePx: Int): ImageBitmap {
+    val bitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+    val canvas = android.graphics.Canvas(bitmap)
+    val center = sizePx * 0.5f
+    val radius = sizePx * 0.44f
+    val stroke = (radius * 0.14f).coerceAtLeast(2.2f)
     val barbOrigin = radius * 0.54f
     val barbLen = radius * 0.37f
     val barbStroke = stroke * 0.80f
-    val cx = center.x
-    val cy = center.y
 
-    // Soft delicate halo behind center for an adorable glowing crystal look
-    drawCircle(
-        color = color.copy(alpha = color.alpha * 0.20f),
-        radius = radius * 0.42f,
-        center = center
-    )
+    val baseArgb = color.toArgb()
+
+    // Soft delicate center halo
+    val haloPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        this.color = color.copy(alpha = 0.20f).toArgb()
+    }
+    canvas.drawCircle(center, center, radius * 0.42f, haloPaint)
+
+    val mainPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+        strokeWidth = stroke
+        this.color = baseArgb
+    }
+    val barbPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+        strokeWidth = barbStroke
+        this.color = baseArgb
+    }
 
     for (k in 0 until 6) {
         val ux = HEX_COS[k]
         val uy = HEX_SIN[k]
 
         // Main branch arm
-        drawLine(
-            color = color,
-            start = center,
-            end = Offset(cx + ux * radius, cy + uy * radius),
-            strokeWidth = stroke,
-            cap = StrokeCap.Round
+        canvas.drawLine(
+            center,
+            center,
+            center + ux * radius,
+            center + uy * radius,
+            mainPaint
         )
 
-        val bx = cx + ux * barbOrigin
-        val by = cy + uy * barbOrigin
-        val bStart = Offset(bx, by)
+        val bx = center + ux * barbOrigin
+        val by = center + uy * barbOrigin
 
         // Left angled barb line
         val lx = ux * BARB_COS - uy * BARB_SIN
         val ly = ux * BARB_SIN + uy * BARB_COS
-        drawLine(
-            color = color,
-            start = bStart,
-            end = Offset(bx + lx * barbLen, by + ly * barbLen),
-            strokeWidth = barbStroke,
-            cap = StrokeCap.Round
+        canvas.drawLine(
+            bx,
+            by,
+            bx + lx * barbLen,
+            by + ly * barbLen,
+            barbPaint
         )
 
         // Right angled barb line
         val rx = ux * BARB_COS + uy * BARB_SIN
         val ry = -ux * BARB_SIN + uy * BARB_COS
-        drawLine(
-            color = color,
-            start = bStart,
-            end = Offset(bx + rx * barbLen, by + ry * barbLen),
-            strokeWidth = barbStroke,
-            cap = StrokeCap.Round
+        canvas.drawLine(
+            bx,
+            by,
+            bx + rx * barbLen,
+            by + ry * barbLen,
+            barbPaint
         )
     }
 
     // Crisp rounded crystal core
-    drawCircle(
-        color = color.copy(alpha = (color.alpha * 0.96f).coerceAtMost(1f)),
-        radius = stroke * 1.18f,
-        center = center
-    )
+    val corePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        this.color = color.copy(alpha = 0.96f).toArgb()
+    }
+    canvas.drawCircle(center, center, stroke * 1.18f, corePaint)
+
+    return bitmap.asImageBitmap()
 }
 
 private class CrystalSnowField(
@@ -209,15 +242,11 @@ private class CrystalSnowField(
         for (i in 0 until count) {
             var nextY = y[i] + speedY[i] * dt
             if (nextY > 1.08f) {
-                nextY = -0.08f - (nextY - 1.08f).coerceAtMost(0.05f)
-                baseX[i] = Random.nextFloat()
-                phase[i] = Random.nextFloat() * (2f * PI.toFloat())
+                nextY -= 1.18f
             }
             y[i] = nextY
 
-            val sway = sin(simTime * swayFreq[i] + phase[i]) * swayAmp[i]
-            val layerFactor = 0.5f + (radiusDp[i] / 12f)
-            var nextX = baseX[i] + sway + breeze * layerFactor
+            var nextX = baseX[i] + breeze + sin(simTime * swayFreq[i] + phase[i]) * swayAmp[i]
             if (nextX < -0.06f) nextX += 1.12f
             if (nextX > 1.06f) nextX -= 1.12f
             x[i] = nextX
@@ -228,7 +257,7 @@ private class CrystalSnowField(
 
     companion object {
         fun create(count: Int): CrystalSnowField {
-            val rng = Random(System.nanoTime())
+            val rng = Random(20261221)
             val baseX = FloatArray(count)
             val x = FloatArray(count)
             val y = FloatArray(count)
@@ -244,10 +273,10 @@ private class CrystalSnowField(
             val colorIdx = IntArray(count)
 
             for (i in 0 until count) {
-                val bx = rng.nextFloat()
-                baseX[i] = bx
-                x[i] = bx
-                y[i] = rng.nextFloat() * 1.14f - 0.07f
+                val startX = (i.toFloat() + rng.nextFloat()) / count.toFloat()
+                baseX[i] = startX
+                x[i] = startX
+                y[i] = rng.nextFloat() * 1.12f - 0.06f
                 phase[i] = rng.nextFloat() * (2f * PI.toFloat())
                 angleDeg[i] = rng.nextFloat() * 360f
                 val spinDir = if (i % 2 == 0) 1f else -1f

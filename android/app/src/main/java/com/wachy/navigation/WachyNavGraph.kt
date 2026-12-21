@@ -38,7 +38,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -46,8 +45,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalViewConfiguration
-import androidx.compose.ui.platform.ViewConfiguration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
@@ -402,18 +399,7 @@ fun WachyNavGraph(
                 }
             }
 
-            val baseViewConfig = LocalViewConfiguration.current
-            val density = LocalDensity.current
-            val responsiveViewConfig = remember(baseViewConfig, density) {
-                val minSlopPx = with(density) { 4.dp.toPx() }
-                val tunedSlop = (baseViewConfig.touchSlop * 0.52f).coerceAtLeast(minSlopPx)
-                object : ViewConfiguration by baseViewConfig {
-                    override val touchSlop: Float = tunedSlop
-                }
-            }
-
             Box(modifier = Modifier.fillMaxSize()) {
-                CompositionLocalProvider(LocalViewConfiguration provides responsiveViewConfig) {
                 HorizontalPager(
                     state = pagerState,
                     beyondViewportPageCount = 1,
@@ -514,7 +500,6 @@ fun WachyNavGraph(
                             )
                         }
                     }
-                }
                 }
 
                 // Isolated bottom nav overlay: reading targetPage & IME insets here NEVER recomposes HorizontalPager
