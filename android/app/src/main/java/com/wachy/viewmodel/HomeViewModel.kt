@@ -1414,6 +1414,23 @@ class HomeViewModel(
         }
     }
 
+    /**
+     * Re-projects the active Home feed cards without wiping existing rooms or state.
+     * In production, this hook will fetch the latest live room list from the backend.
+     */
+    fun refreshHomeFeed() {
+        _uiState.update { current ->
+            current.copy(
+                partyRooms = projectFeedCards(
+                    rooms = current.rooms,
+                    invitations = current.invitations,
+                    joinRequests = current.joinRequests,
+                    currentUserId = current.currentUserId
+                )
+            )
+        }
+    }
+
     private fun projectFeedCards(
         rooms: List<WachyRoom>,
         invitations: List<RoomInvitation>,

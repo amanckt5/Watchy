@@ -15,6 +15,11 @@ data class DmUiState(
     val conversations: List<DmConversation> = emptyList(),
     val messagesByConversation: Map<String, List<DmMessage>> = emptyMap(),
     /**
+     * Local retention store for non-deletable 1-to-1 DM privacy events (screenshot / screen recording).
+     * NOTE: True cross-device permanence requires an authoritative backend database & realtime sync.
+     */
+    val protectedEventsByConversation: Map<String, List<DmMessage>> = emptyMap(),
+    /**
      * Simulated peer-side message store for mock representation of single-side vs both-sides deletion.
      * In production, BOTH_SIDES deletion must be executed authoritatively by the backend server.
      */
@@ -103,6 +108,8 @@ class DmViewModel : ViewModel() {
             DmMessageType.IMAGE -> trimmed.ifEmpty { "Photo" }
             DmMessageType.VIDEO -> attachmentLabel?.takeIf { it.isNotBlank() } ?: trimmed.ifEmpty { "Video" }
             DmMessageType.ATTACHMENT -> attachmentLabel?.takeIf { it.isNotBlank() } ?: trimmed.ifEmpty { "Attachment" }
+            DmMessageType.SCREENSHOT_EVENT -> "Screenshot taken"
+            DmMessageType.SCREEN_RECORDING_EVENT -> "Screen recording detected"
         }
 
         val newMessage = DmMessage(
@@ -121,7 +128,7 @@ class DmViewModel : ViewModel() {
 
         _uiState.update { state ->
             val existingMessages = state.messagesByConversation[conversationId] ?: emptyList()
-            val boundedMessages = (existingMessages + newMessage).takeLast(MAX_MESSAGES_PER_THREAD)
+            val boundedMessages = boundThreadPreservingProtectedEvents(existingMessages + newMessage)
             val updatedMessagesMap = state.messagesByConversation + (conversationId to boundedMessages)
             val updatedConvs = state.conversations.map { conv ->
                 if (conv.id == conversationId) {
@@ -206,8 +213,69 @@ class DmViewModel : ViewModel() {
     }
 
     /**
+     * Records a permanent, non-deletable system event inside a 1-to-1 DM when the OS reports
+     * a screenshot (Android 14+ API 34) or screen recording (Android 15+ API 35).
+     *
+     * IMPORTANT: In the current mock architecture this persists only in local in-memory state.
+     * Cross-device visibility and tamper-proof permanence require future backend synchronization.
+     */
+    fun recordScreenCaptureEvent(conversationId: String, type: DmMessageType) {
+        if (type != DmMessageType.SCREENSHOT_EVENT && type != DmMessageType.SCREEN_RECORDING_EVENT) {
+            return
+        }
+        val now = System.currentTimeMillis()
+        val timeLabel = SimpleDateFormat("h:mm a", Locale.getDefault()).format(Date(now))
+        val label = formatDmPreview(type, "", null)
+
+        _uiState.update { state ->
+            if (state.conversations.none { it.id == conversationId }) return@update state
+            val existing = state.messagesByConversation[conversationId].orEmpty()
+            // Prevent duplicate burst events for the same capture within 1.5s
+            val duplicate = existing.lastOrNull { it.type == type && (now - it.timestampMillis) < 1500L }
+            if (duplicate != null) return@update state
+
+            val eventMessage = DmMessage(
+                id = "dm_evt_${UUID.randomUUID()}",
+                conversationId = conversationId,
+                senderId = "system",
+                content = label,
+                type = type,
+                attachmentLabel = label,
+                timestampMillis = now,
+                timestampLabel = timeLabel,
+                isOutgoing = false,
+                status = null
+            )
+
+            val protectedList = state.protectedEventsByConversation[conversationId].orEmpty() + eventMessage
+            val updatedThread = boundThreadPreservingProtectedEvents(existing + eventMessage)
+            val updatedConvs = state.conversations.map { conv ->
+                if (conv.id == conversationId) {
+                    conv.copy(
+                        latestMessageText = label,
+                        latestMessageType = type,
+                        latestAttachmentLabel = label,
+                        latestMessageTimeMillis = now,
+                        latestMessageTimeLabel = "Just now",
+                        isLatestOutgoing = false,
+                        latestMessageStatus = null
+                    )
+                } else {
+                    conv
+                }
+            }
+            state.copy(
+                conversations = updatedConvs,
+                messagesByConversation = state.messagesByConversation + (conversationId to updatedThread),
+                protectedEventsByConversation = state.protectedEventsByConversation + (conversationId to protectedList)
+            )
+        }
+    }
+
+    /**
      * Deletes/unsends a SINGLE message inside a DM thread (works for BOTH outgoing and incoming
      * messages — "My DM, My Control").
+     * - Protected system events (screenshot / screen recording) CANNOT be deleted or unsent.
      * - CURRENT_USER_ONLY: removes the message from your view only.
      * - BOTH_SIDES: removes the message from both sides (locally simulated; requires an
      *   authoritative backend delete + realtime sync event in production).
@@ -219,7 +287,10 @@ class DmViewModel : ViewModel() {
     ) {
         _uiState.update { state ->
             val thread = state.messagesByConversation[conversationId] ?: return@update state
-            if (thread.none { it.id == messageId }) return@update state
+            val target = thread.firstOrNull { it.id == messageId } ?: return@update state
+            if (target.isProtectedSystemEvent) {
+                return@update state.copy(toastMessage = "This privacy event cannot be deleted")
+            }
             val remaining = thread.filterNot { it.id == messageId }
             val newest = remaining.lastOrNull()
 
@@ -440,14 +511,29 @@ class DmViewModel : ViewModel() {
             unreadCount = 0
         )
         _uiState.update { current ->
+            val preservedEvents = current.protectedEventsByConversation[convId].orEmpty()
+            val updatedMessagesMap = if (preservedEvents.isNotEmpty() && current.messagesByConversation[convId].isNullOrEmpty()) {
+                current.messagesByConversation + (convId to preservedEvents)
+            } else {
+                current.messagesByConversation
+            }
             current.copy(
                 conversations = listOf(newConv) + current.conversations,
+                messagesByConversation = updatedMessagesMap,
                 friendIds = current.friendIds + profile.userId,
                 peerVisibleConversationIds = current.peerVisibleConversationIds + convId,
                 selectedProfile = null
             )
         }
         return convId
+    }
+
+    private fun boundThreadPreservingProtectedEvents(messages: List<DmMessage>): List<DmMessage> {
+        if (messages.size <= MAX_MESSAGES_PER_THREAD) return messages
+        val recentSlice = messages.takeLast(MAX_MESSAGES_PER_THREAD)
+        val recentIds = recentSlice.mapTo(HashSet()) { it.id }
+        val olderProtected = messages.filter { it.isProtectedSystemEvent && it.id !in recentIds }
+        return (olderProtected + recentSlice).sortedBy { it.timestampMillis }
     }
 
     fun clearToast() {

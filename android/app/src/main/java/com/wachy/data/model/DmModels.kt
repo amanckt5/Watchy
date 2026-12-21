@@ -14,7 +14,9 @@ enum class DmMessageType {
     TEXT,
     IMAGE,
     VIDEO,
-    ATTACHMENT
+    ATTACHMENT,
+    SCREENSHOT_EVENT,
+    SCREEN_RECORDING_EVENT
 }
 
 enum class DmDeleteMode {
@@ -41,7 +43,14 @@ data class DmMessage(
     val timestampLabel: String,
     val isOutgoing: Boolean,
     val status: DmMessageStatus? = if (isOutgoing) DmMessageStatus.SENT else null
-)
+) {
+    /**
+     * Security/privacy audit events (e.g. screenshot / screen recording inside 1-to-1 DM)
+     * cannot be deleted or unsent by either participant.
+     */
+    val isProtectedSystemEvent: Boolean
+        get() = type == DmMessageType.SCREENSHOT_EVENT || type == DmMessageType.SCREEN_RECORDING_EVENT
+}
 
 data class DmConversation(
     val id: String,
@@ -116,5 +125,7 @@ fun formatDmPreview(
         DmMessageType.IMAGE -> "Photo"
         DmMessageType.VIDEO -> "Video"
         DmMessageType.ATTACHMENT -> attachmentLabel?.takeIf { it.isNotBlank() } ?: "Attachment"
+        DmMessageType.SCREENSHOT_EVENT -> "Screenshot taken"
+        DmMessageType.SCREEN_RECORDING_EVENT -> "Screen recording detected"
     }
 }

@@ -1,7 +1,14 @@
 package com.wachy.ui.screens.chat
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import android.os.Build
+import android.view.WindowManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
+import java.util.function.Consumer
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -511,6 +518,20 @@ private fun DmConversationRow(
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(13.dp)
                     )
+                } else if (conversation.latestMessageType == DmMessageType.SCREENSHOT_EVENT) {
+                    Icon(
+                        imageVector = Icons.Outlined.PhotoCamera,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(13.dp)
+                    )
+                } else if (conversation.latestMessageType == DmMessageType.SCREEN_RECORDING_EVENT) {
+                    Icon(
+                        imageVector = Icons.Outlined.FiberManualRecord,
+                        contentDescription = null,
+                        tint = WachyError.copy(alpha = 0.8f),
+                        modifier = Modifier.size(12.dp)
+                    )
                 }
                 Text(
                     text = conversation.formattedPreview,
@@ -701,6 +722,72 @@ fun DmThreadScreen(
 
     LaunchedEffect(conversationId) {
         dmViewModel.openConversation(conversationId)
+    }
+
+    // Official OS-level screenshot (API 34+) and screen recording (API 35+) detection.
+    // Scoped STRICTLY to 1-to-1 DM threads (never Group/Global Chat or Rooms).
+    // Does NOT block capture — only records a non-deletable privacy event locally.
+    val hostActivity = remember(context) { context.findDmActivity() }
+    DisposableEffect(conversationId, hostActivity) {
+        val activity = hostActivity
+        if (activity == null) {
+            return@DisposableEffect onDispose {}
+        }
+
+        val executor = ContextCompat.getMainExecutor(activity)
+        var screenshotCallback: Activity.ScreenCaptureCallback? = null
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            val cb = Activity.ScreenCaptureCallback {
+                dmViewModel.recordScreenCaptureEvent(conversationId, DmMessageType.SCREENSHOT_EVENT)
+            }
+            screenshotCallback = cb
+            try {
+                activity.registerScreenCaptureCallback(executor, cb)
+            } catch (_: SecurityException) {
+                screenshotCallback = null
+            }
+        }
+
+        var recordingCallback: Consumer<Int>? = null
+        var wasRecordingVisible = false
+        if (Build.VERSION.SDK_INT >= 35) {
+            val cb = Consumer<Int> { state ->
+                val isVisibleNow = state == WindowManager.SCREEN_RECORDING_STATE_VISIBLE
+                if (isVisibleNow && !wasRecordingVisible) {
+                    dmViewModel.recordScreenCaptureEvent(conversationId, DmMessageType.SCREEN_RECORDING_EVENT)
+                }
+                wasRecordingVisible = isVisibleNow
+            }
+            recordingCallback = cb
+            try {
+                val initialState = activity.windowManager.addScreenRecordingCallback(executor, cb)
+                wasRecordingVisible = initialState == WindowManager.SCREEN_RECORDING_STATE_VISIBLE
+                if (wasRecordingVisible) {
+                    dmViewModel.recordScreenCaptureEvent(conversationId, DmMessageType.SCREEN_RECORDING_EVENT)
+                }
+            } catch (_: SecurityException) {
+                recordingCallback = null
+            }
+        }
+
+        onDispose {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                screenshotCallback?.let { cb ->
+                    try {
+                        activity.unregisterScreenCaptureCallback(cb)
+                    } catch (_: Exception) {
+                    }
+                }
+            }
+            if (Build.VERSION.SDK_INT >= 35) {
+                recordingCallback?.let { cb ->
+                    try {
+                        activity.windowManager.removeScreenRecordingCallback(cb)
+                    } catch (_: Exception) {
+                    }
+                }
+            }
+        }
     }
 
     LaunchedEffect(messages.size) {
@@ -1103,6 +1190,43 @@ private fun DmMessageBubble(
     onImageClick: (String) -> Unit = {},
     onLongPress: () -> Unit = {}
 ) {
+    // Permanent, non-deletable privacy event pill (no long-press delete/unsend menu)
+    if (message.isProtectedSystemEvent) {
+        val isRecording = message.type == DmMessageType.SCREEN_RECORDING_EVENT
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 4.dp),
+            horizontalArrangement = Arrangement.Center
+        ) {
+            Surface(
+                shape = RoundedCornerShape(999.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+                border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        imageVector = if (isRecording) Icons.Outlined.FiberManualRecord else Icons.Outlined.PhotoCamera,
+                        contentDescription = null,
+                        tint = if (isRecording) WachyError else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(13.dp)
+                    )
+                    Text(
+                        text = "${message.content} · ${message.timestampLabel}",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+        return
+    }
+
     Column(
         modifier = Modifier.fillMaxWidth(),
         horizontalAlignment = if (message.isOutgoing) Alignment.End else Alignment.Start
@@ -1158,6 +1282,8 @@ private fun DmMessageBubble(
                                 DmMessageType.VIDEO -> Icons.Outlined.Videocam
                                 DmMessageType.ATTACHMENT -> Icons.Outlined.AttachFile
                                 DmMessageType.TEXT -> Icons.Outlined.Chat
+                                DmMessageType.SCREENSHOT_EVENT -> Icons.Outlined.PhotoCamera
+                                DmMessageType.SCREEN_RECORDING_EVENT -> Icons.Outlined.FiberManualRecord
                             },
                             contentDescription = null,
                             tint = textColor,
@@ -1865,4 +1991,10 @@ private fun BlockUserConfirmDialog(
             }
         }
     )
+}
+
+private tailrec fun Context.findDmActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findDmActivity()
+    else -> null
 }

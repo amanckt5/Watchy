@@ -33,6 +33,11 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
 
+    <!-- Official Android 14+ (API 34+) screenshot detection (used ONLY inside 1-to-1 DMs) -->
+    <uses-permission android:name="android.permission.DETECT_SCREEN_CAPTURE" />
+    <!-- Official Android 15+ (API 35+) screen recording detection (used ONLY inside 1-to-1 DMs) -->
+    <uses-permission android:name="android.permission.DETECT_SCREEN_RECORDING" />
+
     <!-- Picture-in-Picture feature declaration -->
     <uses-feature
         android:name="android.software.picture_in_picture"

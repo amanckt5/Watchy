@@ -34,12 +34,17 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -114,7 +119,12 @@ fun HomeScreen(
     val categoryScrollState = rememberScrollState()
     val listState = rememberLazyListState()
     val density = LocalDensity.current
-    val fallbackStickyHeightPx = remember(density) { with(density) { 48.dp.roundToPx() } }
+    var fixedHeaderHeightPx by remember { mutableIntStateOf(0) }
+    val fixedHeaderHeightDp = remember(fixedHeaderHeightPx, density) {
+        with(density) { fixedHeaderHeightPx.toDp() }
+    }
+    var isRefreshing by remember { mutableStateOf(false) }
+    val pullToRefreshState = rememberPullToRefreshState()
 
     var emptyCategoryFilter by remember { mutableStateOf<CategoryFilter?>(null) }
     var programmaticTargetCategory by remember { mutableStateOf<CategoryFilter?>(null) }
@@ -141,10 +151,11 @@ fun HomeScreen(
     }
 
     // Deterministic LazyColumn item indices for each non-empty category header
-    // Indices 0 = top_bar, 1 = search_bar, 2 = category_tabs (stickyHeader)
-    val sectionHeaderIndices = remember(invitedRooms, friendsRooms, trendingRooms, allRooms) {
+    // Header (top_bar, search_bar, category_tabs) is now FIXED above LazyColumn, so feed starts at index 0
+    val pendingBannerCount = if (uiState.currentUserPendingRequests.isNotEmpty()) 1 else 0
+    val sectionHeaderIndices = remember(invitedRooms, friendsRooms, trendingRooms, allRooms, pendingBannerCount) {
         buildMap<CategoryFilter, Int> {
-            var nextIdx = 3
+            var nextIdx = pendingBannerCount
             if (invitedRooms.isNotEmpty()) {
                 put(CategoryFilter.INVITED, nextIdx)
                 nextIdx += 1 + invitedRooms.size
@@ -163,15 +174,14 @@ fun HomeScreen(
         }
     }
 
-    val visibleSectionCategory by remember {
+    val visibleSectionCategory by remember(fixedHeaderHeightPx) {
         derivedStateOf {
             val fallbackCategory = sectionHeaderIndices.keys.firstOrNull() ?: CategoryFilter.ALL
             val layoutInfo = listState.layoutInfo
             val visibleItems = layoutInfo.visibleItemsInfo
             if (visibleItems.isEmpty()) return@derivedStateOf fallbackCategory
 
-            val stickyItem = visibleItems.firstOrNull { it.key == "category_tabs" }
-            val feedTop = stickyItem?.let { it.offset + it.size } ?: layoutInfo.viewportStartOffset
+            val feedTop = fixedHeaderHeightPx.coerceAtLeast(layoutInfo.viewportStartOffset)
             val feedHeight = (layoutInfo.viewportEndOffset - feedTop).coerceAtLeast(1)
             val thresholdY = feedTop + (feedHeight * 0.25f).toInt()
 
@@ -347,6 +357,9 @@ fun HomeScreen(
         val navBarBottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
         // 2. Main Scaffold container (transparent so ambient background & snow shine through)
+        val headerGlassBg = if (isDark) Color(0xCC0E0E12) else Color(0xCCF8F9FD)
+        val headerHairline = if (isDark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.06f)
+
         Scaffold(
             containerColor = Color.Transparent,
             contentWindowInsets = WindowInsets(0, 0, 0, 0)
@@ -356,213 +369,54 @@ fun HomeScreen(
                     .fillMaxSize()
                     .padding(paddingValues)
             ) {
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(top = 0.dp, bottom = navBarBottomInset + 104.dp)
-                ) {
-                    // 1. Top Action & Branding Bar (Scrolls away)
-                    item(key = "top_bar") {
-                        HomeTopBar(
-                            onOpenHamburger = { viewModel.setHamburgerOpen(true) },
-                            onNavigateToSettings = onNavigateToSettings,
-                            onNavigateToNotifications = onNavigateToNotifications,
-                            onNavigateToProfile = onNavigateToProfile
-                        )
-                    }
-
-                    // 2. Search Bar + History Button Row (Scrolls away)
-                    item(key = "search_bar") {
-                        Row(
+                // Lower scrolling Home content with native-style Pull-to-Refresh beneath fixed header
+                PullToRefreshBox(
+                    isRefreshing = isRefreshing,
+                    state = pullToRefreshState,
+                    onRefresh = {
+                        if (!isRefreshing) {
+                            isRefreshing = true
+                            coroutineScope.launch {
+                                viewModel.refreshHomeFeed()
+                                delay(650L)
+                                isRefreshing = false
+                            }
+                        }
+                    },
+                    indicator = {
+                        PullToRefreshDefaults.Indicator(
+                            state = pullToRefreshState,
+                            isRefreshing = isRefreshing,
+                            containerColor = MaterialTheme.colorScheme.surface,
+                            color = MaterialTheme.colorScheme.primary,
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 6.dp),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            // Search Bar
-                            OutlinedTextField(
-                                value = uiState.searchQuery,
-                                onValueChange = handleSearchQueryChange,
-                                placeholder = {
-                                    Text(
-                                        text = "Search @username, room title, or code...",
-                                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.5.sp),
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                },
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = Icons.Default.Search,
-                                        contentDescription = "Search",
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                },
-                                trailingIcon = {
-                                    if (uiState.searchQuery.isNotEmpty()) {
-                                        IconButton(onClick = { handleSearchQueryChange("") }) {
-                                            Icon(
-                                                imageVector = Icons.Default.Close,
-                                                contentDescription = "Clear",
-                                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
+                                .align(Alignment.TopCenter)
+                                .padding(top = fixedHeaderHeightDp + 6.dp)
+                        )
+                    },
+                    modifier = Modifier.fillMaxSize()
+                ) {
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(
+                            top = fixedHeaderHeightDp + 4.dp,
+                            bottom = navBarBottomInset + 104.dp
+                        )
+                    ) {
+                        // Live Party Rooms Feed with Category Section Markers
+                        if (uiState.searchQuery.isBlank() && emptyCategoryFilter == null) {
+                            if (uiState.currentUserPendingRequests.isNotEmpty()) {
+                                item(key = "pending_requests_banner", contentType = "pending_banner") {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 16.dp, vertical = 6.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        uiState.currentUserPendingRequests.forEach { req ->
+                                            PendingApprovalStatusCard(roomCode = req.roomCode)
                                         }
-                                    }
-                                },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(52.dp),
-                                shape = RoundedCornerShape(24.dp),
-                                colors = OutlinedTextFieldDefaults.colors(
-                                    focusedBorderColor = MaterialTheme.colorScheme.primary,
-                                    unfocusedBorderColor = frostedGlassBorder,
-                                    focusedContainerColor = frostedGlassBg,
-                                    unfocusedContainerColor = frostedGlassBg
-                                ),
-                                singleLine = true
-                            )
-
-                            // Dedicated History Button beside Search
-                            Surface(
-                                onClick = onNavigateToHistory,
-                                shape = RoundedCornerShape(24.dp),
-                                color = frostedGlassBg,
-                                border = androidx.compose.foundation.BorderStroke(
-                                    1.dp,
-                                    frostedGlassBorder
-                                ),
-                                modifier = Modifier.height(52.dp)
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 14.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.History,
-                                        contentDescription = "Watched History",
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                    Text(
-                                        text = "History",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    // 3. STICKY Category Selector Header (Strictly: Invited | Friends | Trending | All)
-                    stickyHeader(key = "category_tabs") {
-                        Surface(
-                            modifier = Modifier.fillMaxWidth(),
-                            color = Color.Transparent,
-                            tonalElevation = 0.dp
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 6.dp)
-                                    .horizontalScroll(categoryScrollState),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                CategoryFilter.values().forEach { category ->
-                                    val isSelected = activeCategory == category
-                                    FilterChip(
-                                        selected = isSelected,
-                                        onClick = {
-                                            if (uiState.searchQuery.isNotBlank()) {
-                                                viewModel.onCategorySelected(category)
-                                            } else {
-                                                val targetIndex = sectionHeaderIndices[category]
-                                                if (targetIndex == null) {
-                                                    programmaticScrollJob?.cancel()
-                                                    programmaticScrollJob = null
-                                                    programmaticScrollToken = null
-                                                    programmaticTargetCategory = null
-                                                    emptyCategoryFilter = category
-                                                    lastScrollWasManual = false
-                                                    viewModel.onCategorySelected(category)
-                                                    coroutineScope.launch {
-                                                        listState.scrollToItem(0)
-                                                    }
-                                                } else {
-                                                    val wasEmptyMode = emptyCategoryFilter != null
-                                                    emptyCategoryFilter = null
-                                                    lastScrollWasManual = false
-                                                    programmaticTargetCategory = category
-                                                    viewModel.onCategorySelected(category)
-                                                    val prevJob = programmaticScrollJob
-                                                    val token = Any()
-                                                    programmaticScrollToken = token
-                                                    programmaticScrollJob = coroutineScope.launch {
-                                                        try {
-                                                            prevJob?.cancelAndJoin()
-                                                            if (wasEmptyMode) {
-                                                                withFrameNanos { }
-                                                            }
-                                                            val stickyHeightPx = listState.layoutInfo.visibleItemsInfo
-                                                                .firstOrNull { it.key == "category_tabs" }?.size
-                                                                ?: fallbackStickyHeightPx
-                                                            listState.animateScrollToItem(
-                                                                index = targetIndex,
-                                                                scrollOffset = -stickyHeightPx
-                                                            )
-                                                        } finally {
-                                                            if (programmaticScrollToken === token) {
-                                                                programmaticTargetCategory = null
-                                                                programmaticScrollJob = null
-                                                                programmaticScrollToken = null
-                                                            }
-                                                        }
-                                                    }
-                                                }
-                                            }
-                                        },
-                                        label = {
-                                            Text(
-                                                text = category.displayName,
-                                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                                fontSize = 13.sp
-                                            )
-                                        },
-                                        shape = RoundedCornerShape(22.dp),
-                                        colors = FilterChipDefaults.filterChipColors(
-                                            selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                            selectedLabelColor = Color.White,
-                                            containerColor = frostedGlassBg,
-                                            labelColor = MaterialTheme.colorScheme.onSurfaceVariant
-                                        ),
-                                        border = FilterChipDefaults.filterChipBorder(
-                                            enabled = true,
-                                            selected = isSelected,
-                                            borderColor = if (isSelected) MaterialTheme.colorScheme.primary else frostedGlassBorder,
-                                            borderWidth = 1.dp
-                                        )
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    // 4. Live Party Rooms Feed with Category Section Markers
-                    if (uiState.searchQuery.isBlank() && emptyCategoryFilter == null) {
-                        if (uiState.currentUserPendingRequests.isNotEmpty()) {
-                            item(key = "pending_requests_banner") {
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 16.dp, vertical = 6.dp),
-                                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    uiState.currentUserPendingRequests.forEach { req ->
-                                        PendingApprovalStatusCard(roomCode = req.roomCode)
-                                    }
                                 }
                             }
                         }
@@ -718,14 +572,14 @@ fun HomeScreen(
                                 }
                             }
                         } else {
-                            item(key = "sec_filtered_hdr") {
+                            item(key = "sec_filtered_hdr", contentType = "section_header") {
                                 CategorySectionMarker(
                                     title = "Search Results",
                                     count = uiState.filteredPartyRooms.size,
                                     description = "Matching \"${uiState.searchQuery}\""
                                 )
                             }
-                            items(uiState.filteredPartyRooms, key = { "search_${it.id}" }) { room ->
+                            items(uiState.filteredPartyRooms, key = { "search_${it.id}" }, contentType = { "party_card" }) { room ->
                                 WatchPartyFeedCard(
                                     room = room,
                                     onThumbnailClick = { confirmJoinRoom = room },
@@ -738,6 +592,192 @@ fun HomeScreen(
                                 )
                             }
                         }
+                    }
+                }
+                }
+
+                // FIXED Frosted-Glass Top Header (top bar + search + History + category chips never scroll)
+                Surface(
+                    color = headerGlassBg,
+                    tonalElevation = 0.dp,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .align(Alignment.TopCenter)
+                        .graphicsLayer()
+                        .onSizeChanged { size ->
+                            if (size.height > 0 && size.height != fixedHeaderHeightPx) {
+                                fixedHeaderHeightPx = size.height
+                            }
+                        }
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        HomeTopBar(
+                            onOpenHamburger = { viewModel.setHamburgerOpen(true) },
+                            onNavigateToSettings = onNavigateToSettings,
+                            onNavigateToNotifications = onNavigateToNotifications,
+                            onNavigateToProfile = onNavigateToProfile
+                        )
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 16.dp, top = 6.dp, end = 16.dp, bottom = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            OutlinedTextField(
+                                value = uiState.searchQuery,
+                                onValueChange = handleSearchQueryChange,
+                                placeholder = {
+                                    Text(
+                                        text = "Search @username, room title, or code...",
+                                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.5.sp),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Default.Search,
+                                        contentDescription = "Search",
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                },
+                                trailingIcon = {
+                                    if (uiState.searchQuery.isNotEmpty()) {
+                                        IconButton(onClick = { handleSearchQueryChange("") }) {
+                                            Icon(
+                                                imageVector = Icons.Default.Close,
+                                                contentDescription = "Clear",
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                    }
+                                },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(50.dp),
+                                shape = RoundedCornerShape(24.dp),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedBorderColor = MaterialTheme.colorScheme.primary,
+                                    unfocusedBorderColor = frostedGlassBorder,
+                                    focusedContainerColor = frostedGlassBg,
+                                    unfocusedContainerColor = frostedGlassBg
+                                ),
+                                singleLine = true
+                            )
+
+                            Surface(
+                                onClick = onNavigateToHistory,
+                                shape = RoundedCornerShape(24.dp),
+                                color = frostedGlassBg,
+                                border = androidx.compose.foundation.BorderStroke(1.dp, frostedGlassBorder),
+                                modifier = Modifier.height(50.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 14.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.History,
+                                        contentDescription = "Watched History",
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Text(
+                                        text = "History",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 6.dp)
+                                .horizontalScroll(categoryScrollState),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            CategoryFilter.values().forEach { category ->
+                                val isSelected = activeCategory == category
+                                FilterChip(
+                                    selected = isSelected,
+                                    onClick = {
+                                        if (uiState.searchQuery.isNotBlank()) {
+                                            viewModel.onCategorySelected(category)
+                                        } else {
+                                            val targetIndex = sectionHeaderIndices[category]
+                                            if (targetIndex == null) {
+                                                programmaticScrollJob?.cancel()
+                                                programmaticScrollJob = null
+                                                programmaticScrollToken = null
+                                                programmaticTargetCategory = null
+                                                emptyCategoryFilter = category
+                                                lastScrollWasManual = false
+                                                viewModel.onCategorySelected(category)
+                                                coroutineScope.launch {
+                                                    listState.scrollToItem(0)
+                                                }
+                                            } else {
+                                                val wasEmptyMode = emptyCategoryFilter != null
+                                                emptyCategoryFilter = null
+                                                lastScrollWasManual = false
+                                                programmaticTargetCategory = category
+                                                viewModel.onCategorySelected(category)
+                                                val prevJob = programmaticScrollJob
+                                                val token = Any()
+                                                programmaticScrollToken = token
+                                                programmaticScrollJob = coroutineScope.launch {
+                                                    try {
+                                                        prevJob?.cancelAndJoin()
+                                                        if (wasEmptyMode) {
+                                                            withFrameNanos { }
+                                                        }
+                                                        listState.animateScrollToItem(
+                                                            index = targetIndex,
+                                                            scrollOffset = 0
+                                                        )
+                                                    } finally {
+                                                        if (programmaticScrollToken === token) {
+                                                            programmaticTargetCategory = null
+                                                            programmaticScrollJob = null
+                                                            programmaticScrollToken = null
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    },
+                                    label = {
+                                        Text(
+                                            text = category.displayName,
+                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                            fontSize = 13.sp
+                                        )
+                                    },
+                                    shape = RoundedCornerShape(22.dp),
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                        selectedLabelColor = Color.White,
+                                        containerColor = frostedGlassBg,
+                                        labelColor = MaterialTheme.colorScheme.onSurfaceVariant
+                                    ),
+                                    border = FilterChipDefaults.filterChipBorder(
+                                        enabled = true,
+                                        selected = isSelected,
+                                        borderColor = if (isSelected) MaterialTheme.colorScheme.primary else frostedGlassBorder,
+                                        borderWidth = 1.dp
+                                    )
+                                )
+                            }
+                        }
+
+                        HorizontalDivider(thickness = 0.5.dp, color = headerHairline)
                     }
                 }
 
