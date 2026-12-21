@@ -26,16 +26,14 @@ import kotlin.math.sin
 import kotlin.random.Random
 
 /**
- * Charming, lightweight multi-design snowflake overlay for the Wachy Home Screen ONLY.
+ * Lightweight classic 6-branch snowflake overlay for the Wachy Home Screen ONLY.
  *
- * - Draws 4 distinct recognizable snowflake crystal designs directly on Canvas:
- *   0: Classic 6-point dendrite crystal with delicate chevron branches
- *   1: Diamond-tipped 6-arm star crystal with glowing center dot
- *   2: Soft lacy 6-petal winter rosette flake
- *   3: Delicate 8-point twinkle sparkle star for distant shimmer depth
- * - Individual sizes, clockwise/counter-clockwise rotation speeds, parallax fall speeds,
- *   gentle sine sway, and soft colour grading tailored for both Light and Dark themes.
- * - Uses pre-allocated primitive arrays & trig tables (zero per-frame object allocations).
+ * - Single adorable crystal design: exactly 6 branches spaced 60° apart, with
+ *   exactly 2 delicate angled side lines on each branch forming a crisp V-chevron.
+ * - Gentle slowed parallax falling speeds, organic horizontal sine drifting,
+ *   clockwise/counter-clockwise rotation, and soft winter colour grading for both
+ *   Light and Dark modes.
+ * - Pre-allocated primitive arrays & precomputed unit vectors (zero per-frame allocations).
  * - Automatically pauses when off-tab ([isActive] == false) or app lifecycle < STARTED.
  */
 @Composable
@@ -46,7 +44,7 @@ fun HomeSnowfallOverlay(
 ) {
     val lifecycleOwner = LocalLifecycleOwner.current
 
-    // 32 rich recognizable flakes — airy, charming, never cluttered, battery-efficient
+    // 32 airy, clearly recognizable snowflakes
     val field = remember { CrystalSnowField.create(count = 32) }
 
     // Monotonic tick read strictly inside Canvas.onDraw (avoids recomposing HomeScreen)
@@ -74,7 +72,7 @@ fun HomeSnowfallOverlay(
 
     val palette = remember(isDark) {
         if (isDark) {
-            // Soft winter jewel-frost grading on dark obsidian canvas
+            // Soft winter frost grading on dark obsidian canvas
             listOf(
                 Color(0xFFFFFFFF), // Pearl white
                 Color(0xFFDCEEFF), // Glacier ice blue
@@ -112,190 +110,80 @@ fun HomeSnowfallOverlay(
             val center = Offset(cx, cy)
 
             rotate(degrees = angleDeg, pivot = center) {
-                when (field.design[i]) {
-                    0 -> drawDendriteCrystal(center, r, color)
-                    1 -> drawDiamondStarFlake(center, r, color)
-                    2 -> drawLacyRosetteFlake(center, r, color)
-                    else -> drawSparkleStarFlake(center, r, color)
-                }
+                drawSixBranchSnowflake(center, r, color)
             }
         }
     }
 }
 
-// Precomputed unit vectors for 6-fold (60°) and 8-fold (45°) symmetry (zero trig in onDraw!)
+// Precomputed unit vectors for 6-fold (60°) symmetry and ±46° barb rotation (zero trig in onDraw)
 private val HEX_COS = FloatArray(6) { k -> cos(k * PI / 3.0).toFloat() }
 private val HEX_SIN = FloatArray(6) { k -> sin(k * PI / 3.0).toFloat() }
-private val OCT_COS = FloatArray(8) { k -> cos(k * PI / 4.0).toFloat() }
-private val OCT_SIN = FloatArray(8) { k -> sin(k * PI / 4.0).toFloat() }
+private const val BARB_COS = 0.6946584f // cos(46°)
+private const val BARB_SIN = 0.7193398f // sin(46°)
 
 /**
- * Design 0: Classic 6-point crystal snowflake with delicate V-shaped side branches.
+ * Single signature snowflake: exactly 6 main branches, each with exactly 2 delicate angled lines.
  */
-private fun DrawScope.drawDendriteCrystal(center: Offset, radius: Float, color: Color) {
-    val stroke = (radius * 0.145f).coerceAtLeast(1.1f)
-    val branchPos = radius * 0.56f
-    val branchLen = radius * 0.36f
+private fun DrawScope.drawSixBranchSnowflake(center: Offset, radius: Float, color: Color) {
+    val stroke = (radius * 0.14f).coerceAtLeast(1.1f)
+    val barbOrigin = radius * 0.54f
+    val barbLen = radius * 0.37f
+    val barbStroke = stroke * 0.80f
     val cx = center.x
     val cy = center.y
+
+    // Soft delicate halo behind center for an adorable glowing crystal look
+    drawCircle(
+        color = color.copy(alpha = color.alpha * 0.20f),
+        radius = radius * 0.42f,
+        center = center
+    )
 
     for (k in 0 until 6) {
         val ux = HEX_COS[k]
         val uy = HEX_SIN[k]
-        val endX = cx + ux * radius
-        val endY = cy + uy * radius
+
+        // Main branch arm
         drawLine(
             color = color,
             start = center,
-            end = Offset(endX, endY),
+            end = Offset(cx + ux * radius, cy + uy * radius),
             strokeWidth = stroke,
             cap = StrokeCap.Round
         )
 
-        // Two angled side barbs per arm (rotated ±45° from arm direction)
-        val bx = cx + ux * branchPos
-        val by = cy + uy * branchPos
+        val bx = cx + ux * barbOrigin
+        val by = cy + uy * barbOrigin
         val bStart = Offset(bx, by)
-        val c45 = 0.70710677f
-        val s45 = 0.70710677f
 
-        val lx = ux * c45 - uy * s45
-        val ly = ux * s45 + uy * c45
+        // Left angled barb line
+        val lx = ux * BARB_COS - uy * BARB_SIN
+        val ly = ux * BARB_SIN + uy * BARB_COS
         drawLine(
             color = color,
             start = bStart,
-            end = Offset(bx + lx * branchLen, by + ly * branchLen),
-            strokeWidth = stroke * 0.82f,
+            end = Offset(bx + lx * barbLen, by + ly * barbLen),
+            strokeWidth = barbStroke,
             cap = StrokeCap.Round
         )
 
-        val rx = ux * c45 + uy * s45
-        val ry = -ux * s45 + uy * c45
+        // Right angled barb line
+        val rx = ux * BARB_COS + uy * BARB_SIN
+        val ry = -ux * BARB_SIN + uy * BARB_COS
         drawLine(
             color = color,
             start = bStart,
-            end = Offset(bx + rx * branchLen, by + ry * branchLen),
-            strokeWidth = stroke * 0.82f,
+            end = Offset(bx + rx * barbLen, by + ry * barbLen),
+            strokeWidth = barbStroke,
             cap = StrokeCap.Round
         )
     }
 
+    // Crisp rounded crystal core
     drawCircle(
-        color = color.copy(alpha = (color.alpha * 0.9f).coerceAtMost(1f)),
-        radius = stroke * 1.15f,
-        center = center
-    )
-}
-
-/**
- * Design 1: Adorable 6-arm star flake with tiny round crystal beads at each tip and soft glow center.
- */
-private fun DrawScope.drawDiamondStarFlake(center: Offset, radius: Float, color: Color) {
-    val stroke = (radius * 0.15f).coerceAtLeast(1.1f)
-    val cx = center.x
-    val cy = center.y
-    val tipDotR = radius * 0.17f
-    val midInner = radius * 0.42f
-
-    // Soft center halo for charming sparkle depth
-    drawCircle(
-        color = color.copy(alpha = color.alpha * 0.28f),
-        radius = radius * 0.50f,
-        center = center
-    )
-
-    for (k in 0 until 6) {
-        val ux = HEX_COS[k]
-        val uy = HEX_SIN[k]
-        val tip = Offset(cx + ux * (radius * 0.88f), cy + uy * (radius * 0.88f))
-        drawLine(
-            color = color,
-            start = center,
-            end = tip,
-            strokeWidth = stroke,
-            cap = StrokeCap.Round
-        )
-        drawCircle(
-            color = color,
-            radius = tipDotR,
-            center = tip
-        )
-
-        // Short delicate inner spur between main arms
-        val nk = (k + 1) % 6
-        val mx = (ux + HEX_COS[nk]) * 0.57735026f
-        val my = (uy + HEX_SIN[nk]) * 0.57735026f
-        drawLine(
-            color = color.copy(alpha = color.alpha * 0.78f),
-            start = center,
-            end = Offset(cx + mx * midInner, cy + my * midInner),
-            strokeWidth = stroke * 0.78f,
-            cap = StrokeCap.Round
-        )
-    }
-
-    drawCircle(
-        color = color,
-        radius = radius * 0.20f,
-        center = center
-    )
-}
-
-/**
- * Design 2: Cute lacy 6-petal rosette flake with delicate outer dewdrop dots.
- */
-private fun DrawScope.drawLacyRosetteFlake(center: Offset, radius: Float, color: Color) {
-    val cx = center.x
-    val cy = center.y
-    val petalDist = radius * 0.46f
-    val petalR = radius * 0.24f
-    val outerDotDist = radius * 0.88f
-    val outerDotR = radius * 0.12f
-
-    for (k in 0 until 6) {
-        val ux = HEX_COS[k]
-        val uy = HEX_SIN[k]
-        drawCircle(
-            color = color.copy(alpha = color.alpha * 0.72f),
-            radius = petalR,
-            center = Offset(cx + ux * petalDist, cy + uy * petalDist)
-        )
-        drawCircle(
-            color = color,
-            radius = outerDotR,
-            center = Offset(cx + ux * outerDotDist, cy + uy * outerDotDist)
-        )
-    }
-
-    drawCircle(
-        color = color.copy(alpha = (color.alpha * 0.95f).coerceAtMost(1f)),
-        radius = radius * 0.22f,
-        center = center
-    )
-}
-
-/**
- * Design 3: Crisp 8-point winter twinkle crystal for gentle depth shimmer.
- */
-private fun DrawScope.drawSparkleStarFlake(center: Offset, radius: Float, color: Color) {
-    val stroke = (radius * 0.16f).coerceAtLeast(1.0f)
-    val cx = center.x
-    val cy = center.y
-
-    for (k in 0 until 8) {
-        val armScale = if (k % 2 == 0) 1.0f else 0.56f
-        val end = Offset(cx + OCT_COS[k] * (radius * armScale), cy + OCT_SIN[k] * (radius * armScale))
-        drawLine(
-            color = if (k % 2 == 0) color else color.copy(alpha = color.alpha * 0.72f),
-            start = center,
-            end = end,
-            strokeWidth = if (k % 2 == 0) stroke else stroke * 0.75f,
-            cap = StrokeCap.Round
-        )
-    }
-    drawCircle(
-        color = color,
-        radius = radius * 0.16f,
+        color = color.copy(alpha = (color.alpha * 0.96f).coerceAtMost(1f)),
+        radius = stroke * 1.18f,
         center = center
     )
 }
@@ -314,11 +202,10 @@ private class CrystalSnowField(
     val spinDegPerSec: FloatArray,
     val alphaDark: FloatArray,
     val alphaLight: FloatArray,
-    val design: IntArray,
     val colorIdx: IntArray
 ) {
     fun step(dt: Float, simTime: Float) {
-        val breeze = sin(simTime * 0.30f) * 0.015f
+        val breeze = sin(simTime * 0.28f) * 0.015f
         for (i in 0 until count) {
             var nextY = y[i] + speedY[i] * dt
             if (nextY > 1.08f) {
@@ -354,7 +241,6 @@ private class CrystalSnowField(
             val spinDegPerSec = FloatArray(count)
             val alphaDark = FloatArray(count)
             val alphaLight = FloatArray(count)
-            val design = IntArray(count)
             val colorIdx = IntArray(count)
 
             for (i in 0 until count) {
@@ -365,40 +251,39 @@ private class CrystalSnowField(
                 phase[i] = rng.nextFloat() * (2f * PI.toFloat())
                 angleDeg[i] = rng.nextFloat() * 360f
                 val spinDir = if (i % 2 == 0) 1f else -1f
-                design[i] = i % 4
                 colorIdx[i] = rng.nextInt(4)
 
-                // Varied parallax tiers so shapes are clearly recognizable & charming
+                // Gentler slowed falling speeds (~30% slower) preserving parallax depth
                 when {
                     i < 10 -> {
-                        // Far tier (smaller dainty crystals)
-                        radiusDp[i] = 4.6f + rng.nextFloat() * 1.4f
-                        speedY[i] = 0.032f + rng.nextFloat() * 0.015f
+                        // Far tier (dainty smaller crystals)
+                        radiusDp[i] = 4.8f + rng.nextFloat() * 1.4f
+                        speedY[i] = 0.022f + rng.nextFloat() * 0.011f
                         swayAmp[i] = 0.012f + rng.nextFloat() * 0.010f
-                        swayFreq[i] = 0.55f + rng.nextFloat() * 0.35f
-                        spinDegPerSec[i] = spinDir * (14f + rng.nextFloat() * 14f)
+                        swayFreq[i] = 0.50f + rng.nextFloat() * 0.30f
+                        spinDegPerSec[i] = spinDir * (12f + rng.nextFloat() * 12f)
                         alphaDark[i] = 0.45f + rng.nextFloat() * 0.18f
                         alphaLight[i] = 0.38f + rng.nextFloat() * 0.16f
                     }
 
                     i < 24 -> {
                         // Mid tier (balanced signature snowflakes)
-                        radiusDp[i] = 6.6f + rng.nextFloat() * 2.0f
-                        speedY[i] = 0.056f + rng.nextFloat() * 0.022f
+                        radiusDp[i] = 6.8f + rng.nextFloat() * 2.0f
+                        speedY[i] = 0.039f + rng.nextFloat() * 0.015f
                         swayAmp[i] = 0.020f + rng.nextFloat() * 0.016f
-                        swayFreq[i] = 0.72f + rng.nextFloat() * 0.42f
-                        spinDegPerSec[i] = spinDir * (20f + rng.nextFloat() * 18f)
+                        swayFreq[i] = 0.65f + rng.nextFloat() * 0.38f
+                        spinDegPerSec[i] = spinDir * (16f + rng.nextFloat() * 14f)
                         alphaDark[i] = 0.62f + rng.nextFloat() * 0.22f
                         alphaLight[i] = 0.48f + rng.nextFloat() * 0.18f
                     }
 
                     else -> {
                         // Near tier (adorable hero snowflakes)
-                        radiusDp[i] = 9.0f + rng.nextFloat() * 2.5f
-                        speedY[i] = 0.084f + rng.nextFloat() * 0.026f
+                        radiusDp[i] = 9.2f + rng.nextFloat() * 2.6f
+                        speedY[i] = 0.058f + rng.nextFloat() * 0.018f
                         swayAmp[i] = 0.028f + rng.nextFloat() * 0.020f
-                        swayFreq[i] = 0.85f + rng.nextFloat() * 0.45f
-                        spinDegPerSec[i] = spinDir * (12f + rng.nextFloat() * 16f)
+                        swayFreq[i] = 0.78f + rng.nextFloat() * 0.40f
+                        spinDegPerSec[i] = spinDir * (10f + rng.nextFloat() * 14f)
                         alphaDark[i] = 0.72f + rng.nextFloat() * 0.20f
                         alphaLight[i] = 0.56f + rng.nextFloat() * 0.18f
                     }
@@ -419,7 +304,6 @@ private class CrystalSnowField(
                 spinDegPerSec = spinDegPerSec,
                 alphaDark = alphaDark,
                 alphaLight = alphaLight,
-                design = design,
                 colorIdx = colorIdx
             )
         }
