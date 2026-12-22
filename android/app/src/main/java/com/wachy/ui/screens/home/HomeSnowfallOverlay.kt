@@ -61,13 +61,19 @@ fun HomeSnowfallOverlay(
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             var lastNanos = 0L
             var simTime = 0f
+            // Cap snowfall invalidation to ~60Hz so RenderThread/GPU keep headroom on 90/120Hz displays
+            val minFrameIntervalNs = 15_500_000L
             while (true) {
                 val nowNanos = withFrameNanos { it }
                 if (lastNanos == 0L) {
                     lastNanos = nowNanos
                     continue
                 }
-                val dt = ((nowNanos - lastNanos) / 1_000_000_000f).coerceIn(0f, 0.05f)
+                val elapsedNs = nowNanos - lastNanos
+                if (elapsedNs < minFrameIntervalNs) {
+                    continue
+                }
+                val dt = (elapsedNs / 1_000_000_000f).coerceIn(0f, 0.05f)
                 lastNanos = nowNanos
                 simTime += dt
                 field.step(dt, simTime)
