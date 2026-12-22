@@ -22,6 +22,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.wachy.data.model.RecentPersonInteraction
+import com.wachy.data.model.User
 import com.wachy.data.model.WachyPermissionType
 import com.wachy.ui.components.WachyPermissionDialog
 import com.wachy.ui.theme.Dimens
@@ -33,10 +34,13 @@ fun ProfileScreen(
     viewModel: HomeViewModel,
     onNavigateBack: () -> Unit,
     onNavigateSettings: () -> Unit,
-    inspectedUser: RecentPersonInteraction? = null
+    inspectedUser: RecentPersonInteraction? = null,
+    currentUser: User? = null
 ) {
     val uiState by viewModel.uiState.collectAsState()
     var isEditProfileOpen by remember { mutableStateOf(false) }
+    val resolvedDisplayName = currentUser?.displayName?.takeIf { it.isNotBlank() } ?: "Alex Rivers"
+    val resolvedUsername = currentUser?.username?.takeIf { it.isNotBlank() } ?: "alex_watcher"
 
     Scaffold(
         topBar = {
@@ -206,7 +210,7 @@ fun ProfileScreen(
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Text(
-                                        text = "A",
+                                        text = resolvedDisplayName.take(1).uppercase(),
                                         fontWeight = FontWeight.Black,
                                         fontSize = 32.sp,
                                         color = Color.White
@@ -239,14 +243,14 @@ fun ProfileScreen(
                             Spacer(modifier = Modifier.height(12.dp))
 
                             Text(
-                                text = "Alex Rivers",
+                                text = resolvedDisplayName,
                                 style = MaterialTheme.typography.titleLarge,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
 
                             Text(
-                                text = "@alex_watcher",
+                                text = "@$resolvedUsername",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )

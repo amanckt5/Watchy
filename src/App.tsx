@@ -65,6 +65,7 @@ import {
 import { CreateRoomScreen, RoomScreen } from './components/CreateAndRoomViews';
 import { SettingsScreenPreview, APP_LANGUAGES } from './components/SettingsScreenPreview';
 import { SystemMessagesScreen } from './components/SystemMessagesScreen';
+import { NotificationsScreenPreview } from './components/NotificationsScreenPreview';
 import { WachyErrorBoundary } from './components/WachyErrorBoundary';
 import { ProfileScreenPreview } from './components/ProfileScreenPreview';
 import { RecentPeopleScreen } from './components/RecentPeopleViews';
@@ -131,6 +132,15 @@ import {
   createStressTestRecentPeople,
   upsertRecentInteraction
 } from './utils/recentPeople';
+import {
+  UsernameAvailabilityStatus,
+  loadPersistedProfile,
+  mockUsernameRepository,
+  sanitizeUsernameInput,
+  savePersistedProfile,
+  validateUsernameFormat
+} from './utils/usernameValidation';
+import { mockSessionRepository } from './utils/sessionRepository';
 
 interface ScreenDef {
   id: string;
@@ -1399,11 +1409,26 @@ export default function App() {
   const [simulateExistingUser, setSimulateExistingUser] = useState<boolean>(false);
   const [termsAccepted, setTermsAccepted] = useState<boolean>(false);
 
-  // Profile Setup State (New User)
-  const [profileName, setProfileName] = useState<string>('');
-  const [profileDob, setProfileDob] = useState<string>('');
-  const [profileGender, setProfileGender] = useState<'male' | 'female' | 'other' | null>(null);
+  // Profile Setup State (New User + persisted username across restarts)
+  const initialPersistedProfile = useRef(loadPersistedProfile()).current;
+  const [profileName, setProfileName] = useState<string>(initialPersistedProfile?.name ?? '');
+  const [profileUsername, setProfileUsername] = useState<string>(initialPersistedProfile?.username ?? '');
+  const [usernameStatus, setUsernameStatus] = useState<UsernameAvailabilityStatus>(
+    initialPersistedProfile?.username ? 'available' : 'idle'
+  );
+  const [usernameFeedback, setUsernameFeedback] = useState<string | null>(
+    initialPersistedProfile?.username
+      ? `@${initialPersistedProfile.username} saved on this device (preview mode).`
+      : null
+  );
+  const [profileDob, setProfileDob] = useState<string>(initialPersistedProfile?.dob ?? '');
+  const [profileGender, setProfileGender] = useState<'male' | 'female' | 'other' | null>(
+    initialPersistedProfile?.gender ?? null
+  );
   const [isSavingProfile, setIsSavingProfile] = useState<boolean>(false);
+  const [isRevokingAllSessions, setIsRevokingAllSessions] = useState<boolean>(false);
+  const [sessionErrorMessage, setSessionErrorMessage] = useState<string | null>(null);
+  const usernameCheckTimerRef = useRef<number | null>(null);
 
   // Legal Preview Modal Dialog
   const [activeLegalModal, setActiveLegalModal] = useState<'terms' | 'privacy' | null>(null);
@@ -3109,11 +3134,14 @@ export default function App() {
       }
 
       // Check user repository outcome
-      if (simulateExistingUser) {
-        // Existing User -> Navigate directly to Home Discovery Hub, skipping welcome consent & profile setup
+      const savedProfile = loadPersistedProfile();
+      const hasValidUsername =
+        savedProfile !== null && validateUsernameFormat(savedProfile.username) === null;
+      if (simulateExistingUser && hasValidUsername) {
+        // Existing user who already has a username -> directly to Home
         setCurrentScreenId('home');
       } else {
-        // New User -> Navigate to Profile Information Screen (Step 1 of 2)
+        // New user or existing user missing username -> mandatory Profile Setup
         setCurrentScreenId('profile_setup');
       }
     }, 800);
@@ -3131,6 +3159,8 @@ export default function App() {
 
   // Profile Validation Helpers
   const isProfileNameValid = () => profileName.trim().length >= 2;
+  const isProfileUsernameValid = () =>
+    validateUsernameFormat(profileUsername) === null && usernameStatus === 'available';
   const isProfileDobValid = () => {
     if (!profileDob) return false;
     const selected = new Date(profileDob);
@@ -3138,16 +3168,82 @@ export default function App() {
     return selected.getTime() <= now.getTime();
   };
   const isProfileGenderValid = () => profileGender !== null;
-  const isProfileComplete = () => isProfileNameValid() && isProfileDobValid() && isProfileGenderValid();
+  const isProfileComplete = () =>
+    isProfileNameValid() &&
+    isProfileUsernameValid() &&
+    isProfileDobValid() &&
+    isProfileGenderValid();
+
+  const handleUsernameChange = (raw: string) => {
+    const sanitized = sanitizeUsernameInput(raw);
+    setProfileUsername(sanitized);
+    if (usernameCheckTimerRef.current) {
+      window.clearTimeout(usernameCheckTimerRef.current);
+      usernameCheckTimerRef.current = null;
+    }
+    const formatErr = validateUsernameFormat(sanitized);
+    if (!sanitized) {
+      setUsernameStatus('invalid');
+      setUsernameFeedback('Username is required before entering Home.');
+      return;
+    }
+    if (formatErr) {
+      setUsernameStatus('invalid');
+      setUsernameFeedback(formatErr);
+      return;
+    }
+    setUsernameStatus('checking');
+    setUsernameFeedback('Checking availability...');
+    usernameCheckTimerRef.current = window.setTimeout(async () => {
+      try {
+        const res = await mockUsernameRepository.checkAvailability(sanitized);
+        setUsernameStatus(res.isAvailable ? 'available' : 'taken');
+        setUsernameFeedback(res.message);
+      } catch {
+        setUsernameStatus('error');
+        setUsernameFeedback('Unable to check username availability right now.');
+      }
+    }, 280);
+  };
 
   // Action: Complete Profile Setup (New User Step 1 of 2 -> Welcome & Terms)
   const handleCompleteProfile = () => {
     if (!isProfileComplete()) return;
     setIsSavingProfile(true);
     setTimeout(() => {
+      savePersistedProfile({
+        name: profileName.trim(),
+        username: profileUsername,
+        dob: profileDob,
+        gender: profileGender || 'other',
+        profileCompleted: true
+      });
       setIsSavingProfile(false);
       setCurrentScreenId('welcome_consent');
-    }, 550);
+    }, 450);
+  };
+
+  const handleLogoutCurrentDevice = async () => {
+    await mockSessionRepository.logoutCurrentDevice();
+    setCurrentScreenId('login');
+    showNotification('Logged out from this device');
+  };
+
+  const handleLogoutAllDevices = async () => {
+    if (isRevokingAllSessions) return;
+    setIsRevokingAllSessions(true);
+    setSessionErrorMessage(null);
+    const res = await mockSessionRepository.revokeAllDevices();
+    setIsRevokingAllSessions(false);
+    if (res.ok) {
+      setCurrentScreenId('login');
+      showNotification('Logged out from all devices');
+    } else {
+      // Honest failure: do NOT falsely show user as logged out from all devices
+      setSessionErrorMessage(
+        res.errorMessage || 'Failed to revoke all active sessions. Please try again.'
+      );
+    }
   };
 
   const formatDisplayDob = (dateStr: string) => {
@@ -4220,6 +4316,68 @@ export default function App() {
                                   }`}
                                 />
                               </div>
+                            </div>
+
+                            {/* 1B. USERNAME FIELD (MANDATORY) */}
+                            <div>
+                              <div className="flex justify-between items-center mb-1.5">
+                                <label className={`text-xs font-semibold ${
+                                  themeMode === 'light' ? 'text-slate-700' : 'text-slate-200'
+                                }`}>
+                                  Username
+                                </label>
+                                {usernameStatus === 'checking' && (
+                                  <span className="text-[10px] font-medium text-wachy-accent-active">
+                                    Checking...
+                                  </span>
+                                )}
+                                {usernameStatus === 'available' && (
+                                  <span className="text-[10px] font-medium text-emerald-500">
+                                    Available (preview)
+                                  </span>
+                                )}
+                                {(usernameStatus === 'invalid' || usernameStatus === 'taken' || usernameStatus === 'error') && (
+                                  <span className="text-[10px] font-medium text-rose-500">
+                                    Unavailable / Invalid
+                                  </span>
+                                )}
+                              </div>
+                              <div className="relative">
+                                <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400 text-sm font-bold">
+                                  @
+                                </div>
+                                <input
+                                  type="text"
+                                  value={profileUsername}
+                                  onChange={(e) => handleUsernameChange(e.target.value)}
+                                  placeholder="choose_a_username"
+                                  autoCapitalize="none"
+                                  autoCorrect="off"
+                                  className={`w-full h-12 pl-9 pr-4 rounded-xl border text-sm font-medium transition focus:outline-none focus:ring-2 ${
+                                    usernameStatus === 'invalid' || usernameStatus === 'taken' || usernameStatus === 'error'
+                                      ? 'border-rose-500 focus:ring-rose-500/40'
+                                      : usernameStatus === 'available'
+                                      ? 'border-emerald-500/70 focus:ring-emerald-500/40'
+                                      : 'focus:ring-wachy-accent-active/50'
+                                  } ${
+                                    themeMode === 'light'
+                                      ? 'bg-slate-50 border-slate-300 text-slate-900 focus:bg-white placeholder:text-slate-400'
+                                      : 'bg-[#151525] border-[#2A2A40] text-white focus:bg-[#19192C] placeholder:text-slate-500'
+                                  }`}
+                                />
+                              </div>
+                              <p
+                                className={`text-[10px] mt-1 leading-snug ${
+                                  usernameStatus === 'invalid' || usernameStatus === 'taken' || usernameStatus === 'error'
+                                    ? 'text-rose-400'
+                                    : usernameStatus === 'available'
+                                    ? 'text-emerald-400'
+                                    : 'text-slate-400'
+                                }`}
+                              >
+                                {usernameFeedback ||
+                                  '3–20 chars: lowercase letters, numbers, dots (.) and underscores (_). Final uniqueness is enforced server-side.'}
+                              </p>
                             </div>
 
                             {/* 2. DATE OF BIRTH FIELD */}
@@ -5385,43 +5543,13 @@ export default function App() {
                   {/* SCREEN 11: WACHY NOTIFICATION CENTER (Shared Center) */}
                   {/* ======================================================== */}
                   {currentScreenId === 'notifications' && (
-                    <div className="flex-1 flex flex-col justify-between relative select-none h-full overflow-hidden">
-                      {/* Top App Bar */}
-                      <div className={`px-4 py-3 border-b flex items-center justify-between shrink-0 ${
-                        themeMode === 'light' ? 'bg-white border-slate-200' : 'bg-[#141424] border-[#222238]'
-                      }`}>
-                        <div className="flex items-center space-x-2.5">
-                          <button
-                            onClick={() => setCurrentScreenId('home')}
-                            className={`w-8 h-8 rounded-full flex items-center justify-center transition ${
-                              themeMode === 'light' ? 'hover:bg-slate-100 text-slate-700' : 'hover:bg-white/10 text-slate-300'
-                            }`}
-                            title="Back to Home"
-                          >
-                            <ArrowLeft className="w-4 h-4" />
-                          </button>
-                          <div>
-                            <h3 className="text-sm font-bold tracking-tight">Notifications</h3>
-                            <p className={`text-[10px] ${themeMode === 'light' ? 'text-slate-500' : 'text-slate-400'}`}>
-                              Wachy Notification Center
-                            </p>
-                          </div>
-                        </div>
-                      </div>
-
-                      {/* Empty Notification State */}
-                      <div className="flex-1 flex flex-col items-center justify-center p-6 text-center">
-                        <div className="w-16 h-16 rounded-full bg-gradient-to-r from-wachy-accent-start via-wachy-accent-middle to-wachy-accent-end/10 flex items-center justify-center mb-4 text-wachy-accent-active">
-                          <Bell className="w-8 h-8" />
-                        </div>
-                        <h4 className={`text-base font-bold mb-1.5 ${themeMode === 'light' ? 'text-slate-900' : 'text-white'}`}>
-                          You're All Caught Up
-                        </h4>
-                        <p className={`text-xs max-w-xs leading-relaxed ${themeMode === 'light' ? 'text-slate-500' : 'text-slate-400'}`}>
-                          Watch party invitations, mentions, and important updates will appear in your Wachy Notification Center.
-                        </p>
-                      </div>
-                    </div>
+                    <WachyErrorBoundary themeMode={themeMode}>
+                      <NotificationsScreenPreview
+                        themeMode={themeMode}
+                        onNavigateBack={() => setCurrentScreenId('home')}
+                        onShowToast={showNotification}
+                      />
+                    </WachyErrorBoundary>
                   )}
 
                   {/* ======================================================== */}
@@ -5437,10 +5565,11 @@ export default function App() {
                         setCurrentScreenId('profile');
                       }}
                       onNavigateSystemMessages={() => setCurrentScreenId('system_messages')}
-                      onLogout={() => {
-                        setCurrentScreenId('login');
-                        showNotification('Logged out successfully');
-                      }}
+                      onLogout={handleLogoutCurrentDevice}
+                      onLogoutAllDevices={handleLogoutAllDevices}
+                      isRevokingAllSessions={isRevokingAllSessions}
+                      sessionErrorMessage={sessionErrorMessage}
+                      onDismissSessionError={() => setSessionErrorMessage(null)}
                       onRequestPermission={(type) => setActivePermissionType(type)}
                       grantedPermissions={grantedPermissions}
                       showOnlineStatus={showOnlineStatus}
@@ -5500,6 +5629,8 @@ export default function App() {
                       pipEnabled={pipEnabled}
                       selectedLanguage={selectedLanguage}
                       onShowToast={showNotification}
+                      currentDisplayName={profileName}
+                      currentUsername={profileUsername}
                     />
                   )}
 

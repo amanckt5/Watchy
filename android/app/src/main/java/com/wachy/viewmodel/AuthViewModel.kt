@@ -7,10 +7,13 @@ import com.wachy.data.model.CountryRepository
 import com.wachy.data.model.Gender
 import com.wachy.data.model.ProfileInformation
 import com.wachy.data.model.User
+import com.wachy.data.model.UsernameAvailabilityStatus
+import com.wachy.data.model.UsernameValidator
 import com.wachy.data.repository.AuthRepository
 import com.wachy.data.repository.AuthResult
 import com.wachy.data.repository.AuthType
 import com.wachy.data.repository.OtpChallenge
+import com.wachy.data.repository.SessionRepository
 import com.wachy.data.repository.WachyRepository
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -54,11 +57,20 @@ data class AuthUiState(
 
     // Profile Setup State (New User Step)
     val profileName: String = "",
+    val profileUsername: String = "",
+    val usernameStatus: UsernameAvailabilityStatus = UsernameAvailabilityStatus.IDLE,
+    val usernameFeedback: String? = null,
     val profileBirthDateMillis: Long? = null,
     val profileBirthDateFormatted: String = "",
     val profileGender: Gender? = null,
     val isProfileValid: Boolean = false,
     val isSavingProfile: Boolean = false,
+    val profileError: String? = null,
+    val currentUser: User? = null,
+
+    // Session Management State
+    val isRevokingAllSessions: Boolean = false,
+    val sessionErrorMessage: String? = null,
 
     // Testing simulation flags
     val simulateExistingUser: Boolean = false,
@@ -67,13 +79,37 @@ data class AuthUiState(
 
 class AuthViewModel(
     private val authRepository: AuthRepository,
-    private val wachyRepository: WachyRepository
+    private val wachyRepository: WachyRepository,
+    private val sessionRepository: SessionRepository
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(AuthUiState())
     val uiState: StateFlow<AuthUiState> = _uiState.asStateFlow()
 
     private var countdownJob: Job? = null
+    private var usernameCheckJob: Job? = null
+
+    init {
+        val persistedUser = authRepository.getPersistedUser()
+        val persistedProfile = authRepository.getPersistedProfile()
+        if (persistedUser != null || persistedProfile != null) {
+            _uiState.value = _uiState.value.copy(
+                currentUser = persistedUser,
+                profileName = persistedProfile?.name.orEmpty(),
+                profileUsername = persistedProfile?.username.orEmpty(),
+                profileBirthDateMillis = persistedProfile?.birthDateMillis,
+                profileBirthDateFormatted = persistedProfile?.birthDateFormatted.orEmpty(),
+                profileGender = persistedProfile?.gender
+            )
+        }
+    }
+
+    fun hasPersistedUsername(): Boolean {
+        val profile = authRepository.getPersistedProfile()
+        return profile != null && UsernameValidator.validateFormat(profile.username) == null
+    }
+
+    fun hasActiveSession(): Boolean = authRepository.hasActiveLocalSession()
 
     // ==========================================
     // Phone Number Flow
@@ -229,9 +265,13 @@ class AuthViewModel(
             result.onSuccess { authResult ->
                 _uiState.value = _uiState.value.copy(
                     authResult = authResult,
+                    currentUser = authResult.user ?: _uiState.value.currentUser,
                     isAuthenticated = true
                 )
-                if (authResult.isExistingUser) {
+                val existingWithUsername = authResult.isExistingUser &&
+                        authResult.user != null &&
+                        UsernameValidator.validateFormat(authResult.user.username) == null
+                if (existingWithUsername) {
                     onExistingUser()
                 } else {
                     onNewUser()
@@ -301,26 +341,101 @@ class AuthViewModel(
         val currentState = _uiState.value
         val isValid = checkProfileValidity(
             name = name,
+            usernameStatus = currentState.usernameStatus,
             birthDateMillis = currentState.profileBirthDateMillis,
             gender = currentState.profileGender
         )
         _uiState.value = currentState.copy(
             profileName = name,
-            isProfileValid = isValid
+            isProfileValid = isValid,
+            profileError = null
         )
+    }
+
+    fun onProfileUsernameChanged(rawUsername: String) {
+        val sanitized = rawUsername
+            .removePrefix("@")
+            .lowercase()
+            .filter { it.isLetterOrDigit() || it == '_' || it == '.' }
+            .take(UsernameValidator.MAX_LENGTH)
+
+        usernameCheckJob?.cancel()
+
+        val formatError = UsernameValidator.validateFormat(sanitized)
+        if (sanitized.isEmpty()) {
+            _uiState.value = _uiState.value.copy(
+                profileUsername = "",
+                usernameStatus = UsernameAvailabilityStatus.INVALID,
+                usernameFeedback = "Username is required before entering Home.",
+                isProfileValid = false,
+                profileError = null
+            )
+            return
+        }
+        if (formatError != null) {
+            _uiState.value = _uiState.value.copy(
+                profileUsername = sanitized,
+                usernameStatus = UsernameAvailabilityStatus.INVALID,
+                usernameFeedback = formatError,
+                isProfileValid = false,
+                profileError = null
+            )
+            return
+        }
+
+        _uiState.value = _uiState.value.copy(
+            profileUsername = sanitized,
+            usernameStatus = UsernameAvailabilityStatus.CHECKING,
+            usernameFeedback = "Checking availability...",
+            isProfileValid = false,
+            profileError = null
+        )
+
+        usernameCheckJob = viewModelScope.launch {
+            delay(300)
+            val result = authRepository.checkUsernameAvailability(sanitized)
+            if (_uiState.value.profileUsername != sanitized) return@launch
+
+            result.onSuccess { availability ->
+                val status = if (availability.isAvailable) {
+                    UsernameAvailabilityStatus.AVAILABLE
+                } else {
+                    UsernameAvailabilityStatus.TAKEN
+                }
+                val isValid = checkProfileValidity(
+                    name = _uiState.value.profileName,
+                    usernameStatus = status,
+                    birthDateMillis = _uiState.value.profileBirthDateMillis,
+                    gender = _uiState.value.profileGender
+                )
+                _uiState.value = _uiState.value.copy(
+                    usernameStatus = status,
+                    usernameFeedback = availability.message,
+                    isProfileValid = isValid
+                )
+            }.onFailure { err ->
+                _uiState.value = _uiState.value.copy(
+                    usernameStatus = UsernameAvailabilityStatus.ERROR,
+                    usernameFeedback = err.message ?: "Unable to check username availability right now.",
+                    isProfileValid = false
+                )
+            }
+        }
     }
 
     fun onProfileBirthDateSelected(millis: Long?, formatted: String) {
         val currentState = _uiState.value
         val isValid = checkProfileValidity(
             name = currentState.profileName,
+            usernameStatus = currentState.usernameStatus,
             birthDateMillis = millis,
             gender = currentState.profileGender
         )
         _uiState.value = currentState.copy(
             profileBirthDateMillis = millis,
             profileBirthDateFormatted = formatted,
-            isProfileValid = isValid
+            isProfileValid = isValid,
+            profileError = null
         )
     }
 
@@ -328,52 +443,122 @@ class AuthViewModel(
         val currentState = _uiState.value
         val isValid = checkProfileValidity(
             name = currentState.profileName,
+            usernameStatus = currentState.usernameStatus,
             birthDateMillis = currentState.profileBirthDateMillis,
             gender = gender
         )
         _uiState.value = currentState.copy(
             profileGender = gender,
-            isProfileValid = isValid
+            isProfileValid = isValid,
+            profileError = null
         )
     }
 
     fun completeProfile(onSuccess: () -> Unit) {
         val state = _uiState.value
+        val formatError = UsernameValidator.validateFormat(state.profileUsername)
+        if (formatError != null) {
+            _uiState.value = state.copy(
+                usernameStatus = UsernameAvailabilityStatus.INVALID,
+                usernameFeedback = formatError,
+                isProfileValid = false
+            )
+            return
+        }
+        if (state.usernameStatus != UsernameAvailabilityStatus.AVAILABLE) {
+            _uiState.value = state.copy(
+                profileError = "Please choose an available username before continuing."
+            )
+            return
+        }
         if (!state.isProfileValid) return
 
         val profile = ProfileInformation(
             name = state.profileName.trim(),
+            username = UsernameValidator.normalize(state.profileUsername),
             birthDateMillis = state.profileBirthDateMillis,
             birthDateFormatted = state.profileBirthDateFormatted,
             gender = state.profileGender
         )
 
         viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(isSavingProfile = true)
+            _uiState.value = _uiState.value.copy(isSavingProfile = true, profileError = null)
 
-            // Save profile via authRepository
             val destination = state.challenge.destination
             val saveResult = authRepository.saveProfile(destination, profile)
 
-            // Also update WachyRepository current user display name
             saveResult.onSuccess { updatedUser ->
                 wachyRepository.updateCurrentUser(updatedUser)
+                _uiState.value = _uiState.value.copy(
+                    isSavingProfile = false,
+                    currentUser = updatedUser,
+                    isAuthenticated = true
+                )
+                onSuccess()
+            }.onFailure { err ->
+                _uiState.value = _uiState.value.copy(
+                    isSavingProfile = false,
+                    profileError = err.message ?: "Could not save profile. Please try again."
+                )
             }
-
-            _uiState.value = _uiState.value.copy(isSavingProfile = false)
-            onSuccess()
         }
     }
 
     private fun checkProfileValidity(
         name: String,
+        usernameStatus: UsernameAvailabilityStatus,
         birthDateMillis: Long?,
         gender: Gender?
     ): Boolean {
         val isNameValid = name.trim().length >= 2
+        val isUsernameReady = usernameStatus == UsernameAvailabilityStatus.AVAILABLE
         val isDobValid = birthDateMillis != null && birthDateMillis <= System.currentTimeMillis()
         val isGenderValid = gender != null
-        return isNameValid && isDobValid && isGenderValid
+        return isNameValid && isUsernameReady && isDobValid && isGenderValid
+    }
+
+    // ==========================================
+    // Session Management (Current vs All Devices)
+    // ==========================================
+    fun logoutCurrentDevice(onLoggedOut: () -> Unit) {
+        viewModelScope.launch {
+            sessionRepository.logoutCurrentDevice()
+            _uiState.value = _uiState.value.copy(
+                isAuthenticated = false,
+                sessionErrorMessage = null
+            )
+            onLoggedOut()
+        }
+    }
+
+    fun logoutAllDevices(onRevoked: () -> Unit) {
+        if (_uiState.value.isRevokingAllSessions) return
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(
+                isRevokingAllSessions = true,
+                sessionErrorMessage = null
+            )
+            val result = sessionRepository.revokeAllDevices()
+            result.onSuccess {
+                _uiState.value = _uiState.value.copy(
+                    isRevokingAllSessions = false,
+                    isAuthenticated = false,
+                    sessionErrorMessage = null
+                )
+                onRevoked()
+            }.onFailure { err ->
+                // Honest failure: do NOT falsely mark the user as logged out from all devices
+                _uiState.value = _uiState.value.copy(
+                    isRevokingAllSessions = false,
+                    sessionErrorMessage = err.message
+                        ?: "Failed to revoke all active sessions. Please try again."
+                )
+            }
+        }
+    }
+
+    fun clearSessionError() {
+        _uiState.value = _uiState.value.copy(sessionErrorMessage = null)
     }
 
     // ==========================================

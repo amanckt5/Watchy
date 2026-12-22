@@ -29,6 +29,8 @@ interface ProfileScreenPreviewProps {
   selectedLanguage: { flag: string; nativeName: string };
   onShowToast: (msg: string) => void;
   inspectedUser?: RecentPersonInteraction | null;
+  currentDisplayName?: string;
+  currentUsername?: string;
 }
 
 export const ProfileScreenPreview: React.FC<ProfileScreenPreviewProps> = ({
@@ -44,9 +46,13 @@ export const ProfileScreenPreview: React.FC<ProfileScreenPreviewProps> = ({
   pipEnabled,
   selectedLanguage,
   onShowToast,
-  inspectedUser = null
+  inspectedUser = null,
+  currentDisplayName,
+  currentUsername
 }) => {
   const [isEditing, setIsEditing] = useState(false);
+  const resolvedName = currentDisplayName?.trim() || 'Alex Rivers';
+  const resolvedHandle = currentUsername?.trim() || 'alex_watcher';
 
   return (
     <div className="flex-1 flex flex-col justify-between relative select-none h-full overflow-hidden">
@@ -176,7 +182,7 @@ export const ProfileScreenPreview: React.FC<ProfileScreenPreviewProps> = ({
               {/* Avatar with photo permission trigger */}
               <div className="relative w-20 h-20 mx-auto mb-3">
                 <div className="w-full h-full rounded-full bg-gradient-to-tr from-wachy-accent-active to-wachy-accent-light ring-4 ring-wachy-accent-active/30 flex items-center justify-center text-2xl font-black text-white">
-                  A
+                  {resolvedName.charAt(0).toUpperCase()}
                 </div>
                 <button
                   onClick={() => onRequestPermission('gallery')}
@@ -187,8 +193,8 @@ export const ProfileScreenPreview: React.FC<ProfileScreenPreviewProps> = ({
                 </button>
               </div>
 
-              <h3 className="text-base font-bold">Alex Rivers</h3>
-              <p className="text-xs text-[#00CEC9] font-medium">@alex_watcher</p>
+              <h3 className="text-base font-bold">{resolvedName}</h3>
+              <p className="text-xs text-[#00CEC9] font-medium">@{resolvedHandle}</p>
 
               <div className="inline-flex items-center space-x-1.5 px-3 py-1 rounded-full bg-gradient-to-r from-wachy-accent-start via-wachy-accent-middle to-wachy-accent-end/15 text-wachy-accent-active dark:text-wachy-accent-light text-[11px] font-bold mt-2.5">
                 <Sparkles className="w-3.5 h-3.5" />

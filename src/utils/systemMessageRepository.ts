@@ -1,8 +1,31 @@
-import { SystemMessage } from '../types/systemMessage';
+import { ModerationActionRecord, SystemMessage } from '../types/systemMessage';
+import { INITIAL_MODERATION_ACTIONS } from './moderationRepository';
 
 const STORAGE_KEY_READ_STATES = 'wachy_system_message_read_states';
 
-export const INITIAL_SYSTEM_MESSAGES: SystemMessage[] = [
+function moderationToSystemMessage(action: ModerationActionRecord): SystemMessage {
+  const startStr = new Date(action.startDateMs).toLocaleDateString();
+  const durationLine =
+    action.isPermanent || !action.expiryDateMs
+      ? 'Duration: Permanent — No automatic expiry.'
+      : `Duration: Temporary (expires ${new Date(action.expiryDateMs).toLocaleDateString()}).`;
+  const scopeLine = action.affectedFeature ? `\nScope: ${action.affectedFeature}` : '';
+  const reasonLine = action.reason ? `\nReason: ${action.reason}` : '';
+
+  return {
+    id: `sys_mod_${action.id}`,
+    title: `${action.actionType} Notice`,
+    body: `Wachy Team has applied a ${action.actionType.toLowerCase()} to your account starting ${startStr}.\n${durationLine}${scopeLine}${reasonLine}`,
+    sender: action.issuedBy,
+    timestampMs: action.startDateMs,
+    category: 'Moderation',
+    priority: 'critical',
+    isRead: false,
+    moderationAction: action
+  };
+}
+
+const BASE_SYSTEM_MESSAGES: SystemMessage[] = [
   {
     id: 'sys_msg_001',
     title: 'Welcome to Wachy System Center',
@@ -45,6 +68,11 @@ export const INITIAL_SYSTEM_MESSAGES: SystemMessage[] = [
   }
 ];
 
+export const INITIAL_SYSTEM_MESSAGES: SystemMessage[] = [
+  ...INITIAL_MODERATION_ACTIONS.map(moderationToSystemMessage),
+  ...BASE_SYSTEM_MESSAGES
+].sort((a, b) => b.timestampMs - a.timestampMs);
+
 export function getStoredReadStates(): Record<string, boolean> {
   try {
     const raw = localStorage.getItem(STORAGE_KEY_READ_STATES);
@@ -64,7 +92,9 @@ export function saveStoredReadState(messageId: string, isRead: boolean) {
 export function saveAllReadStates(messages: SystemMessage[]) {
   try {
     const states = getStoredReadStates();
-    messages.forEach((m) => { states[m.id] = true; });
+    messages.forEach((m) => {
+      states[m.id] = true;
+    });
     localStorage.setItem(STORAGE_KEY_READ_STATES, JSON.stringify(states));
   } catch {}
 }

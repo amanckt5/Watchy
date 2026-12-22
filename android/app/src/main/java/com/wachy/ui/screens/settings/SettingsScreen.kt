@@ -42,11 +42,16 @@ fun SettingsScreen(
     onNavigateBack: () -> Unit,
     onNavigateProfile: () -> Unit,
     onNavigateSystemMessages: () -> Unit = {},
-    onLogout: () -> Unit = {}
+    onLogout: () -> Unit = {},
+    onLogoutAllDevices: () -> Unit = {},
+    isRevokingAllSessions: Boolean = false,
+    sessionErrorMessage: String? = null,
+    onDismissSessionError: () -> Unit = {}
 ) {
     val uiState by viewModel.uiState.collectAsState()
 
     var isFriendAlertPickerOpen by remember { mutableStateOf(false) }
+    var isLogoutAllDialogOpen by remember { mutableStateOf(false) }
 
     Scaffold(
         topBar = {
@@ -298,9 +303,22 @@ fun SettingsScreen(
                         SettingsNavigationRow(
                             icon = Icons.Default.ExitToApp,
                             title = "Log Out",
-                            subtitle = "Sign out from this device",
+                            subtitle = "Sign out from this device only",
                             tint = Color(0xFFFF7675),
                             onClick = onLogout
+                        )
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.2f))
+                        SettingsNavigationRow(
+                            icon = Icons.Outlined.Devices,
+                            title = if (isRevokingAllSessions) "Revoking All Sessions..." else "Log Out from All Devices",
+                            subtitle = "Terminate all active sessions including this device",
+                            tint = Color(0xFFD63031),
+                            onClick = {
+                                if (!isRevokingAllSessions) {
+                                    onDismissSessionError()
+                                    isLogoutAllDialogOpen = true
+                                }
+                            }
                         )
                     }
                 }
@@ -448,6 +466,82 @@ fun SettingsScreen(
             onSelect = { viewModel.selectAccent(it) },
             onReset = { viewModel.selectAccent(WachyAccentPreset.DEFAULT) },
             onDismiss = { viewModel.setAccentPickerOpen(false) }
+        )
+    }
+
+    // Confirm Log Out from All Devices
+    if (isLogoutAllDialogOpen) {
+        AlertDialog(
+            onDismissRequest = { if (!isRevokingAllSessions) isLogoutAllDialogOpen = false },
+            icon = {
+                Icon(
+                    imageVector = Icons.Outlined.Devices,
+                    contentDescription = null,
+                    tint = Color(0xFFD63031),
+                    modifier = Modifier.size(30.dp)
+                )
+            },
+            title = {
+                Text("Log Out from All Devices?", fontWeight = FontWeight.Bold)
+            },
+            text = {
+                Text(
+                    "All active Wachy sessions across every device — including this device — will be terminated. Ordinary Log Out affects only this device.",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        isLogoutAllDialogOpen = false
+                        onLogoutAllDevices()
+                    },
+                    enabled = !isRevokingAllSessions,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color(0xFFD63031),
+                        contentColor = Color.White
+                    )
+                ) {
+                    Text("Log Out All", fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { isLogoutAllDialogOpen = false },
+                    enabled = !isRevokingAllSessions
+                ) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+
+    // Honest Session Revocation Error Dialog (never falsely logs user out on failure)
+    if (!sessionErrorMessage.isNullOrBlank()) {
+        AlertDialog(
+            onDismissRequest = onDismissSessionError,
+            icon = {
+                Icon(
+                    imageVector = Icons.Default.ErrorOutline,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.size(30.dp)
+                )
+            },
+            title = {
+                Text("Couldn't Log Out All Devices", fontWeight = FontWeight.Bold)
+            },
+            text = {
+                Text(
+                    text = sessionErrorMessage,
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            },
+            confirmButton = {
+                Button(onClick = onDismissSessionError) {
+                    Text("OK")
+                }
+            }
         )
     }
 

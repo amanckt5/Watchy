@@ -9,6 +9,7 @@ import {
   Image,
   ChevronRight,
   LogOut,
+  MonitorSmartphone,
   Check,
   CheckCircle,
   AlertTriangle,
@@ -50,6 +51,10 @@ interface SettingsScreenPreviewProps {
   onNavigateProfile: () => void;
   onNavigateSystemMessages: () => void;
   onLogout: () => void;
+  onLogoutAllDevices?: () => void;
+  isRevokingAllSessions?: boolean;
+  sessionErrorMessage?: string | null;
+  onDismissSessionError?: () => void;
   onRequestPermission: (type: PermissionType) => void;
   grantedPermissions: Set<PermissionType>;
   showOnlineStatus: boolean;
@@ -77,6 +82,10 @@ export const SettingsScreenPreview: React.FC<SettingsScreenPreviewProps> = ({
   onNavigateProfile,
   onNavigateSystemMessages,
   onLogout,
+  onLogoutAllDevices,
+  isRevokingAllSessions = false,
+  sessionErrorMessage = null,
+  onDismissSessionError,
   onRequestPermission,
   grantedPermissions,
   showOnlineStatus,
@@ -101,6 +110,7 @@ export const SettingsScreenPreview: React.FC<SettingsScreenPreviewProps> = ({
   const [isAccentModalOpen, setIsAccentModalOpen] = useState(false);
   const [isNsfwNoticeOpen, setIsNsfwNoticeOpen] = useState(false);
   const [isFriendAlertModalOpen, setIsFriendAlertModalOpen] = useState(false);
+  const [isLogoutAllConfirmOpen, setIsLogoutAllConfirmOpen] = useState(false);
   const currentAccent = getAccentPresetById(selectedAccentId);
   const currentAccentColor =
     themeMode === 'dark' ? currentAccent.darkPrimary : currentAccent.lightPrimary;
@@ -490,8 +500,10 @@ export const SettingsScreenPreview: React.FC<SettingsScreenPreviewProps> = ({
             Session
           </div>
           <div
-            className={`rounded-2xl border overflow-hidden ${
-              themeMode === 'light' ? 'bg-white border-slate-200 shadow-xs' : 'bg-[#151526] border-[#25253C]'
+            className={`rounded-2xl border divide-y overflow-hidden ${
+              themeMode === 'light'
+                ? 'bg-white border-slate-200 divide-slate-100 shadow-xs'
+                : 'bg-[#151526] border-[#25253C] divide-[#202034]'
             }`}
           >
             <button
@@ -504,10 +516,36 @@ export const SettingsScreenPreview: React.FC<SettingsScreenPreviewProps> = ({
                 </div>
                 <div>
                   <div className="text-xs font-bold">Log Out</div>
-                  <div className="text-[10px] text-slate-400">Sign out from this device</div>
+                  <div className="text-[10px] text-slate-400">Sign out from this device only</div>
                 </div>
               </div>
               <ChevronRight className="w-4 h-4 text-rose-400" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                if (!isRevokingAllSessions) {
+                  onDismissSessionError?.();
+                  setIsLogoutAllConfirmOpen(true);
+                }
+              }}
+              className="w-full p-3.5 text-left flex items-center justify-between hover:bg-rose-500/10 text-rose-500 transition"
+            >
+              <div className="flex items-center space-x-3">
+                <div className="w-9 h-9 rounded-xl bg-rose-500/15 flex items-center justify-center text-rose-500">
+                  <MonitorSmartphone className="w-5 h-5" />
+                </div>
+                <div>
+                  <div className="text-xs font-bold">
+                    {isRevokingAllSessions ? 'Revoking All Sessions...' : 'Log Out from All Devices'}
+                  </div>
+                  <div className="text-[10px] text-slate-400">
+                    Terminate all active sessions including this device
+                  </div>
+                </div>
+              </div>
+              <ChevronRight className="w-4 h-4 text-rose-500" />
             </button>
           </div>
         </div>
@@ -518,6 +556,74 @@ export const SettingsScreenPreview: React.FC<SettingsScreenPreviewProps> = ({
           <div className="text-[10px] text-slate-500 mt-0.5">Synchronized Video Watch Party Engine</div>
         </div>
       </div>
+
+      {/* Confirm Log Out from All Devices */}
+      {isLogoutAllConfirmOpen && (
+        <div className="absolute inset-0 bg-black/75 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+          <div
+            className={`w-full max-w-xs rounded-3xl p-5 border shadow-2xl text-center ${
+              themeMode === 'light'
+                ? 'bg-white border-slate-200 text-slate-900'
+                : 'bg-[#151528] border-[#2A2A44] text-white'
+            }`}
+          >
+            <div className="w-12 h-12 rounded-2xl bg-rose-500/15 text-rose-500 mx-auto mb-3 flex items-center justify-center">
+              <MonitorSmartphone className="w-6 h-6" />
+            </div>
+            <h4 className="text-base font-bold mb-1">Log Out from All Devices?</h4>
+            <p className="text-xs text-slate-400 mb-4 leading-relaxed">
+              All active Wachy sessions across every device — including this device — will be
+              terminated. Ordinary Log Out affects only this device.
+            </p>
+            <div className="flex flex-col space-y-2">
+              <button
+                type="button"
+                disabled={isRevokingAllSessions}
+                onClick={() => {
+                  setIsLogoutAllConfirmOpen(false);
+                  onLogoutAllDevices?.();
+                }}
+                className="w-full h-11 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold transition active:scale-95"
+              >
+                Log Out All
+              </button>
+              <button
+                type="button"
+                onClick={() => setIsLogoutAllConfirmOpen(false)}
+                className="w-full h-10 rounded-xl text-xs text-slate-400 hover:bg-white/5"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Honest Session Revocation Error Modal */}
+      {sessionErrorMessage && (
+        <div className="absolute inset-0 bg-black/75 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+          <div
+            className={`w-full max-w-xs rounded-3xl p-5 border shadow-2xl text-center ${
+              themeMode === 'light'
+                ? 'bg-white border-slate-200 text-slate-900'
+                : 'bg-[#151528] border-[#2A2A44] text-white'
+            }`}
+          >
+            <div className="w-12 h-12 rounded-2xl bg-rose-500/15 text-rose-400 mx-auto mb-3 flex items-center justify-center">
+              <AlertTriangle className="w-6 h-6" />
+            </div>
+            <h4 className="text-sm font-bold mb-1.5">Couldn't Log Out All Devices</h4>
+            <p className="text-xs text-slate-400 mb-4 leading-relaxed">{sessionErrorMessage}</p>
+            <button
+              type="button"
+              onClick={() => onDismissSessionError?.()}
+              className="w-full h-10 rounded-xl bg-gradient-to-r from-wachy-accent-start via-wachy-accent-middle to-wachy-accent-end text-wachy-on-accent text-xs font-bold"
+            >
+              OK
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Mature Content / NSFW Notice Dialog */}
       {isNsfwNoticeOpen && (

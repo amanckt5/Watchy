@@ -56,6 +56,10 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
 import com.wachy.data.repository.MockAuthRepositoryImpl
+import com.wachy.data.repository.MockModerationRepository
+import com.wachy.data.repository.MockNotificationRepository
+import com.wachy.data.repository.MockSessionRepository
+import com.wachy.data.repository.MockSystemMessageRepository
 import com.wachy.data.repository.MockWachyRepositoryImpl
 import com.wachy.ui.components.WachyBottomNavigationBar
 import com.wachy.ui.screens.auth.EmailInputScreen
@@ -83,6 +87,7 @@ import com.wachy.viewmodel.AuthViewModel
 import com.wachy.viewmodel.DmViewModel
 import com.wachy.viewmodel.GlobalChatViewModel
 import com.wachy.viewmodel.HomeViewModel
+import com.wachy.viewmodel.NotificationsViewModel
 import com.wachy.viewmodel.SystemMessageViewModel
 
 @Composable
@@ -95,13 +100,38 @@ fun WachyNavGraph(
     val appPrefs = remember(context) {
         context.applicationContext.getSharedPreferences("wachy_settings", Context.MODE_PRIVATE)
     }
+    val appContext = remember(context) { context.applicationContext }
     val wachyRepository = remember { MockWachyRepositoryImpl() }
-    val authRepository = remember { MockAuthRepositoryImpl(wachyRepository) }
-    val authFactory = remember(authRepository, wachyRepository) {
+    val authRepository = remember(appContext) { MockAuthRepositoryImpl(wachyRepository, appContext) }
+    val sessionRepository = remember(authRepository) { MockSessionRepository(authRepository) }
+    val moderationRepository = remember(appContext) { MockModerationRepository(appContext) }
+    val notificationRepository = remember(appContext, moderationRepository) {
+        MockNotificationRepository(appContext, moderationRepository)
+    }
+    val systemMessageRepository = remember(appContext, moderationRepository) {
+        MockSystemMessageRepository(appContext, moderationRepository)
+    }
+    val authFactory = remember(authRepository, wachyRepository, sessionRepository) {
         object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T {
-                return AuthViewModel(authRepository, wachyRepository) as T
+                return AuthViewModel(authRepository, wachyRepository, sessionRepository) as T
+            }
+        }
+    }
+    val notificationsFactory = remember(notificationRepository, moderationRepository) {
+        object : ViewModelProvider.Factory {
+            @Suppress("UNCHECKED_CAST")
+            override fun <T : ViewModel> create(modelClass: Class<T>): T {
+                return NotificationsViewModel(notificationRepository, moderationRepository) as T
+            }
+        }
+    }
+    val systemMessageFactory = remember(systemMessageRepository, moderationRepository) {
+        object : ViewModelProvider.Factory {
+            @Suppress("UNCHECKED_CAST")
+            override fun <T : ViewModel> create(modelClass: Class<T>): T {
+                return SystemMessageViewModel(systemMessageRepository, moderationRepository) as T
             }
         }
     }
@@ -115,6 +145,8 @@ fun WachyNavGraph(
     }
     val authViewModel: AuthViewModel = viewModel(factory = authFactory)
     val homeViewModel: HomeViewModel = viewModel(factory = homeFactory)
+    val notificationsViewModel: NotificationsViewModel = viewModel(factory = notificationsFactory)
+    val systemMessageViewModel: SystemMessageViewModel = viewModel(factory = systemMessageFactory)
     val dmViewModel: DmViewModel = viewModel()
     val globalChatViewModel: GlobalChatViewModel = viewModel()
 
@@ -225,7 +257,12 @@ fun WachyNavGraph(
         composable(Screen.Splash.route) {
             SplashScreen(
                 onNavigateNext = {
-                    navController.navigate(Screen.Login.route) {
+                    val destination = if (authViewModel.hasActiveSession() && authViewModel.hasPersistedUsername()) {
+                        Screen.Home.route
+                    } else {
+                        Screen.Login.route
+                    }
+                    navController.navigate(destination) {
                         popUpTo(Screen.Splash.route) { inclusive = true }
                     }
                 }
@@ -333,16 +370,21 @@ fun WachyNavGraph(
             )
         }
 
-        // 6. Profile Information Screen
+        // 6. Profile Information Screen (Mandatory Username + Profile Details)
         composable(Screen.ProfileSetup.route) {
             val authState by authViewModel.uiState.collectAsState()
             ProfileInformationScreen(
                 name = authState.profileName,
+                username = authState.profileUsername,
+                usernameStatus = authState.usernameStatus,
+                usernameFeedback = authState.usernameFeedback,
                 birthDateFormatted = authState.profileBirthDateFormatted,
                 birthDateMillis = authState.profileBirthDateMillis,
                 selectedGender = authState.profileGender,
                 isSaving = authState.isSavingProfile,
+                errorMessage = authState.profileError,
                 onNameChanged = { authViewModel.onProfileNameChanged(it) },
+                onUsernameChanged = { authViewModel.onProfileUsernameChanged(it) },
                 onBirthDateSelected = { millis, formatted ->
                     authViewModel.onProfileBirthDateSelected(millis, formatted)
                 },
@@ -553,28 +595,41 @@ fun WachyNavGraph(
         // 11. Wachy-Wide Shared Notification Center
         composable(Screen.Notifications.route) {
             NotificationsScreen(
+                viewModel = notificationsViewModel,
                 onNavigateBack = { navController.popBackStack() }
             )
         }
 
         // 12. Main Wachy Application Settings
         composable(Screen.Settings.route) {
+            val authState by authViewModel.uiState.collectAsState()
             SettingsScreen(
                 viewModel = homeViewModel,
                 onNavigateBack = { navController.popBackStack() },
                 onNavigateProfile = { navController.navigate(Screen.Profile.route) },
                 onNavigateSystemMessages = { navController.navigate(Screen.SystemMessages.route) },
                 onLogout = {
-                    navController.navigate(Screen.Login.route) {
-                        popUpTo(0) { inclusive = true }
+                    authViewModel.logoutCurrentDevice {
+                        navController.navigate(Screen.Login.route) {
+                            popUpTo(0) { inclusive = true }
+                        }
                     }
-                }
+                },
+                onLogoutAllDevices = {
+                    authViewModel.logoutAllDevices {
+                        navController.navigate(Screen.Login.route) {
+                            popUpTo(0) { inclusive = true }
+                        }
+                    }
+                },
+                isRevokingAllSessions = authState.isRevokingAllSessions,
+                sessionErrorMessage = authState.sessionErrorMessage,
+                onDismissSessionError = { authViewModel.clearSessionError() }
             )
         }
 
         // 12b. System Messages Screen
         composable(Screen.SystemMessages.route) {
-            val systemMessageViewModel: SystemMessageViewModel = viewModel()
             SystemMessagesScreen(
                 viewModel = systemMessageViewModel,
                 onNavigateBack = { navController.popBackStack() }
@@ -583,8 +638,10 @@ fun WachyNavGraph(
 
         // 13. User Profile Screen
         composable(Screen.Profile.route) {
+            val authState by authViewModel.uiState.collectAsState()
             ProfileScreen(
                 viewModel = homeViewModel,
+                currentUser = authState.currentUser,
                 onNavigateBack = { navController.popBackStack() },
                 onNavigateSettings = { navController.navigate(Screen.Settings.route) }
             )

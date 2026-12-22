@@ -16,12 +16,14 @@ enum class Gender(val displayName: String, val accessibilityLabel: String) {
  */
 data class ProfileInformation(
     val name: String = "",
+    val username: String = "",
     val birthDateMillis: Long? = null,
     val birthDateFormatted: String = "",
     val gender: Gender? = null
 ) {
     val isValid: Boolean
         get() = name.trim().length >= 2 &&
+                UsernameValidator.validateFormat(username) == null &&
                 birthDateMillis != null &&
                 birthDateMillis <= System.currentTimeMillis() &&
                 gender != null

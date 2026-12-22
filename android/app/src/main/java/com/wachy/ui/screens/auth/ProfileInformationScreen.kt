@@ -12,8 +12,10 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.AlternateEmail
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Female
 import androidx.compose.material.icons.filled.Male
 import androidx.compose.material.icons.filled.Person
@@ -34,6 +36,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.wachy.data.model.Gender
+import com.wachy.data.model.UsernameAvailabilityStatus
+import com.wachy.data.model.UsernameValidator
 import java.text.SimpleDateFormat
 import java.util.*
 
@@ -41,11 +45,16 @@ import java.util.*
 @Composable
 fun ProfileInformationScreen(
     name: String,
+    username: String,
+    usernameStatus: UsernameAvailabilityStatus,
+    usernameFeedback: String?,
     birthDateFormatted: String,
     birthDateMillis: Long?,
     selectedGender: Gender?,
     isSaving: Boolean,
+    errorMessage: String? = null,
     onNameChanged: (String) -> Unit,
+    onUsernameChanged: (String) -> Unit,
     onBirthDateSelected: (Long?, String) -> Unit,
     onGenderSelected: (Gender) -> Unit,
     onContinue: () -> Unit,
@@ -56,11 +65,13 @@ fun ProfileInformationScreen(
     val scrollState = rememberScrollState()
     var showDatePickerDialog by remember { mutableStateOf(false) }
 
-    // Client-side validation
+    // Client-side validation (server enforces final username uniqueness via DB constraint)
     val isNameValid = name.trim().length >= 2
+    val isUsernameValid = UsernameValidator.validateFormat(username) == null &&
+            usernameStatus == UsernameAvailabilityStatus.AVAILABLE
     val isDobValid = birthDateMillis != null && birthDateMillis <= System.currentTimeMillis()
     val isGenderValid = selectedGender != null
-    val isFormComplete = isNameValid && isDobValid && isGenderValid && !isSaving
+    val isFormComplete = isNameValid && isUsernameValid && isDobValid && isGenderValid && !isSaving
 
     Scaffold(
         topBar = {
@@ -167,10 +178,115 @@ fun ProfileInformationScreen(
                         .semantics { contentDescription = "Name input field" }
                 )
 
-                Spacer(modifier = Modifier.height(24.dp))
+                Spacer(modifier = Modifier.height(20.dp))
 
                 // ==========================================
-                // FIELD 2: DATE OF BIRTH SELECTOR
+                // FIELD 2: USERNAME INPUT (MANDATORY)
+                // ==========================================
+                Text(
+                    text = "Username",
+                    style = MaterialTheme.typography.labelLarge.copy(
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 14.sp
+                    ),
+                    color = colorScheme.onBackground
+                )
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                val isUsernameError = usernameStatus == UsernameAvailabilityStatus.INVALID ||
+                        usernameStatus == UsernameAvailabilityStatus.TAKEN ||
+                        usernameStatus == UsernameAvailabilityStatus.ERROR
+                val isUsernameAvailable = usernameStatus == UsernameAvailabilityStatus.AVAILABLE
+
+                OutlinedTextField(
+                    value = username,
+                    onValueChange = onUsernameChanged,
+                    placeholder = {
+                        Text(
+                            text = "choose_a_username",
+                            color = colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+                        )
+                    },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Default.AlternateEmail,
+                            contentDescription = null,
+                            tint = when {
+                                isUsernameError -> colorScheme.error
+                                isUsernameAvailable -> androidx.compose.ui.graphics.Color(0xFF00B894)
+                                username.isNotBlank() -> colorScheme.primary
+                                else -> colorScheme.onSurfaceVariant
+                            }
+                        )
+                    },
+                    trailingIcon = {
+                        when (usernameStatus) {
+                            UsernameAvailabilityStatus.CHECKING -> {
+                                CircularProgressIndicator(
+                                    strokeWidth = 2.dp,
+                                    modifier = Modifier.size(18.dp),
+                                    color = colorScheme.primary
+                                )
+                            }
+                            UsernameAvailabilityStatus.AVAILABLE -> {
+                                Icon(
+                                    imageVector = Icons.Default.CheckCircle,
+                                    contentDescription = "Available",
+                                    tint = androidx.compose.ui.graphics.Color(0xFF00B894),
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                            UsernameAvailabilityStatus.INVALID,
+                            UsernameAvailabilityStatus.TAKEN,
+                            UsernameAvailabilityStatus.ERROR -> {
+                                Icon(
+                                    imageVector = Icons.Default.ErrorOutline,
+                                    contentDescription = "Invalid or unavailable",
+                                    tint = colorScheme.error,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                            UsernameAvailabilityStatus.IDLE -> {}
+                        }
+                    },
+                    supportingText = {
+                        Text(
+                            text = usernameFeedback
+                                ?: "3–20 chars: lowercase letters, numbers, dots (.) and underscores (_). Final uniqueness is enforced server-side.",
+                            color = when {
+                                isUsernameError -> colorScheme.error
+                                isUsernameAvailable -> androidx.compose.ui.graphics.Color(0xFF00B894)
+                                else -> colorScheme.onSurfaceVariant
+                            },
+                            fontSize = 11.sp
+                        )
+                    },
+                    isError = isUsernameError,
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(
+                        capitalization = KeyboardCapitalization.None,
+                        autoCorrectEnabled = false,
+                        imeAction = ImeAction.Next
+                    ),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = colorScheme.surface,
+                        unfocusedContainerColor = colorScheme.surface,
+                        focusedBorderColor = colorScheme.primary,
+                        unfocusedBorderColor = colorScheme.outline.copy(alpha = 0.4f),
+                        focusedTextColor = colorScheme.onSurface,
+                        unfocusedTextColor = colorScheme.onSurface
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .semantics { contentDescription = "Username input field" }
+                )
+
+                Spacer(modifier = Modifier.height(16.dp))
+
+                // ==========================================
+                // FIELD 3: DATE OF BIRTH SELECTOR
                 // ==========================================
                 Text(
                     text = "Date of birth",
@@ -286,8 +402,17 @@ fun ProfileInformationScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(bottom = 24.dp)
+                    .padding(bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
+                if (!errorMessage.isNullOrBlank()) {
+                    Text(
+                        text = errorMessage,
+                        color = colorScheme.error,
+                        style = MaterialTheme.typography.labelMedium,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
                 Button(
                     onClick = onContinue,
                     enabled = isFormComplete,

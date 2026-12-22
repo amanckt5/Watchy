@@ -1,5 +1,6 @@
 package com.wachy.ui.screens.messages
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -21,9 +22,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.wachy.data.model.AppealStatus
+import com.wachy.data.model.ModerationActionRecord
+import com.wachy.data.model.ModerationAppeal
 import com.wachy.data.model.SystemMessage
 import com.wachy.data.model.SystemMessageCategory
 import com.wachy.data.model.SystemMessagePriority
+import com.wachy.ui.components.AppealStatusBadge
+import com.wachy.ui.components.ModerationAppealBottomSheet
+import com.wachy.ui.components.ModerationDurationPill
 import com.wachy.viewmodel.SystemMessageViewModel
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -37,6 +44,7 @@ fun SystemMessagesScreen(
 ) {
     val uiState by viewModel.uiState.collectAsState()
     var selectedMessage by remember { mutableStateOf<SystemMessage?>(null) }
+    var activeAppealAction by remember { mutableStateOf<ModerationActionRecord?>(null) }
 
     Scaffold(
         topBar = {
@@ -158,12 +166,24 @@ fun SystemMessagesScreen(
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         items(uiState.messages, key = { it.id }) { message ->
+                            val modAction = message.moderationAction
+                            val appeal = modAction?.let { uiState.latestAppeals[it.id] }
                             SystemMessageCard(
                                 message = message,
+                                latestAppeal = appeal,
                                 onClick = {
                                     selectedMessage = message
                                     if (!message.isRead) {
                                         viewModel.markAsRead(message.id)
+                                    }
+                                },
+                                onOpenAppeal = modAction?.let { action ->
+                                    {
+                                        if (!message.isRead) {
+                                            viewModel.markAsRead(message.id)
+                                        }
+                                        viewModel.clearAppealState()
+                                        activeAppealAction = action
                                     }
                                 }
                             )
@@ -215,6 +235,44 @@ fun SystemMessagesScreen(
                         color = MaterialTheme.colorScheme.onSurface,
                         lineHeight = 20.sp
                     )
+                    msg.moderationAction?.let { action ->
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f))
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            ModerationDurationPill(isPermanent = action.isPermanent || action.expiryDateMs == null)
+                            uiState.latestAppeals[action.id]?.let { existing ->
+                                AppealStatusBadge(status = existing.status)
+                            }
+                        }
+                        if (action.isPermanent || action.expiryDateMs == null) {
+                            Text(
+                                text = "This restriction has no automatic expiry.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.error,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+                }
+            },
+            dismissButton = msg.moderationAction?.takeIf { it.appealEligible }?.let { action ->
+                {
+                    val existing = uiState.latestAppeals[action.id]
+                    OutlinedButton(onClick = {
+                        selectedMessage = null
+                        viewModel.clearAppealState()
+                        activeAppealAction = action
+                    }) {
+                        Text(
+                            when (existing?.status) {
+                                AppealStatus.PENDING -> "View Appeal"
+                                AppealStatus.REJECTED, AppealStatus.APPROVED -> "Appeal Details"
+                                else -> "Appeal"
+                            }
+                        )
+                    }
                 }
             },
             confirmButton = {
@@ -224,12 +282,31 @@ fun SystemMessagesScreen(
             }
         )
     }
+
+    activeAppealAction?.let { action ->
+        ModerationAppealBottomSheet(
+            action = action,
+            existingAppeal = uiState.latestAppeals[action.id],
+            isSubmitting = uiState.isSubmittingAppeal,
+            errorMessage = uiState.appealError,
+            confirmationMessage = uiState.appealSubmittedConfirmation,
+            onSubmitAppeal = { explanation ->
+                viewModel.submitAppeal(action.id, explanation)
+            },
+            onDismiss = {
+                activeAppealAction = null
+                viewModel.clearAppealState()
+            }
+        )
+    }
 }
 
 @Composable
 fun SystemMessageCard(
     message: SystemMessage,
-    onClick: () -> Unit
+    latestAppeal: ModerationAppeal? = null,
+    onClick: () -> Unit,
+    onOpenAppeal: (() -> Unit)? = null
 ) {
     Card(
         modifier = Modifier
@@ -292,9 +369,48 @@ fun SystemMessageCard(
                 text = message.body,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 2,
+                maxLines = if (message.moderationAction != null) 4 else 2,
                 overflow = TextOverflow.Ellipsis
             )
+
+            message.moderationAction?.let { action ->
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        ModerationDurationPill(isPermanent = action.isPermanent || action.expiryDateMs == null)
+                        if (latestAppeal != null) {
+                            AppealStatusBadge(status = latestAppeal.status)
+                        }
+                    }
+                    if (onOpenAppeal != null && action.appealEligible) {
+                        OutlinedButton(
+                            onClick = onOpenAppeal,
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.55f)),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                            modifier = Modifier.height(30.dp)
+                        ) {
+                            Text(
+                                text = when (latestAppeal?.status) {
+                                    AppealStatus.PENDING -> "View Appeal"
+                                    AppealStatus.REJECTED, AppealStatus.APPROVED -> "Appeal Details"
+                                    else -> "Appeal"
+                                },
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -307,6 +423,7 @@ fun CategoryBadge(category: SystemMessageCategory) {
         SystemMessageCategory.MAINTENANCE -> Color(0xFFF39C12).copy(alpha = 0.15f) to Color(0xFFF39C12)
         SystemMessageCategory.EMERGENCY -> Color(0xFFD63031).copy(alpha = 0.15f) to Color(0xFFD63031)
         SystemMessageCategory.UPDATE -> Color(0xFF00CEC9).copy(alpha = 0.15f) to Color(0xFF00CEC9)
+        SystemMessageCategory.MODERATION -> Color(0xFFE15B5B).copy(alpha = 0.15f) to Color(0xFFE15B5B)
     }
 
     Box(

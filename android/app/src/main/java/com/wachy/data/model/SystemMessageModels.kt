@@ -5,7 +5,8 @@ enum class SystemMessageCategory(val displayName: String) {
     IMPORTANT("Important"),
     MAINTENANCE("Maintenance"),
     EMERGENCY("Emergency"),
-    UPDATE("Update Announcement")
+    UPDATE("Update Announcement"),
+    MODERATION("Moderation")
 }
 
 enum class SystemMessagePriority(val level: Int) {
@@ -25,13 +26,21 @@ data class SystemMessage(
     val priority: SystemMessagePriority,
     val isRead: Boolean = false,
     val expiresAtMs: Long? = null,
-    val targetGroup: String = "all"
+    val targetGroup: String = "all",
+    /**
+     * Optional link to an authoritative moderation record so System Messages can render
+     * ban/restriction details and open the Wachy Team appeal flow without duplicating data.
+     */
+    val moderationAction: ModerationActionRecord? = null
 ) {
     val isExpired: Boolean
         get() {
             if (expiresAtMs == null) return false
-            // Important and Emergency messages are preserved even past expiry according to policy
-            if (category == SystemMessageCategory.EMERGENCY || category == SystemMessageCategory.IMPORTANT) {
+            // Important, Emergency, and Moderation messages are preserved even past expiry
+            if (category == SystemMessageCategory.EMERGENCY ||
+                category == SystemMessageCategory.IMPORTANT ||
+                category == SystemMessageCategory.MODERATION
+            ) {
                 return false
             }
             return System.currentTimeMillis() > expiresAtMs
